@@ -16,7 +16,7 @@
     "check": "node scripts/checkChanges.mjs",
     "check:full": "node scripts/checkChanges.mjs --full",
     "export:app": "node scripts/exportAw.mjs",
-    "test:recent": "node --test --test-concurrency=1 server/recentManuscript.test.ts server/recentRepository.test.ts",
+    "test:recent": "node --test server/recentManuscript.test.ts server/recentRepository.test.ts",
     "test:checks": "node --test scripts/checkPlan.test.mjs",
     "test:reading-link": "node --test scripts/awLinkReading.test.mjs scripts/awReadingLink.test.mjs scripts/readingWorkspaceLauncher.test.mjs server/linkedWorkspaces.test.ts",
     "test:owned-process": "node --test server/ownedProcess.test.ts",

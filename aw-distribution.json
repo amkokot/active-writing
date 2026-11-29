@@ -283,8 +283,8 @@
     },
     {
       "path": "package.json",
-      "size": 4853,
-      "sha256": "2dedea47ad9164a22f18a4523b2b8e179b28b8211d3101bbfd16cdb14e857034"
+      "size": 4832,
+      "sha256": "133b3ead9b6a6f5809fbb9fa82ce3da455e9e4ad012ea5725a5ef7686d203b99"
     },
     {
       "path": "public/aw-icon.svg",
