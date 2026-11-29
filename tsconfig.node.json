@@ -1,5 +1,6 @@
 {
   "files": [
+    "src/recentManuscript.ts",
     "scripts/awReadingSelection.ts",
     "src/latexCompletion.ts",
     "src/commentKeyboard.ts",

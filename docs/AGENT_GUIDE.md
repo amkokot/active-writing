@@ -22,6 +22,29 @@ No external reviewer or permission to send research is configured by default.
 
 ## Preferred reading copies
 
+The document menu also has **Recent**, chosen from the latest locally available
+TeX source change. Edits in literal included section files count toward their
+parent manuscript; PDF rebuilds, figures and opening a file do not count. Git
+pulls and desktop sync are reflected after their source files arrive. This is
+a convenience hint, not an assertion that a version is correct or approved.
+Bulk transfers with near-identical timestamps prefer the current root.
+The arrow beside Recent lists up to twelve other recently changed manuscripts,
+newest first, with their change times and included-file names when relevant.
+These are current source candidates, not historical snapshots or a Git audit log.
+
+Ordinary refreshes open Recent by default. **Open on refresh** beside it can be
+turned off per project on this browser. Explicit passage/notebook/recovery links,
+unfinished edits, a saved notebook view and active source typing take precedence.
+Automatic selection retains the chosen preview format; it does not force a PDF
+build just because a newer note appeared. Existing Overview,
+Research notes and Publication pins remain deliberate choices; keep designating
+them for reading packages. Recent never rewrites those pins, source, purpose or
+notebook records. Opening a different root uses the ordinary guarded navigation
+and shared project selection. There is no Git fetch, background scan or polling
+for this hint. Agents can inspect `recentManuscript(home,id)` from
+`server/recentManuscript.ts` offline; it reads files only and grants no edit scope.
+
+
 For a directory of short research summaries with per-collaborator inclusion,
 see [Research overview and audiences](RESEARCH_CORPUS.md). `awCorpus.ts` provides
 offline list/show/hide/audience/export commands. Share list exports omit hidden

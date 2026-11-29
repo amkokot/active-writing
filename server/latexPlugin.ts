@@ -1,4 +1,5 @@
 import {setSlideDeck} from './slideDecks.ts';
+import {recentManuscript} from './recentManuscript.ts';
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -798,6 +799,11 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
           json(res, 200, { success: true, document }); return;
         }
       } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : String(error) }); return; }
+    }
+    if(url.pathname==='/api/paperfocus/manuscripts/recent'){
+      if(req.method!=='GET'){json(res,405,{error:'Use GET to find the recent manuscript.'});return;}
+      try{json(res,200,{recent:await recentManuscript(workspaceRoot,url.searchParams.get('projectId')??undefined)});}
+      catch(error){json(res,409,{error:error instanceof Error?error.message:String(error)});}return;
     }
     if (url.pathname === "/api/paperfocus/manuscripts/slides") {
       if(req.method!=="POST"){json(res,405,{error:"Use POST to pin slides."});return;}

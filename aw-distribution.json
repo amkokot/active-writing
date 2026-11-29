@@ -1,15 +1,15 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-11-25T17:57:00.933Z",
+  "createdAt": "2026-11-29T12:43:51.400215Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
   "files": [
     {
       "path": ".github/workflows/check.yml",
-      "size": 971,
-      "sha256": "fb8110e1a29bba295f7ffe5b3bd5e0ab3281a52bf096367d9bc9db15069c7518"
+      "size": 1123,
+      "sha256": "2f08dee317a16dd9b605b8316225ed422b1f88ee77dba9eb1bbd96d577f2b2da"
     },
     {
       "path": "AGENTS.md",
@@ -173,8 +173,8 @@
     },
     {
       "path": "docs/AGENT_GUIDE.md",
-      "size": 71930,
-      "sha256": "1a746d212c6601f745e0bae90dc731699acf6000124ee00e61ac852fea70f2c2"
+      "size": 73513,
+      "sha256": "dba9771d6e3ad9e0ec9c9161fee625d8d2ac766e7d48e59776be61963bbd0fe4"
     },
     {
       "path": "docs/ASSISTANT_SETUP.md",
@@ -283,8 +283,8 @@
     },
     {
       "path": "package.json",
-      "size": 4733,
-      "sha256": "91937bf57298a112f557defcf1fa5ec9761d10c99058ae481099dd012c5366b8"
+      "size": 4853,
+      "sha256": "2dedea47ad9164a22f18a4523b2b8e179b28b8211d3101bbfd16cdb14e857034"
     },
     {
       "path": "public/aw-icon.svg",
@@ -873,8 +873,8 @@
     },
     {
       "path": "server/latexPlugin.ts",
-      "size": 94904,
-      "sha256": "b164f1c578d1bce122a40306e2f56498d0c0d80f412bc9e4b1b063c4c2d2e0e8"
+      "size": 95353,
+      "sha256": "1feb7e21565af026b8a8339fa718cbadc2344bac39e81560c6f1df68f620522d"
     },
     {
       "path": "server/linkedWorkspaces.test.ts",
@@ -1563,8 +1563,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 297213,
-      "sha256": "43cf0afe1c7d4009e2e459b458fb6adf245be20fd832cbf94e44ec0694644590"
+      "size": 299914,
+      "sha256": "8457367b55be639be97119fbfaa7309d1b054435d72d2a7032e73a99cbc12b8a"
     },
     {
       "path": "src/attention.ts",
@@ -1728,8 +1728,8 @@
     },
     {
       "path": "src/components/ManuscriptSwitcher.tsx",
-      "size": 16763,
-      "sha256": "9c93dbb810454e0cd080aff902fc4afe178e5ec55621a5410b0da87ef8fd96ba"
+      "size": 19077,
+      "sha256": "18e320487f65a0caafccfae59b5d4f01a11b71e3b488df5f0b92193748620b86"
     },
     {
       "path": "src/components/NotebookFolders.tsx",
@@ -2303,8 +2303,8 @@
     },
     {
       "path": "src/styles.css",
-      "size": 216556,
-      "sha256": "7fb0bc81c75cacebcd2b0b0e5109bd458db0047e1910520525ffafebb7b66253"
+      "size": 218080,
+      "sha256": "973162330ffe84683968fa9649d772806226d4299e9958e52a4c64af837d4cde"
     },
     {
       "path": "src/syncAttention.ts",
@@ -2493,8 +2493,8 @@
     },
     {
       "path": "tsconfig.node.json",
-      "size": 3255,
-      "sha256": "d4dbe8c58e0b8439936fb0c2c2006c10fc552f515ae6a2af0b355a74fe787493"
+      "size": 3287,
+      "sha256": "46a89379c12fd2f70c37ee24d88a7e5d64fce9cc988f0be8e693b7506a1a86e8"
     },
     {
       "path": "vite.config.ts",
@@ -2513,8 +2513,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 5568,
-      "sha256": "21e8e4b9d0f2b0d2f4faaf00d34ea2fbcb13cb9779f21c9fa943e0a4c00bbd06"
+      "size": 5936,
+      "sha256": "5ba6b3b3adcac5bbcc4e47c1b8b834a13eac97c5213f6132a9e0e290a3c445fc"
     },
     {
       "path": ".gitattributes",
@@ -2565,6 +2565,26 @@
       "path": "demo-paper/sections/start.tex",
       "size": 738,
       "sha256": "36f4227e4c450f8afd03691a9cb946ea14a3b545bace1db5dd77dba4e6894b28"
+    },
+    {
+      "path": "server/recentManuscript.test.ts",
+      "size": 7025,
+      "sha256": "7176536d2a5db8b1b64c93ab219fc92b6797b40cc15416c252702aab1d70c4ea"
+    },
+    {
+      "path": "server/recentManuscript.ts",
+      "size": 3149,
+      "sha256": "d923b02de936151f510329c4bea650c359235646e67e10e371c3562984328b9e"
+    },
+    {
+      "path": "server/recentRepository.test.ts",
+      "size": 6151,
+      "sha256": "0c4f2aed90bd793ccab8f11ee9b019d3cd69a287644a9866232434a97de5ac96"
+    },
+    {
+      "path": "src/recentManuscript.ts",
+      "size": 1087,
+      "sha256": "26777c9dc71752bdfe6db8b8d36698e6cd67f8b94187bcb79cc2676ba248e131"
     }
   ]
 }

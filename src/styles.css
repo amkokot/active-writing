@@ -4373,6 +4373,19 @@ article.theme-card > p[contenteditable="true"]:focus { background: light-dark(#f
 .manuscript-switcher-panel small { color: var(--muted); line-height: 1.5; }
 .manuscript-menu-heading { display: flex; flex-direction: column; gap: 2px; }
 .manuscript-pins { display: grid; gap: 4px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
+.manuscript-recent { display: grid; gap: 2px; }
+.recent-manuscript-menu { flex: none; position: relative; }
+.recent-manuscript-menu > summary { display: flex; align-items: center; justify-content: center; height: 100%; min-width: 26px; cursor: pointer; list-style: none; border: 1px solid var(--line); border-radius: 5px; }
+.recent-manuscript-menu > summary:hover { background: var(--accent-soft); }
+.recent-manuscript-menu[open] > summary { color: var(--accent); background: var(--accent-soft); }
+.recent-manuscript-list { position: absolute; right: 0; top: calc(100% + 3px); width: min(360px,75vw); max-height: 300px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); box-shadow: var(--shadow); z-index: 2; }
+.recent-manuscript-list button { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 6px; padding: 7px 8px; text-align: left; border-color: transparent; background: transparent; }
+.recent-manuscript-list button:hover { background: var(--accent-soft); }
+.recent-manuscript-list button > span { min-width: 0; }
+.recent-manuscript-list :is(strong,small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.recent-manuscript-list strong { font-size: 12px; font-weight: 500; }
+.manuscript-follow-recent { display: flex !important; align-items: center; gap: 5px; margin: 0 0 4px 8px; font-size: 11px; color: var(--muted); }
+.manuscript-follow-recent input { width: auto !important; margin: 0; }
 .manuscript-pin-actions { display: flex; gap: 3px; }
 .manuscript-pin-actions .manuscript-pin-document { flex: 1; min-width: 0; }
 .manuscript-pin-document strong, .manuscript-pin-document small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

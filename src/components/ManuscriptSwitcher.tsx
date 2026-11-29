@@ -4,8 +4,10 @@ import { Check, ChevronDown, FileText, Link, Plus, Presentation } from "lucide-r
 import { useDismissibleLayer } from "../useDismissibleLayer";
 import { isPersonalNote, manuscriptDisplayLabel, manuscriptPurpose, manuscriptVersionLabel, nextManuscriptVersion, manuscriptRoles, manuscriptPurposeLabels, pinnedManuscripts, manuscriptLink, type ManuscriptKind } from "../manuscripts";
 import type { ManuscriptNode, ManuscriptPurpose, ProjectDocument } from "../types";
+import type {RecentManuscript} from '../recentManuscript';
 
-export function ManuscriptSwitcher({ document, disabled, getSourceFile, onSelect, onCreate, onVersion, onPurpose, onPin, onPinSlides, section, onSectionFile }: {
+export function ManuscriptSwitcher({ document, disabled, getSourceFile, onSelect, onCreate, onVersion, onPurpose, onPin, onPinSlides, section, onSectionFile, recent, followRecent, onFollowRecent, onRefreshRecent }: {
+  recent?:RecentManuscript;followRecent?:boolean;onFollowRecent?:(value:boolean)=>void;onRefreshRecent?:()=>Promise<unknown>;
   document: ProjectDocument; disabled: boolean; onSelect: (file: string) => Promise<unknown>;
   getSourceFile?: () => string;
   onCreate: (file: string, title: string, kind: ManuscriptKind) => Promise<unknown>;
@@ -41,6 +43,7 @@ export function ManuscriptSwitcher({ document, disabled, getSourceFile, onSelect
   return <details ref={root} className="manuscript-switcher" open={open} onToggle={event => {
     setOpen(event.currentTarget.open);
     if (event.currentTarget === event.target && event.currentTarget.open) setLocationFile(getSourceFile?.() ?? document.project.mainFile);
+    if(event.currentTarget===event.target&&event.currentTarget.open)void onRefreshRecent?.().catch(()=>{});
   }}>
     <summary aria-label="Switch manuscript" title={`Manuscript · ${document.project.mainFile}`}><FileText size={14} /><span>{document.project.mainFile} {manuscriptVersionLabel(document.project, document.project.mainFile)}</span><ChevronDown size={11} /></summary>
     <div className="manuscript-switcher-panel" aria-label="Manuscripts in this project" aria-busy={disabled}>
@@ -51,6 +54,22 @@ export function ManuscriptSwitcher({ document, disabled, getSourceFile, onSelect
       {locationFile !== document.project.mainFile && <details className="manuscript-manage"><summary>Master file · compiles the whole paper</summary><small>{document.project.mainFile}</small><div className="manuscript-file-location"><FileLocationButton projectId={document.project.id} file={document.project.mainFile} disabled={disabled}/><FileLocationButton projectId={document.project.id} file={document.project.mainFile} copy disabled={disabled}/></div></details>}
       <header className="manuscript-menu-heading"><strong>Documents</strong><small title={document.project.mainFile}>Current · {manuscriptDisplayLabel(document.project)}</small></header>
       <div className="manuscript-pins" aria-label="Pinned project documents">
+        {onFollowRecent&&<div className="manuscript-recent">
+          <div className="manuscript-pin-actions">
+          <button className="manuscript-pin-document" disabled={disabled||!recent} aria-pressed={recent?.file===document.project.mainFile}
+            title={recent?`Source changed ${new Date(recent.changedAt).toLocaleString()} · ${recent.changedFile}`:'No recent manuscript found'}
+            onClick={()=>recent&&void perform(()=>onSelect(recent.file))}><span><strong>Recent</strong><small>{recent?.file??'Finding recent source…'}</small></span>{recent?.file===document.project.mainFile&&<Check size={14}/>}</button>
+          <details className="recent-manuscript-menu"><summary aria-label="Other recent changes" title="Other recent changes"><ChevronDown size={13}/></summary>
+            <div className="recent-manuscript-list" aria-label="Recently changed manuscripts">
+              {(recent?.alternatives??[]).map(change=><button key={change.file} disabled={disabled} aria-pressed={change.file===document.project.mainFile}
+                title={`${change.file}\nChanged ${new Date(change.changedAt).toLocaleString()}\n${change.changedFile}`}
+                onClick={()=>void perform(()=>onSelect(change.file))}><span><strong>{change.file}</strong><small><time dateTime={change.changedAt}>{new Date(change.changedAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>{change.changedFile!==change.file&&` · ${change.changedFile}`}</small></span>{change.file===document.project.mainFile&&<Check size={13}/>}</button>)}
+              {!recent?.alternatives?.length&&<small>No other recently changed manuscripts.</small>}
+            </div>
+          </details>
+          </div>
+          <label className="manuscript-follow-recent"><input type="checkbox" checked={followRecent??true} onChange={event=>onFollowRecent(event.target.checked)}/>Open on refresh</label>
+        </div>}
         {!!decks.length && <div className="manuscript-pin-actions manuscript-slides">
           <button className="manuscript-pin-document" disabled={disabled||!currentDeck} aria-pressed={currentDeck===document.project.mainFile} title={currentDeck??'Choose a current deck below'} onClick={()=>currentDeck&&void perform(()=>onSelect(currentDeck))}><Presentation size={14}/><span><strong>Slides</strong><small>{currentDeck??'Choose a current deck'}</small></span>{currentDeck===document.project.mainFile&&<Check size={14}/>}</button>
           <details className="slide-deck-menu"><summary aria-label="Slide decks and versions" title="Decks and versions"><ChevronDown size={13}/></summary><div>

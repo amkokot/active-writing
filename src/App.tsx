@@ -5,6 +5,7 @@ import { useSourceLines } from "./useSourceLines";
 import type { SourceCommandRange, SourceCommandEditing } from "./components/SourceCommand";
 import { appName, appInitials } from "./brand";
 import { loadDocument } from "./loadDocument";
+import {followsRecent,recentPreferenceKey,recentRefreshTarget,type RecentManuscript} from './recentManuscript';
 import { useStableEvent } from "./useStableEvent";
 import { createHoverIntent } from "./hoverIntent";
 import { orderedNotebookEntries, moveNotebookEntry, fileNotebookEntry } from "./notebookCatalogue";
@@ -282,6 +283,9 @@ export default function App() {
   const [linkedSourceOpened, setLinkedSourceOpened] = useState(false);
   const [linkedSourceNoticeDismissed, setLinkedSourceNoticeDismissed] = useState(false);
   const linkedSourceAutoAttempt = useRef(false);
+  const recentStartupAttempt=useRef(false);
+  const [recentDocument,setRecentDocument]=useState<{projectId:string;value?:RecentManuscript}>();
+  const [followRecent,setFollowRecent]=useState(true);
   const [sectionUndo, setSectionUndo] = useState<{ projectId: string; mainFile: string; revision: string; operationId: string } | undefined>(() => {
     try { const kept = JSON.parse(sessionStorage.getItem("active-writing.section-undo.v1") ?? "null");
       if (kept && [kept.projectId, kept.mainFile, kept.revision, kept.operationId].every(value => typeof value === "string" && value.length <= 2000)) return kept;
@@ -979,7 +983,7 @@ export default function App() {
     flushParagraph(); setRepositoryOpen(true);
   }
 
-  async function switchManuscript(file: string, create?: { title: string; kind: ManuscriptKind }) {
+  async function switchManuscript(file: string, create?: { title: string; kind: ManuscriptKind }, automatic = false) {
     const before = latestDocument.current;
     if (!before || manuscriptNavigationBusy.current) throw new Error("A manuscript is already opening. Try again in a moment.");
     if (!create && file === before.project.mainFile) { switchDestination("manuscript"); return before; }
@@ -1013,7 +1017,9 @@ export default function App() {
       const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not open the manuscript.");
       // A successful explicit switch consumes the startup link; it must not pull us back.
       linkedSourceAutoAttempt.current = true;
-      activateDocument(result.document, true, true, true); patchState({ activeNotebookId: undefined, manuscriptPromptId: undefined }); announceSaved(saved.project.id, "source");
+      activateDocument(result.document, true, true, !automatic);
+      if(automatic)setPreviewFormat(previewFormat);
+      patchState({ activeNotebookId: undefined, manuscriptPromptId: undefined }); announceSaved(saved.project.id, "source");
       if (kept) setToast(kept);
       else setToast(`${candidate?.path ?? file} opened. Notebook and other manuscripts are kept.`);
       return result.document as ProjectDocument;
@@ -1022,6 +1028,36 @@ export default function App() {
       throw reason;
     } finally { manuscriptNavigationBusy.current = false; setManuscriptBusy(false); }
   }
+
+  async function refreshRecentDocument(){
+    const before=latestDocument.current;if(!before)return;
+    const response=await fetch(`/api/paperfocus/manuscripts/recent?projectId=${encodeURIComponent(before.project.id)}`);
+    // Older servers leave ordinary editing available until their next restart.
+    if(!response.ok)return;
+    const result=await response.json() as {recent?:RecentManuscript};
+    if(latestDocument.current?.project.id===before.project.id)setRecentDocument({projectId:before.project.id,value:result.recent});
+    return result.recent;
+  }
+  function changeFollowRecent(value:boolean){
+    const current=latestDocument.current;if(!current)return;
+    setFollowRecent(value);try{localStorage.setItem(recentPreferenceKey(current.project.id),value?'on':'off');}catch{/* Optional preference persistence. */}
+  }
+  useEffect(()=>{
+    if(!document)return;
+    setFollowRecent(followsRecent(localStorage,document.project.id));
+    const startup=!recentStartupAttempt.current;
+    const before=document;let cancelled=false;
+    void refreshRecentDocument().then(recent=>{
+      const current=latestDocument.current;
+      if(cancelled||!startup||!current||current.project.id!==before.project.id||current.project.mainFile!==before.project.mainFile||current.revision!==before.revision)return;
+      recentStartupAttempt.current=true;
+      const active=window.document.activeElement;
+      const target=recentRefreshTarget(recent,current,latestState.current,{follow:followsRecent(localStorage,current.project.id),linked:Boolean(initialWindowRequest),
+        editing:preambleEditing||active instanceof HTMLElement&&(active.isContentEditable||['INPUT','TEXTAREA'].includes(active.tagName))});
+      if(target)void switchManuscript(target,undefined,true).then(()=>setToast(`Opened Recent · ${target}`)).catch(reason=>setToast(`Recent is available in the document menu. ${(reason as Error).message}`));
+    }).catch(()=>{/* A recent-file hint must never block opening a saved document. */});
+    return ()=>{cancelled=true;};
+  },[document?.project.id]);
 
   async function pinSlideDeck(file: string) {
     const before=latestDocument.current;
@@ -2931,6 +2967,7 @@ export default function App() {
 
         <div className="topbar-actions">
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
+            recent={recentDocument?.projectId===document.project.id?recentDocument.value:undefined} followRecent={followRecent} onFollowRecent={changeFollowRecent} onRefreshRecent={refreshRecentDocument}
             getSourceFile={() => {
               const position = sourcePositionReader.current?.();
               return currentSourceFile(document, { raw: preambleEditing, file: plainFile,

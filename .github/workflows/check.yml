@@ -20,6 +20,8 @@ jobs:
         run: npm run check -- --test server/portableExport.test.ts --test server/workspaceFolders.test.ts --match 'assistant setup|public guidance|public application imports|clean app|allowlist|public tree|welcome setup|extracted package|optional sync|recipient verification|folder information'
       - name: Comments, documents and PDF navigation
         run: npm run test:document-navigation
+      - name: Recent manuscript selection
+        run: node --test --test-concurrency=1 server/recentManuscript.test.ts server/recentRepository.test.ts
       - run: npm run build
       - run: node scripts/seedWelcome.mjs
       - run: node scripts/awResearch.ts discover --offline --workspace .

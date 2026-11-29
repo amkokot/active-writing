@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Recent follows changed manuscript source on refresh, including nested section
+  files. Its arrow lists other recent manuscripts with change times.
+- The refresh preference can be turned off. Drafts, explicit document links,
+  notebook context and the selected preview format take precedence. Named pins
+  remain unchanged; no Git fetch or background scan is added.
+
 - Jump to commented text keeps the comment panel open. Esc closes it, with
   confirmation before discarding unsaved comment or reply text.
 - The file-location menu follows the current source passage, including included
