@@ -7,7 +7,7 @@ import {getProject} from './projects.ts';
 import {projectDataPath,projectStorage} from './projectStorage.ts';
 import {initializeSyncDevice,captureSyncSnapshot} from './deviceSync.ts';
 import {captureBulkRecordsFull,enableBulkSync} from './syncBulkCapture.ts';
-import {startChangeJournal,captureJournalRecords,changeJournalStatus} from './syncChangeJournal.ts';
+import {startChangeJournal,captureJournalRecords,changeJournalStatus,journalEventPaths} from './syncChangeJournal.ts';
 async function fixture(){
  const parent=path.join(process.cwd(),'.paperfocus/trials');await mkdir(parent,{recursive:true});const home=await mkdtemp(path.join(parent,'change-journal-'));
  const project=await createPaperProject(home,'Journal fixture'),id=project.id,root=(await getProject(home,id)).root;
@@ -16,6 +16,21 @@ async function fixture(){
  const journal=await startChangeJournal(home,id);return {home,id,root,journal,full,scans:()=>scans};
 }
 const source=(records:any[],name:string)=>Buffer.from(records.find(r=>r.path===name)?.data??'','base64').toString();
+test('older journal telemetry is ignored without weakening invalid-path checks',()=>{
+ assert.deepEqual(journalEventPaths(['source/main.tex','data/research/experiment-monitor','data/research/experiment-monitor/run.json','data/workbench.json']),['source/main.tex','data/workbench.json']);
+ assert.throws(()=>journalEventPaths(['data/research/experiment-monitor/../outside']),/Invalid/);
+ assert.throws(()=>journalEventPaths(['source/../outside']),/Invalid/);
+});
+
+test('ephemeral experiment telemetry never dirties full-history captures or causes rescans',async()=>{
+ const f=await fixture();try{
+  const folder=path.join(projectDataPath(f.home,f.id),'research/experiment-monitor');await mkdir(folder,{recursive:true});
+  await writeFile(path.join(folder,'index.json'),'["run-one"]');await writeFile(path.join(folder,'run-one.json'),'{"step":1}');
+  const first=await captureJournalRecords(f.home,f.id,f.full);assert.ok(!first.some(r=>r.path.includes('experiment-monitor')));
+  for(let i=0;i<5;i++)await writeFile(path.join(folder,'run-one.json'),JSON.stringify({step:i}));
+  const next=await captureJournalRecords(f.home,f.id,f.full);assert.ok(!next.some(r=>r.path.includes('experiment-monitor')));assert.equal(f.scans(),1);
+ }finally{await f.journal.close();}
+});
 test('steady captures inspect changed/new paths, preserve unrelated evidence and do not rescan trees',async()=>{
  const f=await fixture();try{
   await captureJournalRecords(f.home,f.id,f.full);assert.equal(f.scans(),1);

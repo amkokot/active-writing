@@ -22,6 +22,8 @@ jobs:
         run: npm run test:document-navigation
       - name: Recent manuscript selection
         run: node --test --test-concurrency=1 server/recentManuscript.test.ts server/recentRepository.test.ts
+      - name: Central progress and safe reading updates
+        run: node --test --test-name-pattern='central|unused monitor|independent pin|competing titles|beyond 32|delayed first copy|notebook display choices|notebook presentation rebase|notebook report tables' server/centralExperimentMonitor.test.ts server/syncNotebookPresentation.test.ts server/syncJournalSetup.test.ts server/syncReading.test.ts server/replyMarkdown.test.ts
       - run: npm run build
       - run: node scripts/seedWelcome.mjs
       - run: node scripts/awResearch.ts discover --offline --workspace .

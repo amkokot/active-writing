@@ -15,6 +15,7 @@ import type { WindowRequest } from "../windowWorkspace";
 import { phaseNeighbours, researchPhases } from "../notebook";
 import { CurrentWriteups } from './CurrentWriteups';
 import { hasWriteupList } from '../currentWriteups';
+import { ExperimentMonitor } from './ExperimentMonitor';
 
 interface Props {
   shareControl?: React.ReactNode;
@@ -65,6 +66,7 @@ export function ResearchNotebook(props: Props) {
   const catalogue=orderedNotebookEntries(entries),visible=catalogue.filter(item=>!item.filed || item.id === entry?.id || item.id === props.evidenceTarget?.notebookId),filed=catalogue.filter(item=>item.filed && item.id !== entry?.id && item.id !== props.evidenceTarget?.notebookId);
   const [phaseBusy, setPhaseBusy] = useState(false);
   const [phaseError, setPhaseError] = useState("");
+  const [notebookTab, setNotebookTab] = useState<"notes" | "experiments">("notes");
   const library=orderedNotebookEntries(props.allEntries.filter(item=>!item.recoveryKey));
   const libraryFolders=[...new Set(library.map(item=>item.folder?.trim()||'Notebooks'))].sort();
   const phases = researchPhases(props.allEntries, props.document.project.id);
@@ -126,6 +128,13 @@ export function ResearchNotebook(props: Props) {
     </article>;
   }
   return <section className="research-notebook-pane">
+    <nav className="notebook-tabs" aria-label="Notebook views"><button aria-pressed={notebookTab === "notes"} onClick={() => setNotebookTab("notes")}>Notes</button><button aria-pressed={notebookTab === "experiments"} onClick={() => setNotebookTab("experiments")}>Experiments</button></nav>
+    {notebookTab === "experiments" && <ExperimentMonitor projectId={props.document.project.id} onNotebook={id => {
+      const target = props.allEntries.find(item => item.id === id || item.experimentNotebookId === id);
+      if (!target) return false;
+      setNotebookTab("notes"); void goToPhase(target); return true;
+    }}/>}
+    <div className="notebook-notes-view" hidden={notebookTab !== "notes"}>
     {props.allEntries.some(hasWriteupList)&&<nav className="writeups-jumpbar" aria-label="Reading navigation"><button onClick={()=>scrollRef.current?.querySelector('#current-writeups')?.scrollIntoView({block:'start',behavior:'smooth'})}><FileText size={13}/>Current writeups ↑</button></nav>}
     <div className="research-notebook" ref={scrollRef}>
     <CurrentWriteups document={props.document} entries={props.allEntries} onRead={props.onReadWriteup}/>
@@ -148,6 +157,7 @@ export function ResearchNotebook(props: Props) {
     {!entries.length && <div className="notebook-empty"><Sparkles size={24} /><h2>A place to work out an idea</h2><p>Ask from your manuscript or start a question here. Everything saves automatically. Pin work to keep it open.</p><button className="primary-button" onClick={onNew}>Start a question</button><a href="http://127.0.0.1:4317/" target="_blank" rel="noreferrer">Open Problem Lab <ExternalLink size={13} /></a></div>}
     <div className={`notebook-layout ${experimentPins.length ? "has-pins" : ""}`}><div className="notebook-conversations">{ordered.map(conversation)}</div>{experimentPins.length > 0 && <aside className="notebook-pinned-experiments" aria-label="Pinned experiments">{experimentPins.map(conversation)}</aside>}</div>
     {filed.length>0 && <details className="notebook-filed"><summary>Filed away · {filed.length}</summary>{folders.map(folder=><details key={folder}><summary>{folder} · {filed.filter(item=>(item.folder?.trim() || "Later")===folder).length}</summary>{filed.filter(item=>(item.folder?.trim() || "Later")===folder).map(item=><div className="filed-conversation" key={item.id}><div className="filed-conversation-actions"><PassageLink entry={item} href={props.passageHrefFor(item)} onReturn={props.onReturn} /><NotebookTransfer {...props} ids={[item.id]} /><button onClick={()=>onFile(item.id,false)} aria-label={`Restore conversation: ${notebookTitle(item)}`}>Restore</button></div><LazyDisclosure summary={notebookTitle(item)}>{phaseNavigation(item)}<NotebookConversation {...props} entry={item} active={false} currentSource={sourceFor(item)}/></LazyDisclosure></div>)}</details>)}</details>}
+    </div>
     </div>
   </section>;
 }

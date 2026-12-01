@@ -9,17 +9,20 @@ const rootFiles = ["LICENSE", "package.json", "package-lock.json", "index.html",
 
 const guides = ["REMOTE_REVIEW.md", "DESKTOP_ASSISTANCE.md", "RESEARCH_VISUALS.md", "AGENT_GUIDE.md", "RESEARCH_WORKFLOW.md", "WRITING_WORKFLOW.md", "REMOTE_RESEARCH.md", "PRESENTATION_REVISION_NOTES.md", "PORTABLE_AW.md", "DEVICE_SYNC.md"];
 guides.push('WRITING_PREFERENCES.md','RESEARCH_CORPUS.md','OUTSIDE_REVIEW.md','MAINTENANCE.md','MODULES.md');
-guides.push('UPDATING.md');
+guides.push('UPDATING.md', 'PHONE_REVIEW.md');
+guides.push('EXPERIMENT_MONITOR.md','STORAGE_WORKER.md','SSH_ROUTES.md');
 const publicGuides=new Set(['DESKTOP_ASSISTANCE.md','REMOTE_RESEARCH.md','OUTSIDE_REVIEW.md','MAINTENANCE.md','MODULES.md','UPDATING.md']);
 const tools = ["awVisualImport.ts", "examples/research_visuals.py", "awResearch.ts", "awOffline.ts", "awVersions.ts", "awWriting.ts", "awAgentState.ts", "awSync.ts", "awShare.ts", "awShareTypeset.ts", "awSharePdf.py", "syncAgentTrial.mjs", "desktopLauncher.mjs", "desktopServer.mjs", "desktopBuild.mjs", "installDesktopShortcut.ps1", "research-requirements.txt", "scientificSmoke.py", "checkChanges.mjs", "checkPlan.mjs", "shareReaderServer.mjs", "exportAw.mjs", "portableSetup.mjs", "seedWelcome.mjs", "preparePublicAw.mjs", "portableAwTrial.mjs", "uiTrialServer.mjs", "sharingPdfTrial.ts"];
 tools.push("awRemoteBootstrap.py", "awRemoteSession.py", "remotePersistenceProbe.py", "awSyncWatch.ts", "installSyncTask.ps1", "runSyncHidden.vbs", "awPair.ts", "awSyncBlob.ts", "awStore.ts");
 tools.push("awDelegate.ts", "awDelegate.py", "awDelegateChecks.py", "awLocalRuntime.py");
 tools.push("awReview.ts");
+tools.push('awSshRoutes.mjs','requestSshSignIn.ps1','sshRouteSignIn.ps1');
+tools.push('awMonitor.ts','awWatch.py','awSyncPoolScope.ts','installSharedReadingPool.ps1');
 tools.push("OwnedProcessHost.cs");
 tools.push('devWatch.mjs');
 tools.push('SyncCoordinatorHost.cs','readingWorkspaceLauncher.mjs','awLinkReading.mjs','awCorpus.ts','awModules.mjs','awSyncJournal.ts','awSyncJournalSetup.ts','awSyncPool.ts','installSyncPool.ps1','installSyncJournal.ps1','installReadingShortcut.ps1','awMaintenance.py','awMaintenanceChecks.py','awMaintenanceSnapshot.ts');
 tools.push('awReadingLink.mjs','installReadingInbox.ps1');
-tools.push('awSendFiles.ts', 'awReadingSelection.ts');
+tools.push('awSendFiles.ts', 'awReadingSelection.ts', 'awPhoneGateway.mjs', 'awPhoneGateway.test.mjs');
 
 const deployment = ["project.mjs", "project.test.mjs", "secrets.mjs", "check.mjs", "reader/worker.js", "reader/schema.sql"];
 const maxFiles = 2500, maxFileBytes = 8 * 1024 * 1024, maxBytes = 48 * 1024 * 1024;
@@ -27,7 +30,7 @@ type Entry = { name: string; data: Buffer };
 type File = { name: string; source: string; size: number; mtimeMs: number; ctimeMs: number };
 const contained = (root: string, target: string) => { const relative = path.relative(root, target); return relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative)); };
 
-export const portableReadme = `# Active Writing — start here
+export const portableReadme = `# Active Writing â€” start here
 
 This is a clean copy of Aw: a local LaTeX editor, notebook and research harness.
 It includes the app source, agent instructions, guarded command-line tools and a
@@ -98,12 +101,14 @@ outputs remain local. Models do not approve publication text or resolve your com
 `;
 
 async function inventory(root: string) {
-  const files: File[] = []; let bytes = 0;
+  const files: File[] = []; const names=new Map<string,string>(); let bytes = 0;
   async function add(name: string, source = name) {
+    if(names.has(name)){if(names.get(name)!==source)throw Error('Two app sources claim the same export path: '+name);return;}
     const target = path.join(root, source), info = await lstat(target);
     if (info.isSymbolicLink() || !info.isFile() || !contained(root, await realpath(target))) throw new Error("An app file is linked or moved. Export stopped; nothing was changed.");
     if (info.size > maxFileBytes || (bytes += info.size) > maxBytes || files.length >= maxFiles) throw new Error("Aw export is limited to 2,500 files, 8 MB per file and 48 MB total.");
     files.push({ name, source, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs });
+    names.set(name,source);
   }
   async function walk(relative: string, kind: "src" | "server" | "public" | "distribution", depth = 0) {
     if (depth > 16) throw new Error("App folders are too deeply nested.");
@@ -124,6 +129,7 @@ async function inventory(root: string) {
   for (const name of guides) await add(`docs/${name}`,publicGuides.has(name)?`distribution/${name}`:`docs/${name}`);
   for (const name of tools) await add(`scripts/${name}`);
   for (const name of deployment) await add(`deploy/cloudflare-reader/${name}`);
+  for (const name of ["worker.mjs", "auth.mjs", "worker.test.mjs", "auth.test.mjs"]) await add(`deploy/cloudflare-phone/${name}`);
   await add("distribution/.gitignore");
   await add('distribution/check.yml');
   await add('.github/workflows/check.yml','distribution/check.yml');
@@ -131,6 +137,7 @@ async function inventory(root: string) {
   await add("docs/GETTING_STARTED.md", "distribution/GETTING_STARTED.md");
   await add("deploy/cloudflare-reader/README.md", "distribution/READER_SETUP.md");
   for (const entry of await readdir(path.join(root, "scripts"), { withFileTypes: true })) if (/\.test\.mjs$/.test(entry.name)) await add(`scripts/${entry.name}`);
+  for(const name of ['sshRouteGuard.mjs','sshRouteGuard.d.mts','sshRouteGuard.test.mjs'])await add(`server/${name}`);
   for (const [folder, kind] of [["src", "src"], ["server", "server"], ["public", "public"], ["distribution", "distribution"]] as const) await walk(folder, kind);
   return files.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -156,6 +163,9 @@ export async function portableEntries(appRoot: string) {
     } finally { await handle.close(); }
   }
   if (JSON.stringify(before) !== JSON.stringify(await inventory(root))) throw new Error("App files changed during export. Try again.");
+  // Public source uses stable LF bytes; Git must not hide edits behind mixed
+  // Windows line endings. Normalize before generating the checked manifest.
+  for(const entry of entries)if(/\.(?:ts|tsx|mts|mjs|css|md|json|html|py|yml|yaml|svg|txt|ps1|vbs|cs|tex)$/.test(entry.name))entry.data=Buffer.from(entry.data.toString('utf8').replace(/\r\n/g,'\n'));
   // Local review accounts and authorizations are not recipient instructions.
   for(const entry of entries){
     if(entry.name==='docs/AGENT_GUIDE.md'||entry.name==='docs/RESEARCH_WORKFLOW.md'){

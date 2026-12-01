@@ -14,6 +14,16 @@ import {enableDesktopFirst} from '../server/syncColdStore.ts';
 import {readingPort} from './readingWorkspaceLauncher.mjs';
 import {registerLinkedWorkspace} from '../server/linkedWorkspaces.ts';
 
+export function readingScheduler(output,home,id){
+ for(const line of output.split(/\r?\n/)){
+  let value;try{value=JSON.parse(line);}catch{continue;}
+  if(value?.sharedPool===true){
+   if(value.enrolled!==true||value.projectId!==id||value.removed===true)throw Error('Shared worker enrollment returned a different scope.');
+   return {shared:true};
+  }
+ }
+ return {shared:false,task:'Aw sync '+syncHash(home+'|'+id).slice(0,12).toUpperCase()};
+}
 export function checkLink(plan,snapshot,bytes,host){
  if(plan?.version!==1||plan.sshAlias!==host||!/^[-A-Za-z0-9_]{1,100}$/.test(host)||plan.projectId!==snapshot.projectId||plan.desktopDeviceId!==snapshot.device.id||plan.snapshotId!==snapshot.id||plan.packetSha256!==syncHash(bytes)||plan.packetBytes!==bytes.length)throw Error('Link identity or packet checksum mismatch.');
  for(const name of ['desktopWorkspace','remoteTool'])if(typeof plan[name]!=='string'||!plan[name].startsWith('/')||/[\x00-\x1f]/.test(plan[name]))throw Error('Use an exact installed desktop home/tool.');
@@ -69,13 +79,15 @@ export async function linkReading(flags){
  if(process.platform==='win32'){
   const r=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(code,'scripts/installSyncTask.ps1'),'-WorkspacePath',home,'-ProjectId',plan.projectId],{encoding:'utf8',windowsHide:true,timeout:30000});
   if(r.status!==0)throw Error('Copy/pair retained, but scheduler setup needs attention: '+(r.stderr||r.error?.message));
-  const task='Aw sync '+syncHash(home+'|'+plan.projectId).slice(0,12).toUpperCase();
-  const start=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',`Start-ScheduledTask -TaskName '${task}'`],{encoding:'utf8',windowsHide:true,timeout:10000});
-  if(start.status!==0)throw Error('Worker installed but immediate start failed; inspect scheduled task: '+task);
+  const worker=readingScheduler(r.stdout,home,plan.projectId);
+  if(!worker.shared){
+   const start=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',`Start-ScheduledTask -TaskName '${worker.task}'`],{encoding:'utf8',windowsHide:true,timeout:10000});
+   if(start.status!==0)throw Error('Worker installed but immediate start failed; inspect scheduled task: '+worker.task);
+  }
   const installShortcut=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(code,'scripts/installReadingShortcut.ps1'),'-WorkspacePath',home,'-Name',clone.project.name.slice(0,75)],{encoding:'utf8',windowsHide:true,timeout:15000});
   if(installShortcut.status!==0)throw Error('Reading link retained; shortcut installation needs attention: '+(installShortcut.stderr||installShortcut.error?.message));
   shortcut=installShortcut.stdout.trim();
-  scheduler='installed';
+  scheduler=worker.shared?'shared':'installed';
  }
  return {...result,committed:true,peerId:peer.id,cloneReceipt:copied,journalsEnrolled:true,scheduler,shortcut,projectChooserRegistered:true,sync,note:'Reading scope only. No full-history acknowledgement or research execution. Open from the normal project chooser or shortcut; retain packet and receipts.'};
 }

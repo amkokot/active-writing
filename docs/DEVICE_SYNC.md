@@ -1,5 +1,54 @@
 # Two-computer workflow
 
+## Recovering a failed SSH gateway
+
+Optional [SSH route recovery](SSH_ROUTES.md) uses the existing shared reader to
+verify and switch only explicitly configured, trusted gateways after sustained
+failure. No extra daemon or research restart is involved. It preserves the
+campus/VPN restriction and never accepts new host keys or enters passwords.
+
+## Keeping laptop sync lightweight
+
+The installed journal supervisor and enrollment tool support up to 128 bounded
+project scopes in one process. Enrollment does not launch a watcher per project
+or scan its existing contents. Upgrade both the daemon script and enrollment
+tool before increasing an older installation's 32-scope configuration; gracefully
+refresh only the journal supervisor, preserving source/sync/research work.
+
+Notebook display choices (pin, title, highlight, suppression, folder and selected
+output) can follow an independent content update when one copy changed only those
+display fields relative to an exact saved common notebook. The reading worker
+retains checked notebook baselines; an exact matching previous notebook can also
+recover an older baseline. Competing display choices, competing content changes,
+missing cells, ownership changes and output-provenance failures remain held.
+This does not execute cells, infer approval or resolve comments.
+
+Conversation identity includes its linked manuscript root. If a conversation is
+retargeted on one device, inspect its exact owner and both current reading roles;
+do not clear the resulting guard by replacing notebook JSON or weakening the
+identity check. Repair a demonstrably stale link through the revision/byte-guarded
+notebook catalogue tool while preserving every other entry field.
+
+An optional shared reading worker can run existing pairs from several local Aw
+homes in one Node process. It preserves each scope's text-only or text-plus-notebook
+mode and uses the same per-project guards, campus/VPN gate and private SSH channels.
+It does not add pairs, execute research or make either device authoritative.
+
+Its explicit scope list is `.paperfocus/device-sync/auto/shared-reading-pool.json`
+in the controlling home; `.status.json` alongside it reports the PID and active
+scopes. With its verified `.enabled.json` marker present, `installSyncTask.ps1`
+enrolls a newly configured safe reading pair in this existing worker rather than
+starting another per-project Node/PowerShell pair. Scope changes are adopted
+within 30 seconds; removal waits for a guarded pass to finish. Ordinary full-history
+workers and the independent change journal keep their roles.
+
+Do not install duplicate standalone followers or overwrite the shared task with
+the legacy pool installer. Windows network-adapter observations are shared, while
+each home still applies its own policy and gateway check. Existing task definitions
+can be retained disabled for recovery. Migrating a live setup requires a saved
+scope/task inventory, a verified replacement launcher and idle coordinator leases
+before stopping old readers; never kill a guarded commit to reduce memory.
+
 ## Send loose files to the desktop
 
 The optional **Send files to desktop** control is in the main folder/project menu
@@ -19,7 +68,7 @@ transfer worker across Aw views, using a process-lifetime OS lease. Interrupted
 uploads can be retried with Send; incomplete remote parts are never final files.
 
 After verification, local files move to `.paperfocus/desktop-transfers/sent/JOB/`
-outside the inbox. **Paths & recovery → Open Sent recovery** exposes these copies.
+outside the inbox. **Paths & recovery â†’ Open Sent recovery** exposes these copies.
 The inbox is the pending list; Sent is not pending. Receipts remain separately in
 `receipts/JOB/`. Sending therefore clears the inbox but retains local disk space
 for recovery; there is no automatic purge of sent copies. Empty transferred
@@ -45,7 +94,7 @@ and the campus/VPN gateway probe allows five seconds. Earlier eight-second SSH
 and 1.2-second probe limits caused all projects to report unavailable on a working
 in-flight VPN connection. Eligibility still requires campus Wi-Fi or the VPN;
 these limits do not open an alternate route or bypass authentication.
-Reading sync now honors the project's configured `timeoutSeconds` (10–120),
+Reading sync now honors the project's configured `timeoutSeconds` (10â€“120),
 as full-history sync already did. Previously it silently used 30 seconds.
 The native scheduling, network backoff, byte/revision and conflict guards remain.
 Long-lived followers need a guarded refresh to load a changed transport module;
@@ -261,7 +310,7 @@ held. New saved comments can prompt the next connected scheduled check, without
 waiting for the longer source interval. See [REMOTE_REVIEW.md](REMOTE_REVIEW.md).
 
 - Each Aw installation can have a distinct saved device ID and a human name.
-  **Workspace folders → Two computers** is collapsed until opened. Reading its
+  **Workspace folders â†’ Two computers** is collapsed until opened. Reading its
   status does not create an identity or contact another computer.
 - `scripts/awSync.ts` works without the Aw service, npm downloads or model calls.
 - First-copy import creates a new data home, preserving project/conversation/cell
@@ -297,7 +346,7 @@ waiting for the longer source interval. See [REMOTE_REVIEW.md](REMOTE_REVIEW.md)
   the guarded notebook store, preserves IDs/outputs/provenance, copies matching
   new immutable run files, and saves a full selected-project checkpoint first.
   It never runs code, changes source or finishes a queued request.
-- `collect --entries` adds 1–8 distinct new conversations with their new notebooks
+- `collect --entries` adds 1â€“8 distinct new conversations with their new notebooks
   and saved runs. Existing conversations remain unchanged. Evidence is prepared
   first and the byte/revision-guarded catalogue is saved last, with resumable journals.
 - `merge` collects a reviewed batch of ordinary research source, safe existing
@@ -312,7 +361,7 @@ waiting for the longer source interval. See [REMOTE_REVIEW.md](REMOTE_REVIEW.md)
   identity. `sync` previews both sides; only convergent, unheld proposals enable an
   exact-review two-copy commit. No public listener or notebook code execution occurs.
 - Interrupted two-copy operations can be reopened after refresh in **Two computers
-  → Interrupted syncs**, or inspected/resumed with their exact offline tool IDs.
+  â†’ Interrupted syncs**, or inspected/resumed with their exact offline tool IDs.
 
 ## Paired working copies, including large evidence
 
@@ -359,7 +408,7 @@ review, execution or conflict-resolution authority. Existing inline history byte
 remain until a dedicated safe archival workflow can remove their local dependency.
 
 Fetch restores verified bytes to their original path and keeps them local. A
-different existing file is never replaced. **Workspace folders → Two computers →
+different existing file is never replaced. **Workspace folders â†’ Two computers â†’
 Files on desktop** lists these files, has a search/Fetch action, and copies the
 remote project folder for starting a remote chat. Reading the list does not connect.
 Cold references are not local backups: retain the desktop's immutable store and
@@ -412,7 +461,7 @@ The receipt returns the exact desktop workspace, laptop viewing query and option
 desktop launcher command. Continue viewing/editing the same project in the laptop
 Aw app, offline if needed; saved desktop results appear there after synchronization.
 The desktop needs no editor server for agent/notebook work. The browser's **Two
-computers → Set up a desktop copy → Copy setup instructions** gives a folder-aware
+computers â†’ Set up a desktop copy â†’ Copy setup instructions** gives a folder-aware
 assistant the correct scope and tool. It does not launch an agent or connect by itself.
 
 Version 2 stores bulk files as SHA-256 references, not base64 inside snapshots.
@@ -482,7 +531,7 @@ drafts before transferring. The app flushes this window's source/notebook drafts
 before capture and collection; it cannot flush another machine's browser drafts.
 Neither computer is a permanent winner. Dates do not decide authored conflicts.
 
-**Workspace folders → Two computers** stays collapsed until needed. With a saved
+**Workspace folders â†’ Two computers** stays collapsed until needed. With a saved
 SSH connection, **Sync now** exchanges checkpoints and previews both proposed
 results. **Sync safe changes on both copies** becomes available only when both
 proposals have no held changes and agree on the complete authored result. Confirm
@@ -556,7 +605,7 @@ the actual current bytes; it does not treat history as proof of file content.
 Ordinary source ZIP downloads still omit the selected document's compiled PDF.
 
 Aw reads compact saved sync status without SSH while the editor is visible. A
-dismissible **Sync needs attention** notice opens **Workspace folders → Two
+dismissible **Sync needs attention** notice opens **Workspace folders â†’ Two
 computers** for holds, interrupted operations, abandoned locks or structural failures.
 Ordinary offline waiting is quiet. Dismissal does not resolve a conflict; the folder
 button keeps a small marker, and **Copy sync help** supplies a scoped assistant brief.
@@ -643,7 +692,7 @@ the canonical remote head and acknowledges matching copies locally. A completed 
 needs no network and cannot overwrite later work. A disconnect after either collection
 can resume without allocating a second save. Newer local/desktop work stops alignment
 and remains saved; inspect the journals and make a fresh preview, never force a retry.
-The started marker survives browser closure and exposes **Interrupted syncs → Resume**.
+The started marker survives browser closure and exposes **Interrupted syncs â†’ Resume**.
 Original packets, backups and all partial preparation files remain recoverable.
 Keep one coordinating sync operation per project across the two machines, even
 when several app windows are open. Simultaneous initiation preserves both copies,
@@ -740,7 +789,7 @@ An open browser needs the updated assets (save drafts, then reload); changing
 sync's CLI does not itself replace JavaScript already loaded in a browser tab.
 
 Pilot measurement, 24 October: a synthetic project over the configured desktop
-SSH route transferred three saved TeX edits in 146–162 ms and a saved comment in
+SSH route transferred three saved TeX edits in 146â€“162 ms and a saved comment in
 153 ms on the warm connection. A remote save produced an event and copied back
 in 1.02 seconds including the separate diagnostic SSH startup. These are observed
 trials, not a latency guarantee or evidence of whole-project synchronization.
@@ -837,7 +886,7 @@ and a fresh check is scheduled after two minutes rather than escalating network
 failure backoff. Repeated edits can still prevent a complete collection; sync
 does not freeze an agent's files or force a stale snapshot onto either copy.
 For file-heavy projects on slower remote storage, `enable --timeout-seconds 120`
-allows up to two minutes per SSH message (default 30 seconds, range 10–120).
+allows up to two minutes per SSH message (default 30 seconds, range 10â€“120).
 This changes only the bounded transport wait, not transfer size, merge guards,
 experiment time limits or retry policy. Older settings retain the 30-second default.
 
@@ -1017,7 +1066,7 @@ from this review folder.
 The marker certifies preparation
 at the recorded local state, not that the live project will never change afterward.
 
-In Aw, open **Workspace folders → Two computers → Inspect snapshots**. Inspect a
+In Aw, open **Workspace folders â†’ Two computers â†’ Inspect snapshots**. Inspect a
 small packet, select local/other staged copies, then **Compare copies** and
 **Prepare review copy**. This local panel contacts no other computer. Initial
 capture still uses the offline tool; large packets use `stage` rather than the
@@ -1114,7 +1163,7 @@ node scripts/awSync.ts collect --workspace AW_HOME --project ID --plan PLAN_HASH
 node scripts/awSync.ts collect-status --workspace AW_HOME --project ID --collection RETURNED_COLLECTION_ID
 ```
 
-Select 1–8 conversation IDs present on the sending branch but absent from both
+Select 1â€“8 conversation IDs present on the sending branch but absent from both
 the shared baseline and the receiving catalogue. Each must have a distinct new
 experiment owner and an available local manuscript root. Existing/shared owners,
 ID collisions, recovery drafts, owner folders containing excluded/hidden work,
@@ -1184,7 +1233,7 @@ actual overlap. This is reconciliation, not an invitation to polish everything.
    into the prompt. A hash index is not an assertion that evidence was read.
    Normal console output caps the index at 200 changed paths/100 conflicts and
    reports truncation. Filter by `--path` or save the complete index with `--output`.
-5. If there are no conflicts, prepare the ordinary plan directly—no agent
+5. If there are no conflicts, prepare the ordinary plan directlyâ€”no agent
    deliberation is needed. Otherwise `reconcile` first proposes clean, literal
    line combinations. Read only remaining overlaps using `conflict` or `file`.
    For a difficult sentence, propose the smallest substantive adjustment and

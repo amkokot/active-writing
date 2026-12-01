@@ -24,7 +24,7 @@ if(command==='stop'){
   const stop=await readFile(stopFile,'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});if(stop!==initialStop)break;
   try{
    const config=JSON.parse((await readSyncBytes(configFile,40000)).toString());
-   if(config.version!==1||!Array.isArray(config.projects)||config.projects.length>32)throw Error('Invalid bounded journal configuration.');
+   if(config.version!==1||!Array.isArray(config.projects)||config.projects.length>128)throw Error('Invalid bounded journal configuration.');
    const desired=new Map<string,{workspace:string;projectId:string}>();
    for(const p of config.projects){if(!p||!path.isAbsolute(p.workspace)||!safeSyncId(p.projectId)||Object.keys(p).some(k=>!['workspace','projectId'].includes(k)))throw Error('Invalid journal scope.');const key=path.resolve(p.workspace)+'|'+p.projectId;if(desired.has(key))throw Error('Duplicate journal scope.');desired.set(key,p);}
    for(const [key,handle] of active)if(!desired.has(key)){await handle.close();active.delete(key);report(key,'Stopped removed scope');}

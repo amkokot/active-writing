@@ -1,3 +1,5 @@
+import { usePhoneViewport } from "./phoneViewport";
+import { MobileWorkspaceBar, type PhoneView } from "./components/MobileWorkspaceBar";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PaneDivider, usePaneSplit } from "./components/PaneDivider";
 import { EditorAssist } from "./EditorAssist";
@@ -365,7 +367,14 @@ export default function App() {
   const [lastFullCompile, setLastFullCompile] = useState<CompileResult>();
   const [compileStale, setCompileStale] = useState(false);
   const [mobileOutlineOpen, setMobileOutlineOpen] = useState(false);
-  const narrowWorkspace = useMediaQuery("(max-width: 820px)");
+  const narrowWorkspace = useMediaQuery("(max-width: 820px), (max-width: 980px) and (max-height: 500px)");
+  const phoneWorkspace = useMediaQuery("(max-width: 650px), (max-width: 980px) and (max-height: 500px)");
+  const [phoneView, setPhoneView] = useState<PhoneView>("reading");
+  const [phoneContext,setPhoneContext]=useState(true);
+  const [phoneContextSize,setPhoneContextSize]=useState(32);
+  const [phoneZoom,setPhoneZoom]=useStoredPaneZoom("preview");
+  usePhoneViewport(phoneWorkspace);
+  useEffect(() => { if (phoneWorkspace && phoneView !== "source") setPreviewFormat(phoneView === "pdf" ? "pdf" : "reading"); }, [phoneWorkspace, phoneView, document?.project.id, document?.project.mainFile]);
   const outlineToggleRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!narrowWorkspace) setMobileOutlineOpen(false); }, [narrowWorkspace]);
   useEffect(() => {
@@ -417,10 +426,12 @@ export default function App() {
       } catch { /* Keep earlier complete checkpoints; never send a blind unload save. */ }
     };
     const hide = () => { checkpoint(); try { windowStateCache().release(); } catch { /* lease also expires */ } };
-    const visibility = () => { if (window.document.visibilityState === "hidden") checkpoint(); };
-    window.document.addEventListener("scroll", scrolled, true); window.document.addEventListener("pointerdown", rememberView, true); window.document.addEventListener("keydown", rememberActive, true);
+    const visibility = () => { if (window.document.visibilityState === "hidden") checkpoint(); else rememberView(); };
+    // Focus, navigation and visibility already identify the active project.
+    // Synchronous browser-storage writes must not run on every source/comment key.
+    window.document.addEventListener("scroll", scrolled, true); window.document.addEventListener("pointerdown", rememberView, true);
     window.addEventListener("focus", rememberView); window.addEventListener("pagehide", hide); window.document.addEventListener("visibilitychange", visibility);
-    return () => { clearTimeout(timer); window.document.removeEventListener("scroll", scrolled, true); window.document.removeEventListener("pointerdown", rememberView, true); window.document.removeEventListener("keydown", rememberActive, true); window.removeEventListener("focus", rememberView); window.removeEventListener("pagehide", hide); window.document.removeEventListener("visibilitychange", visibility); };
+    return () => { clearTimeout(timer); window.document.removeEventListener("scroll", scrolled, true); window.document.removeEventListener("pointerdown", rememberView, true); window.removeEventListener("focus", rememberView); window.removeEventListener("pagehide", hide); window.document.removeEventListener("visibilitychange", visibility); };
   }, [saveWorkspaceView]);
   const [previewJumpTarget, setPreviewJumpTarget] = useState<import("./types").PreviewLocation>();
   const sourceSyncSequence = useRef(0);
@@ -473,7 +484,7 @@ export default function App() {
     if (state.destination !== "manuscript" || !(event.metaKey || event.ctrlKey) || event.key.toLocaleLowerCase() !== "k") return;
     event.preventDefault();
     setState((current) => ({ ...current, outlineCollapsed: false }));
-    if (window.matchMedia("(max-width: 820px)").matches) setMobileOutlineOpen(true);
+    if (narrowWorkspace) setMobileOutlineOpen(true);
     // Reveal the simplified contents panel before focusing its search field.
     window.requestAnimationFrame(() => searchRef.current?.focus());
   });
@@ -619,7 +630,9 @@ export default function App() {
     if (reviewOpen || activeRewrite || activeHandoff || latexAssistantOpen || referenceRequest || replyTask || state.destination === "notebook") setWritingOpen(false);
   }, [reviewOpen, activeRewrite, activeHandoff, latexAssistantOpen, referenceRequest, replyTask, state.destination]);
   const commentColumnOpen = reviewOpen && chromePreferences.commentColumn && state.destination === "manuscript";
-  const effectivePreviewMode = inspectorOpen && !commentColumnOpen || state.destination === "notebook" ? "hidden" : state.previewMode;
+  const effectivePreviewMode = state.destination === "notebook" ? "hidden" : phoneWorkspace
+    ? phoneView === "source" ? phoneContext ? "split" : "hidden" : "full"
+    : inspectorOpen && !commentColumnOpen ? "hidden" : state.previewMode;
   const turboBlocked = inspectorOpen || compiling || savingHandoff || repositoryOpen || state.destination === "notebook";
   const sectionNavigation = document && state.destination === "manuscript" && state.lens === "paper" && !preambleEditing && !state.blockWindow && !state.turbo.enabled && state.focusedNodeId ? {
     key: `${document.project.id}:${document.project.mainFile}:${state.focusedNodeId}`,
@@ -2735,6 +2748,7 @@ export default function App() {
   }
 
   function syncToSource(paragraphId: string, paragraphOffset?: number) {
+    if (phoneWorkspace) setPhoneView("source");
     const paragraph = document?.paragraphs.find(item => item.id === paragraphId);
     if (!paragraph) return;
     forwardSyncSequence.current++; setForwardSyncRequest(undefined);
@@ -2946,7 +2960,7 @@ export default function App() {
   });
 
   return (
-    <div className="app-shell" data-interface-size={chromePreferences.interfaceSize} data-compact-aw-links={chromePreferences.compactAwLinks}>
+    <div className="app-shell" data-phone-workspace={phoneWorkspace || undefined} data-phone-context={phoneWorkspace && phoneView === "source" && phoneContext || undefined} data-interface-size={chromePreferences.interfaceSize} data-compact-aw-links={chromePreferences.compactAwLinks}>
       <div className={`chrome-frame${chromePreferences.autoHideTopbar ? " auto-hide" : ""}${chromeRevealed ? " is-revealed" : ""}`} onPointerDown={() => { chromePointerNavigation.current = true; }} onKeyDown={() => { chromePointerNavigation.current = false; }} onPointerLeave={event => delayChromeHide(event.currentTarget)}>
       {chromePreferences.autoHideTopbar && <><div className="chrome-hover-strip" onPointerEnter={delayChromeReveal} onPointerLeave={()=>chromeHover.current?.cancel()}><button className="chrome-reveal" type="button" aria-label="Keep top bar visible" title="Pause here to reveal · click to keep the top bar visible" onClick={() => setChromePreferences((current) => ({ ...current, autoHideTopbar: false }))}><span className="chrome-band-brand" aria-hidden="true">{appInitials}</span><ChevronDown size={10} /><span className="chrome-band-hint">Workspace</span></button></div><div className="chrome-neutral-gap" aria-hidden="true" onPointerEnter={event => { if (event.currentTarget.parentElement) delayChromeHide(event.currentTarget.parentElement); }} /></>}
       <header className="topbar" onPointerEnter={() => { chromeHover.current?.cancel();clearTimeout(chromeHideTimer.current); setChromeRevealed(true); }}>
@@ -3146,7 +3160,7 @@ export default function App() {
               className="mobile-outline-button"
               aria-label={state.destination === "notebook" ? "Toggle conversation index" : "Toggle contents"}
               aria-expanded={narrowWorkspace ? mobileOutlineOpen : state.destination === "notebook" ? Boolean(state.notebookIndexVisible) : !state.outlineCollapsed}
-              onClick={() => { if (window.matchMedia("(max-width: 820px)").matches) setMobileOutlineOpen(true); else patchState(state.destination === "notebook" ? { notebookIndexVisible: !state.notebookIndexVisible } : { outlineCollapsed: !state.outlineCollapsed }); }}
+              onClick={() => { if (narrowWorkspace) setMobileOutlineOpen(true); else patchState(state.destination === "notebook" ? { notebookIndexVisible: !state.notebookIndexVisible } : { outlineCollapsed: !state.outlineCollapsed }); }}
               type="button"
             >
               <ListTree size={16} />
@@ -3266,9 +3280,9 @@ export default function App() {
                   <button disabled={compiling} onClick={() => void compileLatex("focus")}><strong>Compile view</strong><small>Visible sections or blocks only</small></button>
                   <button disabled={compiling} onClick={() => void compileLatex("full", true)}><strong>Original pages</strong><small>Current section · reuse full PDF or update full build</small></button>
                   <button disabled={compiling} onClick={() => void compileLatex("full")}><strong>Compile full paper</strong><small>Normal layout · reuse previous build files</small></button>
-                  {document && <PdfDownload key={`${document.project.id}:${document.project.mainFile}`} result={compileResult} projectId={document.project.id} projectName={document.project.name} mainFile={document.project.mainFile} stale={Boolean(compileResult?.stale || Object.keys(state.paragraphEdits).length || compileResult?.sourceRevision && compileResult.sourceRevision !== document.revision)} />}
-                  {document && <SourceZipDownload key={document.project.id} projectId={document.project.id} onSave={savePaper} />}
-                  {document && <CollaboratorDownload key={document.project.id} projectId={document.project.id} roots={document.rootFiles} purposes={document.project.manuscriptPurposes} entryId={manuscriptPrompt?.recoveryKey ? undefined : manuscriptPrompt?.id} blocked={!notebookStorage.ready || notebookStorage.pending || notebookStorage.saving || Boolean(notebookStorage.error)} onSave={savePaper} notebookRevision={() => latestState.current.notebookRevision ?? 0} />}
+                  {document && <PdfDownload key={`pdf:${document.project.id}:${document.project.mainFile}`} result={compileResult} projectId={document.project.id} projectName={document.project.name} mainFile={document.project.mainFile} stale={Boolean(compileResult?.stale || Object.keys(state.paragraphEdits).length || compileResult?.sourceRevision && compileResult.sourceRevision !== document.revision)} />}
+                  {document && <SourceZipDownload key={`source:${document.project.id}`} projectId={document.project.id} onSave={savePaper} />}
+                  {document && <CollaboratorDownload key={`collaborator:${document.project.id}`} projectId={document.project.id} roots={document.rootFiles} purposes={document.project.manuscriptPurposes} entryId={manuscriptPrompt?.recoveryKey ? undefined : manuscriptPrompt?.id} blocked={!notebookStorage.ready || notebookStorage.pending || notebookStorage.saving || Boolean(notebookStorage.error)} onSave={savePaper} notebookRevision={() => latestState.current.notebookRevision ?? 0} />}
                 </div>}
               </div>
               <div className="latex-control" ref={latexControlRef} aria-label="LaTeX editor and tools">
@@ -3292,7 +3306,11 @@ export default function App() {
             onImportReply={(id, reply) => importPastedReply(id, reply, document.project.id)} onFinishWithoutImport={finishExternalTask} onFinishTask={finishQueueTask} onReopenTask={reopenTask}
             onContinue={nextUsefulPlace} onReference={openReference} /></Suspense>}
           {state.destination === "manuscript" && !preambleEditing && blockWindow && <BlockWindowBar index={blockWindow.index} total={blockWindow.total} radius={blockWindow.radius} disabled={turboBlocked} onMove={moveBlockWindow} onRadius={radius => setState(current => ({ ...current, blockWindow: { ...current.blockWindow, radius } }))} />}
-          <EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div className={`editor-stage preview-${effectivePreviewMode}`} style={paneSplit.style}>
+          {phoneWorkspace && <MobileWorkspaceBar view={phoneView === "source" ? "source" : previewFormat === "pdf" ? "pdf" : "reading"} notebook={state.destination === "notebook"} disabled={!document || manuscriptBusy}
+            onView={view => { flushParagraph(); setPhoneView(view); if(view !== "source")setPreviewFormat(view === "pdf" ? "pdf" : "reading"); switchDestination("manuscript"); }}
+            onNotebook={() => switchDestination("notebook")} onComment={() => addReviewComment()} onReview={() => openReview()}
+            onMore={() => setToolbarControlsOpen(open => !open)} context={phoneContext} onContext={()=>setPhoneContext(value=>!value)} contextSize={phoneContextSize} onContextSize={setPhoneContextSize} onCompile={()=>void compileCurrent()} compiling={compiling} zoom={phoneZoom} onZoom={setPhoneZoom} />}
+          <EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div className={`editor-stage preview-${effectivePreviewMode}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
           {effectivePreviewMode !== "full" && (
           <section className="editing-surface">
           {state.destination === "notebook" && document ? <Suspense fallback={toolLoading}><ResearchNotebook key={document.project.id} entry={activeNotebook} entries={manuscriptNotebookEntries.some(e => e.id === activeNotebook?.id) || !activeNotebook ? manuscriptNotebookEntries : [...manuscriptNotebookEntries, activeNotebook]} collapsedIds={state.collapsedNotebookIds ?? []}
@@ -3490,8 +3508,16 @@ export default function App() {
           )}
 
           {effectivePreviewMode === "split" && <PaneDivider share={paneSplit.share} onChange={paneSplit.change} />}
-          {state.previewMode !== "hidden" && (
-            <div className="preview-dock" hidden={effectivePreviewMode === "hidden"}>
+          {(phoneWorkspace || state.previewMode !== "hidden") && (
+            <div className="preview-dock" hidden={effectivePreviewMode === "hidden"} onPointerUpCapture={event => {
+              if (!phoneWorkspace) return;
+              const element = (event.target as HTMLElement).closest<HTMLElement>("[data-preview-paragraph]");
+              const id = element?.dataset.previewParagraph, paragraph = paragraphs.find(p => p.id === id);
+              if (!paragraph) return;
+              setState(current => current.activeParagraphId === id ? current : { ...current, activeParagraphId: id, activeNodeId: paragraph.nodeId });
+              const text = window.getSelection()?.toString() ?? "", source = state.paragraphEdits[paragraph.id] ?? paragraph.text, start = text ? source.indexOf(text) : -1;
+              setPendingSelection(start >= 0 && source.indexOf(text, start + 1) < 0 ? { paragraphId: paragraph.id, nodeId: paragraph.nodeId, start, end: start + text.length, text, x: event.clientX, y: event.clientY } : undefined);
+            }}>
               <Preview
                 figureProject={document}
                 sectionNavigation={sectionNavigation}

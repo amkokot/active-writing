@@ -44,8 +44,10 @@ import { cloneRepository, connectRemote, fullVerified, githubAccount, githubLogi
 import { focusedDocument, focusedSourceSnippets, writeFocusedSource } from "./focus.ts";
 import { missingPdfDestinations } from "../src/pdfLinks.ts";
 import { attachProjectPdf, downloadArxiv, maxReferenceBytes, readReferencePdf, referenceLibrary, saveReferencePage, storeReference } from "./referenceLibrary.ts";
-import { readNotebook, writeNotebook } from "./notebookStore.ts";
+import { readNotebook, writeNotebookFromEditor } from "./notebookStore.ts";
 import { readExperimentsIfChanged, experimentEtag, writeExperiments, runExperiment, readExperimentJob, cancelExperimentJob, readExperimentSession, restartExperimentSession, experimentRuntime, ExperimentConflict } from "./experiments.ts";
+import { readExperimentMonitor } from "./experimentMonitor.ts";
+import {readCentralExperimentMonitor} from './centralExperimentMonitor.ts';
 import { readResearchCell } from "./researchCell.ts";
 import {desktopInboxStatus,startInboxTransfer,openInboxFolder} from './desktopInbox.ts';
 import { readWorkbench, writeWorkbench, WorkbenchConflict } from "./workbenchStore.ts";
@@ -925,7 +927,7 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
           const request = JSON.parse(await requestBody(req));
           // Sidecar saves have their own per-paper queue; a long TeX build must
           // not delay retaining a question or reply in another workspace.
-          json(res, 200, await writeNotebook(workspaceRoot, request.projectId, request.revision, request.entries)); return;
+          json(res, 200, await writeNotebookFromEditor(workspaceRoot, request.projectId, request.revision, request.entries)); return;
         }
       } catch (error) { json(res, 409, { error: error instanceof Error ? error.message : String(error) }); return; }
     }
@@ -933,6 +935,12 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       try {
         if (req.method === "POST" && req.headers.origin !== `http://${req.headers.host}`) { json(res, 403, { error: "Experiment actions require this editor's local origin." }); return; }
         const projectId = url.searchParams.get("projectId") ?? "", notebookId = url.searchParams.get("notebookId") ?? "";
+        if (req.method === "GET" && url.pathname === "/api/paperfocus/experiments/monitor") {
+          const monitor = url.searchParams.get('scope')==='all' ? await readCentralExperimentMonitor(workspaceRoot) : await readExperimentMonitor(workspaceRoot, projectId);
+          res.setHeader("ETag", monitor.etag); res.setHeader("Cache-Control", "no-store");
+          if (req.headers["if-none-match"] === monitor.etag) { res.statusCode = 304; res.end(); return; }
+          json(res, 200, monitor); return;
+        }
         if (req.method === "GET" && url.pathname === "/api/paperfocus/experiments/evidence/file") {
           const file = await readEvidenceFile(workspaceRoot, projectId, notebookId, url.searchParams.get("id") ?? "", url.searchParams.get("format") ?? "");
           res.statusCode = 200; res.setHeader("Content-Type", file.mime); res.setHeader("Content-Disposition", `attachment; filename="${file.filename}"`); res.setHeader("Cache-Control", "no-store"); res.setHeader("X-Content-Type-Options", "nosniff"); res.end(file.data); return;

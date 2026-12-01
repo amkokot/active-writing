@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { layoutSchedule } from "../editorGeometry";
+import { settledLayoutSchedule } from "../editorGeometry";
 import { editableRangeAt } from "../editableText";
 import { sourceLineStarts } from "../sourceLines";
 import { textareaLineTops } from "../textareaViewport";
@@ -15,7 +15,7 @@ export function SourceLineNumbers({ target, text, start }: { target: RefObject<H
     const root = target.current;
     if (!root || start === undefined) { setRows([]); return; }
     let frame = 0, visible = true;
-    const pending = layoutSchedule(() => {
+    const pending = settledLayoutSchedule(() => {
       if (!visible) return;
       frame = requestAnimationFrame(() => {
         const text = latestText.current;

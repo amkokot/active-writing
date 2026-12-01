@@ -49,6 +49,14 @@ Fast slide editing in the Compile menu uses one pass; Compile full paper settles
 cross-references before sharing. A separate backup deck is an ordinary TeX file,
 not something Aw removes from a presentation automatically.
 
+## Watch experiments
+
+**Notebook → Experiments** shows progress across your registered projects,
+including linked reading copies when configured. Active runs appear first;
+finished reports, metrics and logs expand when needed. Use the small project
+filter to narrow the feed. Open notebook returns to the owning evidence.
+Desktop reports reflect the latest sync, not a live process check.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |

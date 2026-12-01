@@ -8,6 +8,18 @@
   notebook context and the selected preview format take precedence. Named pins
   remain unchanged; no Git fetch or background scan is added.
 
+- Experiments now has one feed across registered projects and linked reading
+  copies. Active runs show their project and progress; finished runs stay folded.
+- Notebook report tables retain their local manuscript links. Download menus
+  no longer duplicate the source-ZIP option after updates.
+- Reading sync combines independent notebook display choices with new reports,
+  while retaining guards for competing prose, deletions and output provenance.
+- Optional paired-project setup supports more than 32 journal scopes. Delayed
+  first copies recover reading-pin ancestry from their checked saved baseline.
+- A shared optional reading worker keeps multiple projects in one process.
+  Optional SSH route recovery uses only explicitly configured, trusted routes.
+- Clean exports avoid duplicate paths when a tool is also discovered as a test.
+
 - Jump to commented text keeps the comment panel open. Esc closes it, with
   confirmation before discarding unsaved comment or reply text.
 - The file-location menu follows the current source passage, including included

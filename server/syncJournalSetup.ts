@@ -23,10 +23,10 @@ export async function enrollJournalScope(home:string,id:string,expectedDevice:st
  const base=path.dirname(configFile),name=path.basename(configFile),target=await guardedTarget(base,name);
  let bytes:Buffer;try{bytes=await readSyncBytes(target,40000);}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')throw Error('Install the local journal daemon once before enrolling projects. See DEVICE_SYNC.md.');throw e;}
  const config=JSON.parse(bytes.toString());
- if(config.version!==1||!Array.isArray(config.projects)||config.projects.length>32||Object.keys(config).some(k=>!['version','projects'].includes(k)))throw Error('Invalid installed journal configuration.');
+ if(config.version!==1||!Array.isArray(config.projects)||config.projects.length>128||Object.keys(config).some(k=>!['version','projects'].includes(k)))throw Error('Invalid installed journal configuration.');
  const keys=new Set<string>();for(const p of config.projects){if(!p||!path.isAbsolute(p.workspace)||!safeSyncId(p.projectId)||Object.keys(p).some(k=>!['workspace','projectId'].includes(k)))throw Error('Invalid installed journal scope.');const key=path.resolve(p.workspace)+'|'+p.projectId;if(keys.has(key))throw Error('Duplicate installed journal scope.');keys.add(key);}
  const registered=keys.has(path.resolve(home)+'|'+id);
- if(!registered&&config.projects.length>=32)throw Error('Journal capacity reached; inspect the enrolled projects.');
+ if(!registered&&config.projects.length>=128)throw Error('Journal capacity reached (128 projects); inspect the enrolled projects.');
  const body={version:1,workspace:home,projectId:id,deviceId:expectedDevice,config:configFile,before:syncHash(bytes),registered};
  const plan=syncHash(canonical(body));
  if(review!==undefined){if(review!==plan)throw Error('Journal enrollment changed; preview again. Nothing overwritten.');

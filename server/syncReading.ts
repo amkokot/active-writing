@@ -1,4 +1,6 @@
 import {slideChoice,validateSlideChoice,mergeSlideChoice,applySlideChoice} from './slideDecks.ts';
+import {mergeNotebookPresentation,rememberReadingNotebook,readingNotebookBase} from './syncNotebookPresentation.ts';
+import {exportMonitorSnapshot,receiveMonitorSnapshot} from './experimentMonitor.ts';
 // Small, independent reading records. This deliberately does not acknowledge a
 // whole-project head, transfer raw experiments, run code or resolve conflicts.
 import path from 'node:path';
@@ -24,10 +26,12 @@ import {readingPins,validateReadingPins,mergeReadingPins,applyReadingPins} from 
 import {mergeableReadingSource,sourceText,rememberReadingSource,readingSourceBase,hasReadingSourceBase,saveReadingSourceReview,readingSourceChoice,clearReadingSourceReview} from './syncReadingSource.ts';
 const hashPattern=/^[a-f0-9]{64}$/,ownerPattern=/^[A-Za-z0-9_-]{1,64}$/;
 const limit=16*1024**2;
-const sourceTypes=/\.(tex|bib|md|txt|png|jpe?g|webp|gif|pdf|svg|eps)$/i;
+// Project-local TeX support is part of a usable reading copy. Keep it in the
+// bounded full lane; receiving a package never executes it or merges its code.
+const sourceTypes=/\.(tex|bib|md|txt|sty|cls|bst|clo|def|png|jpe?g|webp|gif|pdf|svg|eps)$/i;
 export interface Item {key:string;digest:string;raw:string;bytes:number;binding:string;blocked?:string}
 export interface Packet {item:Item;data:string;runs?:Array<{name:string;data:string;sha256:string}>;commentUnion?:true}
-export interface Inventory {projectId:string;deviceId:string;items:Item[];deferred:string[];absentNotebooks?:string[];documentPins?:Item;slideDeck?:Item;figures?:Item[];maintenance?:boolean}
+export interface Inventory {projectId:string;deviceId:string;items:Item[];deferred:string[];absentNotebooks?:string[];documentPins?:Item;slideDeck?:Item;figures?:Item[];maintenance?:boolean;experimentMonitor?:unknown}
 class AbsentReadingNotebook extends Error {}
 export interface ReadingSelection {version:1;files:string[];notebooks:string[];roots?:string[]}
 export function validateReadingSelection(v:any):asserts v is ReadingSelection {
@@ -55,11 +59,11 @@ export async function effectiveReadingSelection(home:string,id:string){
    let raw:Buffer;try{raw=await readSyncBytes(await guardedTarget(root,file),1024**2);}catch(error){if(['ENOENT','ENOTDIR'].includes((error as NodeJS.ErrnoException).code??''))continue;throw error;}
    if((bytes+=raw.length)>8*1024**2)throw Error('Reading dependency source bytes exceed their limit.');
    const text=raw.toString('utf8').replace(/(?<!\\)%[^\r\n]*/g,'');
-   for(const match of text.matchAll(/\\(input|include|includegraphics\*?|bibliography|addbibresource)\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}/g)){
-    for(const token of match[1]==='bibliography'?match[2].split(','):[match[2]]){
+   for(const match of text.matchAll(/\\(input|include|includegraphics\*?|bibliography|addbibresource|usepackage|RequirePackage|documentclass|LoadClass|bibliographystyle)\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}/g)){
+    for(const token of ['bibliography','usepackage','RequirePackage'].includes(match[1])?match[2].split(','):[match[2]]){
      const name=token.trim();if(!name||/[\\:{}#$]/.test(name)||name.startsWith('/')||name.split('/').includes('..'))continue;
      const bases=[name,path.posix.join(path.posix.dirname(file),name)];
-     const extensions=path.posix.extname(name)?['']:match[1].startsWith('includegraphics')?['.pdf','.png','.jpg','.jpeg','.webp','.eps','.svg']:['bibliography','addbibresource'].includes(match[1])?['.bib']:['.tex'];
+     const extensions=path.posix.extname(name)?['']:match[1].startsWith('includegraphics')?['.pdf','.png','.jpg','.jpeg','.webp','.eps','.svg']:['bibliography','addbibresource'].includes(match[1])?['.bib']:['usepackage','RequirePackage'].includes(match[1])?['.sty']:['documentclass','LoadClass'].includes(match[1])?['.cls']:match[1]==='bibliographystyle'?['.bst']:['.tex'];
      for(const base of bases)for(const ext of extensions)add(base+ext);
     }
    }
@@ -128,7 +132,7 @@ function unionPacket(original:Packet,store:ReturnType<typeof blankReviewStore>):
  const raw=Buffer.from(JSON.stringify(store));if(raw.length>4_000_000)throw Error('Comment store exceeds its saved-work budget.');
  return {item:{...original.item,bytes:raw.length,raw:syncHash(raw),digest:syncHash(canonical(comments(store)))},data:raw.toString('base64'),commentUnion:true};
 }
-async function cacheSourcePacket(home:string,id:string,value:Packet){if((mergeableReadingSource(value.item.key)||value.item.key==='document-pins'||value.item.key==='slide-deck')&&value.item.bytes<=textMergeLimits.bytes)await rememberReadingSource(home,id,value.item.digest,bytes(value));}
+async function cacheSourcePacket(home:string,id:string,value:Packet){if(value.item.key.startsWith('notebook/'))await rememberReadingNotebook(home,id,value.item.digest,JSON.parse(bytes(value).toString()));else if((mergeableReadingSource(value.item.key)||value.item.key==='document-pins'||value.item.key==='slide-deck')&&value.item.bytes<=textMergeLimits.bytes)await rememberReadingSource(home,id,value.item.digest,bytes(value));}
 function sourcePacket(original:Packet,text:string):Packet{const raw=Buffer.from(text);sourceText(raw);return {item:{...original.item,raw:syncHash(raw),digest:syncHash(raw),bytes:raw.length},data:raw.toString('base64')};}
 /** Literal dependencies only: no macro expansion or execution, bounded reads. */
 export async function fastReadingFigures(root:string,roots:string[]){
@@ -167,7 +171,8 @@ export async function readingInventory(home:string,id:string,fastOnly=false):Pro
  if(!selection)try{documentPins=(await packet(home,id,'document-pins',inventoryPolicy)).item;}catch{deferred.push('document-pins');}
  let slideDeck:Item|undefined;if(!selection)try{slideDeck=(await packet(home,id,'slide-deck',inventoryPolicy)).item;}catch{deferred.push('slide-deck');}
  const figures=fastOnly?items.filter(i=>!/^source\/.*\.(tex|bib|md|txt)$/i.test(i.key)&&i.key!=='comments'):undefined;
- return {projectId:id,deviceId:device.id,items:figures?items.filter(i=>!figures.includes(i)):items,deferred,absentNotebooks,...(documentPins?{documentPins}:{}),...(slideDeck?{slideDeck}:{}),...(figures?{figures}:{}),maintenance:await (await import('./syncMaintenance.ts')).maintenanceEnabled()};
+ let experimentMonitor:unknown;try{experimentMonitor=await exportMonitorSnapshot(home,id);}catch{/* Optional status only. */}
+ return {projectId:id,deviceId:device.id,items:figures?items.filter(i=>!figures.includes(i)):items,deferred,absentNotebooks,...(documentPins?{documentPins}:{}),...(slideDeck?{slideDeck}:{}),...(figures?{figures}:{}),...(experimentMonitor?{experimentMonitor}:{}),maintenance:await (await import('./syncMaintenance.ts')).maintenanceEnabled()};
 }
 export async function readingPacket(home:string,id:string,item:Item,budget=limit):Promise<Packet>{
  if(!Number.isSafeInteger(budget)||budget<1||budget>limit)throw Error('Invalid reading packet budget.');
@@ -254,11 +259,23 @@ export async function handleReadingMessage(home:string,id:string,value:any){
  if(value.action==='reading-get')return {version:1,liveImport:false,packet:await readingPacket(home,id,value.item,value.budget??limit)};
  return {version:1,liveImport:true,...await applyReadingPacket(home,id,value.packet,value.expected)};
 }
-async function initialBaselines(home:string,id:string){
- const result:Record<string,string>={};const state=await exchangeStatus(home,id);if(!state.commonHead)return result;
- const manifest=await stagedManifest(home,id,state.commonHead);
+async function initialBaselines(home:string,id:string,includeChoices=false){
+ const result:Record<string,string>={};const state=await exchangeStatus(home,id);let head=state.commonHead;
+ // A first-copy reading home need not have joined whole-project history yet.
+ // Its checked clone receipt is still an exact ancestor, never a live-side vote.
+ if(!head){
+  let receipt:any;try{receipt=JSON.parse((await readSyncBytes(await privateSyncPath(home,'clone-ready.json'),10000)).toString());}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;return result;}
+  if(receipt.version!==1||receipt.projectId!==id||receipt.deviceId!==(await syncStatus(home)).device?.id||!hashPattern.test(receipt.snapshotId))throw Error('First-copy reading baseline belongs to another scope; preserved.');
+  head=receipt.snapshotId;
+ }
+ const manifest=await stagedManifest(home,id,head!);
  for(const ref of manifest.references){if(ref.path.startsWith('source/')&&sourceTypes.test(ref.path))result[ref.path]=ref.sha256;
-  else if(ref.kind==='experiment'){const owner=/^data\/experiments\/([^/]+)\/notebook\.ipynb$/.exec(ref.path)?.[1];if(owner){if(ref.semanticHash)result['notebook/'+owner]=ref.semanticHash;else{const nb=JSON.parse((await readSyncBytes(await privateSyncPath(home,`blobs/${ref.sha256}.blob`),limit)).toString());result['notebook/'+owner]=syncHash(canonical(nb));}}}
+  else if(includeChoices&&ref.path==='project/manuscripts.json'&&ref.kind==='policy'){
+   const raw=await readSyncBytes(await privateSyncPath(home,`blobs/${ref.sha256}.blob`),limit);if(raw.length!==ref.bytes||syncHash(raw)!==ref.sha256)throw Error('Retained reading choices checksum differs; preserved.');
+   const value=readingPins(JSON.parse(raw.toString())),saved=Buffer.from(canonical(value)),digest=syncHash(saved);
+   await rememberReadingSource(home,id,digest,saved);result['document-pins']=digest;
+  }
+  else if(ref.kind==='experiment'){const owner=/^data\/experiments\/([^/]+)\/notebook\.ipynb$/.exec(ref.path)?.[1];if(owner){if(ref.semanticHash)result['notebook/'+owner]=ref.semanticHash;else{const raw=await readSyncBytes(await privateSyncPath(home,`blobs/${ref.sha256}.blob`),limit);if(raw.length!==ref.bytes||syncHash(raw)!==ref.sha256)throw Error('Retained notebook baseline blob checksum differs; preserved.');const nb=JSON.parse(raw.toString());validateExperimentNotebook(nb);result['notebook/'+owner]=syncHash(canonical(nb));}}}
   else if(ref.path==='data/workbench.json'){const wb=JSON.parse((await readSyncBytes(await privateSyncPath(home,`blobs/${ref.sha256}.blob`),limit)).toString());validateWorkbench(wb);result.comments=syncHash(canonical(comments(wb)));}
  }
  return result;
@@ -274,6 +291,22 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
  const local=await readingInventory(home,id,options.fastOnly),remote:Inventory=(await send('reading-inventory',options.fastOnly?{fastOnly:true}:{})).inventory;
  if(remote.projectId!==id||remote.deviceId!==peer.options.deviceId||!Array.isArray(remote.items)||remote.items.length>5000||!Array.isArray(remote.deferred)||remote.deferred.length>5000)throw Error('Reading inventory belongs to another project/device or exceeds its budget.');
  for(const item of remote.items)checkItem(item);
+ // A prepared first copy may arrive after the desktop changes its reading pin.
+ // Recover the common choice from checked clone/history policy, never a guess
+ // based on either live side. Real independent choices still conflict below.
+ if(!base.documentPins&&local.documentPins&&remote.documentPins&&local.documentPins.digest!==remote.documentPins.digest){
+  const retained=await initialBaselines(home,id,true);if(retained['document-pins'])base.documentPins=retained['document-pins'];
+ }
+ // One-way observations piggyback on the existing authenticated reading lane.
+ // No extra SSH, job control, text merge, history acknowledgement or echo-back.
+ if(remote.experimentMonitor && (!options.mayWrite || await options.mayWrite()))try{await receiveMonitorSnapshot(home,id,remote.experimentMonitor);}catch{/* Status availability never blocks manuscript/comment sync. */}
+ // Old fast-only initial passes could save a source baseline before notebook
+ // ancestry was known. Fill only missing notebook ancestors from retained history.
+ // Current values and competing edits are never picked as an inferred baseline.
+ if(!options.fastOnly){
+  const missing=local.items.filter(item=>kind(item.key)==='notebook'&&!base.files[item.key]&&remote.items.some(r=>r.key===item.key&&r.digest!==item.digest)).map(item=>item.key);
+  if(missing.length){const retained=await initialBaselines(home,id);for(const key of missing)if(retained[key])base.files[key]=retained[key];}
+ }
  const requested=await effectiveReadingSelection(home,id);
  if(requested){remote.items=remote.items.filter(i=>selectedReadingKey(requested,i.key));remote.deferred=remote.deferred.filter(k=>selectedReadingKey(requested,k));remote.absentNotebooks=remote.absentNotebooks?.filter(k=>selectedReadingKey(requested,k));delete remote.documentPins;delete remote.slideDeck;if(remote.figures)remote.figures=remote.figures.filter(i=>selectedReadingKey(requested,i.key));}
  if(remote.absentNotebooks!==undefined&&(!Array.isArray(remote.absentNotebooks)||remote.absentNotebooks.length>2000||remote.absentNotebooks.some(k=>!/^notebook\/[A-Za-z0-9_-]{1,64}$/.test(k))))throw Error('Invalid absent notebook inventory.');
@@ -301,7 +334,7 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
  for(const key of [...new Set([...left.keys(),...right.keys()])].sort((a,b)=>readingTransferPriority(a)-readingTransferPriority(b)||a.localeCompare(b))){
   if(deferred.includes(key)||key.startsWith('source/')&&deferred.includes('source/'))continue;const l=left.get(key),r=right.get(key),b=key==='slide-deck'?base.slideDeck:key==='document-pins'?base.documentPins:base.files[key];
   if(l&&r&&l.digest===r.digest){
-   if(mergeableReadingSource(key))try{
+   if(mergeableReadingSource(key)||key==='document-pins'||key==='slide-deck'||key.startsWith('notebook/'))try{
     if(l.bytes<=textMergeLimits.bytes&&seededFiles<16&&seededBytes+l.bytes<=1024**2&&!await hasReadingSourceBase(home,id,l.digest)){await cacheSourcePacket(home,id,await readingPacket(home,id,l));seededFiles++;seededBytes+=l.bytes;}
     await clearReadingSourceReview(home,id,key);
    }catch(error){issues.push({key,reason:(error as Error).message.slice(0,500)});deferred.push(key);continue;}
@@ -322,7 +355,10 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
    try{
     const lp=await readingPacket(home,id,l),rp:Packet=(await send('reading-get',{item:r,budget:8192})).packet;
     if(rp.item.key!==key||rp.item.raw!==r.raw||rp.item.digest!==r.digest||rp.item.binding!==r.binding)throw Error('Reading document pins changed.');
-    const saved=b?await readingSourceBase(home,id,b):undefined;
+    let saved=b?await readingSourceBase(home,id,b):undefined;
+    // A retained hash is enough to recover its exact value from either still-
+    // matching side. This does not infer a choice when both sides have changed.
+    if(b&&!saved){const exact=l.digest===b?lp:r.digest===b?rp:undefined;if(exact){await cacheSourcePacket(home,id,exact);saved=bytes(exact).toString();}}
     if(b&&!saved)throw Error('Saved common reading document choices unavailable; both choices are preserved.');
     const value=(key==='slide-deck'?mergeSlideChoice:mergeReadingPins)(saved?JSON.parse(saved):undefined,JSON.parse(bytes(lp).toString()),JSON.parse(bytes(rp).toString()));
     const leftPacket=sourcePacket(lp,canonical(value)),rightPacket=sourcePacket(rp,canonical(value));
@@ -381,6 +417,27 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
    }catch(error){const reason=(error as Error).message;issues.push({key,reason:reason.slice(0,500)});
     connectionLost=/SSH exchange (?:timed out|unavailable \(255\))|Connection (?:closed|reset|refused|timed out|dropped)|write EOF|ETIMEDOUT|ECONN\w*|ENET\w*|EHOST\w*|Waiting for campus|SSH entry point is unavailable|Network status unavailable/i.test(reason);
     if(/changed|moved|locked|Connection|SSH exchange|budget reached/i.test(reason))deferred.push(key);else held.push(key);}
+   const raw=Buffer.from(JSON.stringify(base));if(syncHash(raw)!==prior)prior=await saveGuardedFile(path.dirname(file),path.basename(file),prior,raw,2*1024**2);
+   continue;
+  }
+  if(key.startsWith('notebook/')&&b&&l&&r&&l.digest!==b&&r.digest!==b){
+   try{
+    const ancestor=await readingNotebookBase(home,id,key.slice(9),b);if(!ancestor){held.push(key);continue;}
+    const lp=await readingPacket(home,id,l),rp:Packet=(await send('reading-get',{item:r,budget:limit})).packet;
+    if(rp.item.key!==key||rp.item.raw!==r.raw||rp.item.digest!==r.digest||rp.item.binding!==r.binding)throw Error('Notebook changed during comparison.');
+    const merged=mergeNotebookPresentation(ancestor,JSON.parse(bytes(lp).toString()),JSON.parse(bytes(rp).toString()));
+    if(!merged){held.push(key);continue;}
+    const raw=Buffer.from(serializeExperimentNotebook(merged)),digest=syncHash(canonical(merged)),runs=new Map<string,NonNullable<Packet['runs']>[number]>();
+    for(const run of [...lp.runs??[],...rp.runs??[]]){if(runs.has(run.name)&&runs.get(run.name)!.sha256!==run.sha256)throw Error('Conflicting notebook run provenance.');runs.set(run.name,run);}
+    const value:Packet={item:{...l,raw:syncHash(raw),digest,bytes:raw.length},data:raw.toString('base64'),runs:[...runs.values()]};
+    const cost=lp.item.bytes+rp.item.bytes+raw.length+[...runs.values()].reduce((n,run)=>n+Buffer.from(run.data,'base64').length,0);
+    if(copied.length>=32||transferredBytes+cost>32*1024**2)throw Error('Reading batch budget reached');
+    if(options.mayWrite&&!await options.mayWrite())throw Error('Sync settings changed; no notebook merge started.');
+    if(digest!==r.digest)await send('reading-put',{packet:{...value,item:{...value.item,binding:r.binding}},expected:r});
+    if(options.mayWrite&&!await options.mayWrite())throw Error('Sync settings changed; no local notebook merge started.');
+    if(digest!==l.digest)await applyReadingPacket(home,id,value,l);
+    await cacheSourcePacket(home,id,value);base.files[key]=digest;copied.push(key);transferredBytes+=cost;
+   }catch(error){const reason=(error as Error).message;issues.push({key,reason:reason.slice(0,500)});if(/changed|moved|locked|budget|SSH|Connection/i.test(reason))deferred.push(key);else held.push(key);}
    const raw=Buffer.from(JSON.stringify(base));if(syncHash(raw)!==prior)prior=await saveGuardedFile(path.dirname(file),path.basename(file),prior,raw,2*1024**2);
    continue;
   }

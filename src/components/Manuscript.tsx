@@ -4,7 +4,7 @@ import { referenceTokens, sourceReferenceSummary, expandSourceReference } from "
 import { deleteSourceText, editableCaret, editableText, editableRangeAt, restoreEditableCaret, splitEditCaret } from "../editableText";
 import { chunkAtOffset, hasTrailingLineBreak, joinChunkAtStart, removeEmptyChunk, sourceChunks } from "../sourceChunks";
 import { clipSelectedChunks } from "../selectionPassages";
-import { highlightActionsPosition, arrowBlockDirection, blockActionsBottom, sameBlockAnnotations } from "../editorGeometry";
+import { highlightActionsPosition, arrowBlockDirection, blockActionsBottom, sameBlockAnnotations, sourceSelectionEventRelevant } from "../editorGeometry";
 import type { ChunkAction } from "../sourceChunks";
 import type { QueuedPassage } from "../queueEntries";
 import { completeTypedEnvironment, type BlockTypes, type BlockTypeControl, type EnvironmentFields } from "../environmentEditing";
@@ -792,7 +792,10 @@ export function Manuscript({
   useEffect(()=>{if(!pendingSelection)clearCrossSelectionStable();},[pendingSelection,clearCrossSelectionStable]);
   useEffect(() => {
     let frame = 0;
-    const onSelectionChange = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(selectionChanged); };
+    const onSelectionChange = (event: Event) => {
+      if (!sourceSelectionEventRelevant(event.type, document.activeElement, document.body, editorRef.current)) return;
+      cancelAnimationFrame(frame); frame = requestAnimationFrame(selectionChanged);
+    };
     document.addEventListener("selectionchange", onSelectionChange);
     scrollRef.current?.addEventListener("scroll", onSelectionChange);
     window.addEventListener("resize", onSelectionChange);

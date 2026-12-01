@@ -25,6 +25,9 @@ export function ReviewPanel({ unsaved, onReply, blockComments, onAllComments, on
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyingTo, setReplyingTo] = useState<string>();
   const panel = useRef<HTMLElement>(null);
+  const [phoneCollapsed,setPhoneCollapsed]=useState(false);
+  useEffect(()=>setPhoneCollapsed(false),[selectedId]);
+  const collapseButton=<button className="phone-comment-collapse" aria-expanded={!phoneCollapsed} onClick={()=>setPhoneCollapsed(value=>!value)}>{phoneCollapsed ? "Expand" : "Minimize"}</button>;
   const [preparing, setPreparing] = useState(false);
   const closePanel = useRef(() => {});
   closePanel.current = () => {
@@ -81,24 +84,24 @@ export function ReviewPanel({ unsaved, onReply, blockComments, onAllComments, on
     setReplyingTo(undefined);
     panel.current?.focus({ preventScroll: true });
   }
-  if (unsaved && selected && comment) return <section ref={panel} className="review-panel" aria-label="New comment">
-    <header className="inspector-header"><h2><MessageSquareText size={17} /> Comment</h2><button aria-label="Discard unsaved comment" title="Close comments (Esc)" onClick={() => closePanel.current()}><X size={16} /></button></header>
+  if (unsaved && selected && comment) return <section ref={panel} className="review-panel" data-phone-collapsed={phoneCollapsed} aria-label="New comment">
+    <header className="inspector-header"><h2><MessageSquareText size={17} /> Comment</h2>{collapseButton}<button aria-label="Discard unsaved comment" title="Close comments (Esc)" onClick={() => closePanel.current()}><X size={16} /></button></header>
     <article className="review-current"><blockquote>{comment.quote}</blockquote>
       <CommentField key={selected.id} projectId={document.project.id} id={selected.id} body={comment.body} autoFocus isNew onEdit={onEdit} onSave={onClose} />
       <small>Not saved until you choose Save comment.</small>
     </article>
   </section>;
-  return <section ref={panel} tabIndex={-1} className="review-panel" aria-label="Queue comment details" onKeyDown={event => {
+  return <section ref={panel} tabIndex={-1} className="review-panel" data-phone-collapsed={phoneCollapsed} aria-label="Queue comment details" onKeyDown={event => {
     if ((event.target as HTMLElement).closest("textarea, input, select, [contenteditable=true]")) return;
     const action = commentShortcut({ ...event, isComposing: event.nativeEvent.isComposing }, true);
     if (action === -1 || action === 1) { event.preventDefault(); event.stopPropagation(); moveReply(action); }
   }}>
-    <header className="inspector-header"><h2><MessageSquareText size={17} /> {selected ? "Comment" : "Review"}</h2><button aria-label="Close review" title="Close comments (Esc)" onClick={() => closePanel.current()}><X size={16} /></button></header>
+    <header className="inspector-header"><h2><MessageSquareText size={17} /> {selected ? "Comment" : "Review"}</h2>{collapseButton}<button aria-label="Close review" title="Close comments (Esc)" onClick={() => closePanel.current()}><X size={16} /></button></header>
     {blockComments && <div className="block-comments-list" aria-label="Comments on this block"><strong>Comments on this block</strong>{rows(blockComments)}{!blockComments.length && <small>No open comments remain on this block.</small>}<button disabled={!outsideComment} title={outsideComment ? "Leave this block's list and open the next unresolved comment in queue order" : "No other open comments"} onClick={() => { if (outsideComment) onOutsideComment(outsideComment); }}>Next comment outside this block <ArrowRight size={14} /></button><button onClick={onAllComments}>Show all comments</button></div>}
     <div className="review-navigation" aria-label="Unresolved comments"><button aria-label="Previous unresolved comment" disabled={!open.length} onClick={() => move(-1)}><ArrowLeft size={14} /></button><span>{open.some(t => t.id === selectedId) ? `${open.findIndex(t => t.id === selectedId) + 1} / ${open.length} open` : `${open.length} open`}<small>{blockComments ? "On this block" : "In your priority queue"}</small></span><button aria-label="Next unresolved comment" disabled={!open.length} onClick={() => move(1)}><ArrowRight size={14} /></button></div>
     {selected && comment && <article className="review-current" aria-label="Selected review comment">
       <small>{comment.author === "human" ? "Your comment" : `Assistant comment · unchecked${comment.editedByHuman ? " · edited by you" : ""}`}{selected.status === "reviewed" ? " · resolved" : ""}</small>
-      <div className="review-actions review-location"><button className="primary-button" aria-label="Jump to commented text" disabled={busy || !location && !otherManuscript} title={otherManuscript ? `Open ${selected.sourceSnapshot?.rootFile} and locate the saved passage` : location?.approximate ? "Return near the original block; the text has changed" : location ? "Show this passage in source and preview" : source?.message} onClick={() => onJump(selected)}><ArrowUpRight size={14} /> Jump to commented text</button></div>
+      <div className="review-actions review-location"><button className="primary-button" aria-label="Jump to commented text" disabled={busy || !location && !otherManuscript} title={otherManuscript ? `Open ${selected.sourceSnapshot?.rootFile} and locate the saved passage` : location?.approximate ? "Return near the original block; the text has changed" : location ? "Show this passage in source and preview" : source?.message} onClick={() => { onJump(selected); if(window.matchMedia("(max-width: 650px), (max-width: 980px) and (max-height: 500px)").matches)setPhoneCollapsed(true); }}><ArrowUpRight size={14} /> Jump to commented text</button></div>
       <small>{location ? `${document.nodes.find(node => node.id === location.nodeId)?.title ?? "Passage"} · ${document.paragraphs.find(p => p.id === location.paragraphId)?.file ?? document.project.mainFile}` : otherManuscript ? `In ${selected.sourceSnapshot?.rootFile}. Jump opens its project and manuscript before checking the location.` : "The original passage could not be located safely. Its saved quote is shown below."}</small>
       {location?.changedBlock && <small>The text was edited. Jump returns to the remembered block or nearby section; the saved quote stays unchanged.</small>}
       <blockquote>{comment.quote}</blockquote>

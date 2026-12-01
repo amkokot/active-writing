@@ -2,6 +2,7 @@ import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
+import { beginMonitoredRun, finishMonitoredRun } from "./experimentMonitor.ts";
 import { projectStorage } from "./projectStorage.ts";
 import { replaceFile } from "./atomicFile.ts";
 import { acquireRecordLock, withRecordLock, RecordLocked } from "./recordLock.ts";
@@ -199,6 +200,11 @@ export async function runExperimentOffline(workspace: string, projectId: string,
 }
 async function execute(job: Job, source: string, folder: string) {
   const start = Date.now();
+  // Observational only: monitor failures must never affect execution/collection.
+  let monitorFolder: string | undefined;
+  try { monitorFolder = await beginMonitoredRun(job.workspace, job.projectId, { version: 1, id: job.id,
+    title: source.split("\n").find(line => line.trim())?.replace(/^#\s*/, "").slice(0, 160) || "Notebook experiment",
+    notebookId: job.notebookId, cellId: job.cellId, status: "working", startedAt: job.startedAt, updatedAt: job.startedAt }); } catch { /* Optional display. */ }
   let outputs: ExperimentOutput[] = [];
   try {
     const runtime = await experimentRuntime();
@@ -215,7 +221,7 @@ async function execute(job: Job, source: string, folder: string) {
       child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-60_000); });
       child.once("error", (error) => { clearTimeout(timeout); reject(error); });
       child.once("close", (code) => { clearTimeout(timeout); if (job.error || code !== 0) reject(new Error(job.error || stderr || `Python exited with ${code}`)); else resolve(stdout); });
-      child.stdin.on("error", () => { /* process failure handled above */ }); child.stdin.end(JSON.stringify({ source }));
+      child.stdin.on("error", () => { /* process failure handled above */ }); child.stdin.end(JSON.stringify({ source, monitor: monitorFolder ? { directory: monitorFolder, id: job.id } : undefined }));
     });
     const resultData = (typeof result === "string" ? JSON.parse(result) : result) as { outputs: ExperimentOutput[]; error?: string; runtime?: NonNullable<ExperimentJob["execution"]>["runtime"] };
     job.execution!.runtime = resultData.runtime;
@@ -260,6 +266,7 @@ async function execute(job: Job, source: string, folder: string) {
   }
   try { await job.releaseRun?.(); } catch (error) { job.error = `${job.error ?? ""}\nRun lock release failed: ${(error as Error).message}`; }
   job.status = job.status === "cancelled" ? "cancelled" : job.error ? "failed" : "ready";
+  if (monitorFolder) try { await finishMonitoredRun(monitorFolder, job.id, job.status === "ready" ? "complete" : job.status, job.error ?? "Results saved in the notebook."); } catch { /* Preserve actual execution result. */ }
   job.child = undefined; activeJobs.delete(job.id);
   for (const [id, prior] of [...jobs].slice(0, -30)) if (prior.status !== "working") jobs.delete(id);
 }

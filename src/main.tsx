@@ -1,3 +1,4 @@
+import {initializePhoneTransport} from "./phoneTransport";
 import { Profiler, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -6,6 +7,7 @@ import "./editingFramework.css";
 import { recordRender, renderProfiling } from "./renderProfile";
 import { initializeWindowRecovery } from "./windowCache";
 
+initializePhoneTransport();
 void initializeWindowRecovery().then(() => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {renderProfiling ? <Profiler id="app" onRender={recordRender}><App /></Profiler> : <App />}

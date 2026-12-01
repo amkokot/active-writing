@@ -9,6 +9,7 @@ import { latexReading, readingReferences } from "./latexReading.ts";
 import type { ReferenceToken } from "./types.ts";
 import { latexStructure, type ReadingStructureOptions } from "./latexStructure.ts";
 import { readingFigures, type ReadingFigure, type ReadingFigureContext } from "./readingFigures.ts";
+import {readWindowRequest} from './windowWorkspace.ts';
 
 function ProjectFigure({ figure }: { figure: ReadingFigure }) {
   const [failed, setFailed] = useState(false);
@@ -32,6 +33,13 @@ export function markdownMath(text: string) {
 
 export function replyLink(url: string) {
   // No filesystem/javascript/data URLs or remotely loaded images in imported replies.
+  if(url.startsWith('?')){
+    const request=readWindowRequest(url);
+    if(request&&/^[A-Za-z0-9_-]{1,100}$/.test(request.projectId)
+      &&!/[\\:\x00-\x1f]/.test(request.rootFile)&&!request.rootFile.startsWith('/')
+      &&!request.rootFile.split('/').includes('..'))return url;
+    return '';
+  }
   return url.startsWith("#") ? url : safeLink(url) ?? "";
 }
 

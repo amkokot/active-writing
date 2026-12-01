@@ -68,6 +68,13 @@ or padding a note with generic commentary. State assumptions, evidence and limit
 
 ## Experiments and displays
 
+For a newly authorized run expected to take about 30 seconds or longer, use the
+installed [experiment monitor](docs/EXPERIMENT_MONITOR.md) when available. Wrap
+the normal command once; console capture is enough. Do not restart existing jobs
+for telemetry or open Aw to poll routine progress. The human's Experiments tab
+combines registered projects, so report to the actual owning project rather than
+copying status into a central notebook. Monitoring grants no compute permission.
+
 Run trusted code only within the human's compute permission. Fresh Python cells
 are the default; `run --offline --allow-python` records outputs and provenance.
 Use deliberate 30/120/300-second budgets. Shared kernels require explicit setup

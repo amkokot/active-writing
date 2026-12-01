@@ -25,8 +25,8 @@ export function startupProject(session: Store, local: Store, request?: WindowReq
 }
 export function rememberProject(session: Store, local: Store, id: string, active = true) {
   if (!projectId(id)) return;
-  try { session.setItem(sessionProjectKey, id); } catch { /* optional */ }
-  if (active) try { local.setItem(lastProjectKey, id); } catch { /* optional */ }
+  try { if (session.getItem(sessionProjectKey) !== id) session.setItem(sessionProjectKey, id); } catch { /* optional */ }
+  if (active) try { if (local.getItem(lastProjectKey) !== id) local.setItem(lastProjectKey, id); } catch { /* optional */ }
 }
 export function parseWorkspaceResume(raw: string | undefined | null): WorkspaceResume | undefined {
   try {

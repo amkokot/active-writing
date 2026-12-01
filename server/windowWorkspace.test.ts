@@ -386,6 +386,14 @@ test("browser reopening resumes the last-used project while existing and compani
   assert.equal(startupProject(b, local, request), "second", "refresh a companion after navigating away from its original URL");
   b.setItem(sessionProjectKey,"../../invalid"); local.setItem(lastProjectKey,"bad\nproject"); assert.equal(startupProject(b, local),undefined);
 });
+test("repeated activity in one project does not rewrite synchronous browser storage",()=>{
+ let writes=0;const store=()=>{const values=new Map<string,string>();return {getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{writes++;values.set(key,value);}};};
+ const session=store(),shared=store();
+ for(let i=0;i<1000;i++)rememberProject(session,shared,'paper');
+ assert.equal(writes,2,'only the initial session/global choice is written');
+ shared.setItem(lastProjectKey,'other-window');rememberProject(session,shared,'paper');
+ assert.equal(shared.getItem(lastProjectKey),'paper','focusing this window still reasserts its project');
+});
 
 test("raw and experiment drafts retain window-local recovery without lending another live window's text", () => {
   const local = new MemoryStorage(), aSession = new MemoryStorage(), bSession = new MemoryStorage();

@@ -16,6 +16,15 @@ test('changed config, wrong device, unknown project and invalid scopes cannot be
  await assert.rejects(enrollJournalScope(f.home,f.id,f.device,plan.review,f.config),/changed/);await assert.rejects(enrollJournalScope(f.home,f.id,'wrong',undefined,f.config),/device mismatch/);
  await writeFile(f.config,JSON.stringify({version:1,projects:[{workspace:f.home,projectId:'../bad'}]}));await assert.rejects(enrollJournalScope(f.home,f.id,f.device,undefined,f.config),/Invalid/);
 });
+
+test('new reading projects enroll beyond 32 scopes while the 128-scope bound remains enforced',async()=>{
+ const f=await fixture(),scope=(n:number)=>({workspace:f.home,projectId:'existing-'+n});
+ await writeFile(f.config,JSON.stringify({version:1,projects:Array.from({length:32},(_,n)=>scope(n))}));
+ const p=await enrollJournalScope(f.home,f.id,f.device,undefined,f.config);await enrollJournalScope(f.home,f.id,f.device,p.review,f.config);
+ assert.equal(JSON.parse(await readFile(f.config,'utf8')).projects.length,33);
+ await writeFile(f.config,JSON.stringify({version:1,projects:Array.from({length:128},(_,n)=>scope(n))}));
+ await assert.rejects(enrollJournalScope(f.home,f.id,f.device,undefined,f.config),/capacity reached/);
+});
 test('paired setup validates both pinned devices, commits remote first and preserves partial enrollment safely',async()=>{
  const f=await fixture(),opts={host:'test-desktop',platform:'posix' as const,tool:'/aw/scripts/awSync.ts',workspace:'/data/trial',deviceId:'remote-device'},peer=await previewSshPeer(f.home,f.id,opts);await commitSshPeer(f.home,f.id,opts,peer.id);
  let remoteRegistered=false,fail=false,calls=0;const runner=async(_host:string,command:string)=>{calls++;assert.match(command,/awSyncJournalSetup\.ts/);if(command.includes('--commit')){if(fail)throw Error('Connection dropped');remoteRegistered=true;}return Buffer.from(JSON.stringify({projectId:f.id,workspace:opts.workspace,deviceId:opts.deviceId,review:(remoteRegistered?'b':'a').repeat(64),registered:remoteRegistered,committed:command.includes('--commit')}));};

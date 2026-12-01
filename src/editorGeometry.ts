@@ -55,6 +55,21 @@ export function layoutSchedule(run: () => void, delay = 100) {
   };
 }
 
+/** Textarea/comment caret changes must not scan the manuscript behind them.
+ * Source scroll/resize still repositions a real retained highlight.
+ */
+export function sourceSelectionEventRelevant(type: string, active: Node | null, body: Node | null, editor: Pick<Node, "contains"> | null) {
+  return type !== "selectionchange" || !active || active === body || Boolean(editor?.contains(active));
+}
+
+/** Gutters can trail input; keep expensive DOM ranges off a typing burst. */
+export function settledLayoutSchedule(run: () => void, delay = 250, maximum = 1200) {
+  let quiet: ReturnType<typeof setTimeout> | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => { if (quiet !== undefined) clearTimeout(quiet); if (deadline !== undefined) clearTimeout(deadline); quiet = deadline = undefined; };
+  const flush = () => { cancel(); run(); };
+  return { request() { if (quiet !== undefined) clearTimeout(quiet); quiet = setTimeout(flush, delay); if (deadline === undefined) deadline = setTimeout(flush, maximum); }, cancel };
+}
+
 /** A new global map must not repaint unrelated source blocks. */
 export function sameBlockAnnotations(ids: readonly string[], beforeCounts: Record<string, number> | undefined, afterCounts: Record<string, number> | undefined,
   beforeMarkers: Record<string, {taskId:string;label:string;locked:boolean}> | undefined, afterMarkers: Record<string, {taskId:string;label:string;locked:boolean}> | undefined) {

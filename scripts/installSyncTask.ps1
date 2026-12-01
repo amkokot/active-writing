@@ -12,6 +12,12 @@ $hashBytes = [System.Security.Cryptography.SHA256]::Create().ComputeHash([System
 $shortHash = ([BitConverter]::ToString($hashBytes)).Replace('-', '').Substring(0, 12)
 $taskName = "Aw sync $shortHash"
 if ($Remove) {
+  $poolScope = Join-Path $PSScriptRoot 'awSyncPoolScope.ts'
+  if (Test-Path -LiteralPath $poolScope) {
+    & $runtimePath $poolScope remove --workspace $resolvedWorkspace --project $ProjectId
+    if ($LASTEXITCODE -eq 0) { exit }
+    if ($LASTEXITCODE -ne 3) { throw 'Shared reading scope could not be removed safely.' }
+  }
   Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
   Write-Output "Removed scheduled sync task $taskName. Saved project work and sync history are unchanged."
   exit
@@ -20,6 +26,14 @@ $stateText = & $runtimePath $watchTool status --workspace $resolvedWorkspace --p
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the pinned sync settings.' }
 $state = ($stateText | ConvertFrom-Json)
 if (-not $state.config.enabled) { throw 'Enable the exact project/peer with awSyncWatch.ts first.' }
+if ($state.config.readingOnly) {
+  $poolScope = Join-Path $PSScriptRoot 'awSyncPoolScope.ts'
+  if (Test-Path -LiteralPath $poolScope) {
+    & $runtimePath $poolScope --workspace $resolvedWorkspace --project $ProjectId
+    if ($LASTEXITCODE -eq 0) { Write-Output 'Reading sync uses the existing shared worker; no per-project process installed.'; exit }
+    if ($LASTEXITCODE -ne 3) { throw 'Shared reading scope could not be enrolled safely.' }
+  }
+}
 if ($watchTool.Contains('"') -or $resolvedWorkspace.Contains('"')) { throw 'Unsupported quote in path.' }
 # PowerShell's own Hidden switch hides too late to prevent a console flash.
 # Enter through Windows Script Host's GUI executable, and wait for completion.

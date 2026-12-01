@@ -30,12 +30,20 @@ function healthy(o:Owner|undefined,id:string,root:string){
  try{process.kill(o.pid,0);return true;}catch{return false;}
 }
 function eligible(key:string){
+ if(key==='data/research/experiment-monitor'||key.startsWith('data/research/experiment-monitor/'))return false;
  if(!safeSyncPath(key))return false;
  if(key.startsWith('source/'))return journalSourceEligible(key.slice(7));
  if(!key.startsWith('data/'))return false;const rel=key.slice(5),parts=rel.split('/');
  return (categories.has(parts[0])||['notebook.json','workbench.json','project.json'].includes(rel))&&!parts.some(p=>p.startsWith('.')||p==='__pycache__'||/(?:\.tmp|\.aw-lock|\.previous\.(?:json|ipynb)|\.pyc)$/.test(p));
 }
 const segment=(epoch:string,seq:number)=>`${epoch}-${Math.floor((seq-1)/128)}.jsonl`;
+/** Older resident journals may still emit optional telemetry after an upgrade. */
+export function journalEventPaths(keys:string[]){
+ return keys.filter(key=>{
+  if(typeof key==='string'&&safeSyncPath(key)&&(key==='data/research/experiment-monitor'||key.startsWith('data/research/experiment-monitor/')))return false;
+  if(!eligible(key))throw Error('Invalid journal path.');return true;
+ });
+}
 
 /** Remains alive offline. Watcher errors/overflow invalidate discovery, not data. */
 export async function startChangeJournal(home:string,id:string){
@@ -142,7 +150,7 @@ export async function captureJournalRecords(home:string,id:string,full:()=>Promi
    const log=await readSyncBytes(await privateSyncPath(home,`change-journal/${id}/${owner.epoch}-${group}.jsonl`),maxLog);
    for(const line of log.toString().trim().split('\n')){const event:Event=JSON.parse(line);if(event.seq<=index.seq||event.seq>owner.seq)continue;
     if(event.seq!==expected++||event.uncertain||!Array.isArray(event.paths)||event.paths.length>4096)throw Error('Uncertain or missing filesystem events.');
-    for(const key of event.paths){if(!eligible(key))throw Error('Invalid journal path.');dirty.add(key);}
+    for(const key of journalEventPaths(event.paths))dirty.add(key);
    }
    if(group>Math.floor(owner.seq/128)+1)throw Error('Journal sequence gap.');
   }

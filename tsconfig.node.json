@@ -1,5 +1,9 @@
 {
   "files": [
+    "scripts/awSyncPoolScope.ts",
+    "scripts/awSyncPool.ts",
+    "scripts/awMonitor.ts",
+    "src/experimentMonitor.ts",
     "src/recentManuscript.ts",
     "scripts/awReadingSelection.ts",
     "src/latexCompletion.ts",
@@ -49,7 +53,8 @@
     "src/windowWorkspace.ts",
     "src/windowMessages.ts",
     "src/selectionPassages.ts",
-    "scripts/awReadingSelection.ts"
+    "scripts/awReadingSelection.ts",
+    "src/phoneViewport.ts"
   ],
   "compilerOptions": {
     "composite": true,

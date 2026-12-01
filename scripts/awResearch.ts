@@ -200,6 +200,9 @@ export async function researchCommand(argv: string[]) {
     }
     return {
       ...identity, paperRoot: folders.paper.path, awDataRoot: folders.data?.path,
+      experimentMonitor: { directory: folders.data?.path ? path.join(folders.data.path, "research", "experiment-monitor") : undefined,
+        pythonHelper: path.resolve(import.meta.dirname, "../server/aw_monitor.py"),
+        note: "Optional lightweight progress snapshots; no server or new execution permission. See docs/EXPERIMENT_MONITOR.md." },
       manuscriptFile, mainManuscript: folders.paper.manuscriptOverviewTargets?.[manuscriptFile], pinnedDocuments: folders.paper.manuscriptPins ?? {}, manuscriptPurpose: purpose, writingPolicy: manuscriptWritingPolicy(purpose),
       question: entry.question, notes: entry.notes, runtime: store.runtime,
       phase: store.notebook.metadata.awResearchPhase,

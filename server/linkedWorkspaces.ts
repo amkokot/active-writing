@@ -34,6 +34,18 @@ export async function linkedWorkspaces(control:string){
  }
  return result;
 }
+/** Read-only catalogue for the central monitor. Never start services or scan papers. */
+export async function linkedProjectHomes(workspace:string){
+ const current=await realpath(workspace),control=await linkedControl(current),sources:Array<{workspace:string;projectId:string;name:string;url:string;openLinked:boolean}>=[],errors:string[]=[];
+ const seen=new Set<string>();let truncated=false;
+ const add=(home:string,project:{id:string;name:string})=>{
+  if(seen.has(project.id))return;if(sources.length>=128){truncated=true;return;}seen.add(project.id);
+  sources.push({workspace:home,projectId:project.id,name:project.name,openLinked:home!==current,url:home===current?'':home===control?appUrl:`http://127.0.0.1:${readingPort(home)}/`});
+ };
+ for(const home of current===control?[current]:[current,control])for(const project of (await registry(home)).projects)add(home,project);
+ for(const link of (await saved(control)).links)try{const {home,project}=await checked(control,link);add(home,project);}catch{errors.push(link.projectId);}
+ return {sources,errors,truncated};
+}
 /** Only a catalogue entry explicitly naming this completed clone permits a shared chooser. */
 export async function linkedControl(home:string){
  try{await readFile(await guardedTarget(home,'.paperfocus/device-sync/clone-ready.json'));}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return home;throw e;}

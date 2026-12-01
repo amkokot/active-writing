@@ -86,6 +86,8 @@ function unzip(data: Buffer) {
 
 test("clean app package includes instructions/tools and a new example, not private workspace or development history", async () => {
   const { entries, manifest } = await files(), names = entries.map(entry => entry.name);
+  assert.equal(new Set(names).size,names.length,'Explicit tools and discovered tests must have unique export paths');
+  assert.ok(!entries.find(e=>e.name==='src/styles.css')!.data.includes(Buffer.from('\r\n')),'Exported source has stable LF bytes before manifest hashing');
   for (const name of ["AGENTS.md", "docs/AGENT_GUIDE.md", "docs/RESEARCH_WORKFLOW.md", "scripts/awResearch.ts", "scripts/awOffline.ts", "scripts/awVisualImport.ts", "docs/RESEARCH_VISUALS.md", "scripts/examples/research_visuals.py", "server/research_visuals.py", "src/experimentVisual.ts", "scripts/awWriting.ts", "scripts/awVersions.ts", "server/experiment_runner.py", "scripts/research-requirements.txt", "Set up Aw.cmd", "Start Aw.cmd", "aw-distribution.json"]) assert.ok(names.includes(name), name);
   assert.equal(manifest.privateWorkspaceIncluded, false);
   assert.ok(names.includes('CLAUDE.md'));assert.ok(names.includes('docs/ASSISTANT_SETUP.md'));

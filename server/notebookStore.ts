@@ -123,16 +123,19 @@ export async function readNotebook(workspace: string, projectId: string): Promis
   }
 }
 const pendingWrites = new Map<string, Promise<void>>();
-export function writeNotebook(workspace: string, projectId: string, revision: number, entries: unknown, expectedHash?: string): Promise<NotebookStore> {
+export function writeNotebook(workspace: string, projectId: string, revision: number, entries: unknown, expectedHash?: string, options: { preserveOmitted?: boolean } = {}): Promise<NotebookStore> {
   if (expectedHash !== undefined && (typeof expectedHash !== "string" || expectedHash !== "" && !/^[a-f0-9]{64}$/.test(expectedHash))) throw new Error("Use an exact catalogue hash, or empty for a missing file.");
   const key = `${path.resolve(workspace)}:${projectId}`;
-  const operation = (pendingWrites.get(key) ?? Promise.resolve()).then(() => writeNotebookNow(workspace, projectId, revision, entries, expectedHash));
+  const operation = (pendingWrites.get(key) ?? Promise.resolve()).then(() => writeNotebookNow(workspace, projectId, revision, entries, expectedHash, options.preserveOmitted === true));
   const tail = operation.then(() => undefined, () => undefined);
   pendingWrites.set(key, tail);
   void tail.then(() => { if (pendingWrites.get(key) === tail) pendingWrites.delete(key); });
   return operation;
 }
-async function writeNotebookNow(workspace: string, projectId: string, revision: number, entries: unknown, expectedHash?: string): Promise<NotebookStore> {
+export function writeNotebookFromEditor(workspace: string, projectId: string, revision: number, entries: unknown) {
+  return writeNotebook(workspace, projectId, revision, entries, undefined, { preserveOmitted: true });
+}
+async function writeNotebookNow(workspace: string, projectId: string, revision: number, entries: unknown, expectedHash?: string, preserveOmitted = false): Promise<NotebookStore> {
   validateNotebookEntries(entries);
   const { folder, target } = await storage(workspace, projectId);
   await mkdir(folder, { recursive: true });
@@ -151,7 +154,13 @@ async function writeNotebookNow(workspace: string, projectId: string, revision: 
   const previous = await readNotebook(workspace, projectId);
   if (previous.revision !== revision) throw new Error("The notebook changed in another window. Your draft is kept; reload to recover it.");
   await mkdir(folder, { recursive: true });
-  const result: NotebookStore = { ...previous, version: 1, revision: revision + 1, entries };
+  // Editor snapshots may be temporarily empty/subset during a root switch.
+  // Filing is explicit metadata; omission is never an editor deletion command.
+  const incoming = entries as NotebookEntry[];
+  const ids = new Set(incoming.map(entry => entry.id));
+  const retained = preserveOmitted ? [...incoming, ...previous.entries.filter(entry => !ids.has(entry.id))] : incoming;
+  validateNotebookEntries(retained);
+  const result: NotebookStore = { ...previous, version: 1, revision: revision + 1, entries: retained };
   const temporary = path.join(folder, `notebook-${randomUUID()}.tmp`);
   // Keep one previous version as well as the browser's immediate recovery draft.
   if (previous.revision) await writeFile(path.join(folder, "notebook.previous.json"), JSON.stringify(previous, null, 2), "utf8");

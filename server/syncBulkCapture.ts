@@ -60,6 +60,9 @@ export async function captureBulkRecordsFull(home:string,id:string):Promise<Sync
    if(e.name.startsWith('.')||/(?:\.tmp|\.aw-lock|\.previous\.(?:json|ipynb)|\.pyc)$/.test(e.name)||e.name==='__pycache__')continue;
    if(!relative&&!categories.has(e.name)&&!['notebook.json','workbench.json'].includes(e.name))continue;
    const name=relative?relative+'/'+e.name:e.name;
+   // Ephemeral progress travels as bounded reading-lane observations, not
+   // scientific evidence or an ever-growing full-history checkpoint stream.
+   if(name==='research/experiment-monitor')continue;
    if(e.isSymbolicLink())throw new Error(`Linked research path ${JSON.stringify('data/'+name)}; not followed. Preserve the link and inspect it before explicit recovery.`);
    if(e.isDirectory())await walk(name,depth+1);else if(e.isFile()){
     const kind:SyncKind=name==='notebook.json'?'catalogue':name==='workbench.json'?'review':/^experiments\/[^/]+\/notebook\.ipynb$/.test(name)?'experiment':/^experiments\/[^/]+\/runs\/[^/]+\.json$/.test(name)?'run':/\.(png|jpe?g|webp|gif|pdf|svg|npy|npz|csv)$/i.test(name)?'asset':'record';

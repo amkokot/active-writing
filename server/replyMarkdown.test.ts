@@ -13,6 +13,14 @@ import { readingFigures, type ReadingFigureContext } from "../src/readingFigures
 
 const render = (text: string) => renderToStaticMarkup(createElement(ReplyMarkdown, { text }));
 
+test('notebook report tables retain relative Aw manuscript and notebook links as clickable anchors',()=>{
+ const href='?awProject=11d95326-0e19-46a4-91f7-8bcf592b23fd&awPanel=paper&awRoot=proposal-sharp-assignment-contrast.tex&awFormat=reading';
+ const html=render(`| Proposal | Keywords |\n| --- | --- |\n| [Sharp contrast](${href}) | assignments |`);
+ assert.match(html,/<table>/);assert.match(html,/<a href="\?awProject=/);assert.match(html,/awRoot=proposal-sharp-assignment-contrast\.tex/);assert.match(html,/>Sharp contrast<\/a>/);assert.match(html,/target="_blank"/);
+ assert.equal(replyLink('?awProject=project&awPanel=notebook&awNotebook=thread&awCell=note'),'?awProject=project&awPanel=notebook&awNotebook=thread&awCell=note');
+ for(const bad of ['?redirect=https://example.com','?awProject=project&awPanel=other','?awProject=project&awPanel=paper&awRoot=../private.tex','?awProject=project&awPanel=paper&awRoot=javascript:alert(1)'])assert.equal(replyLink(bad),'');
+});
+
 test("equation environments render locally, retain tags, remove display labels and never guess numbering", () => {
   for (const environment of ["equation", "equation*", "align", "align*", "alignat", "gather", "gather*", "multline", "eqnarray", "flalign", "displaymath", "math", "aligned", "gathered", "split", "cases", "pmatrix", "array"]) {
     const body = environment === "alignat" ? String.raw`{2}x&=1&y&=2` : environment === "array" ? String.raw`{rr}1&2\\3&4` : ["align", "align*", "eqnarray", "flalign", "aligned", "split", "cases"].includes(environment) ? String.raw`x&=1\\y&=2` : String.raw`x=\frac{1}{2}`;

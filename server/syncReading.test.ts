@@ -18,12 +18,42 @@ import {projectDataPath} from './projectStorage.ts';
 import {syncHash,canonical} from './syncProtocol.ts';
 import {readingPins,mergeReadingPins,applyReadingPins} from './syncDocumentPins.ts';
 import {applySlideChoice,slideChoice} from './slideDecks.ts';
+import {beginMonitoredRun,readExperimentMonitor,exportMonitorSnapshot} from './experimentMonitor.ts';
 import {configureAutoSync,followReadingSync,autoSyncCycle} from './syncAuto.ts';
 import {listReadingSourceReviews,readReadingSourceReview,chooseReadingSource} from './syncReadingSource.ts';
 import type {NotebookEntry} from '../src/types.ts';
 
 const stamp='2026-10-24T00:00:00Z';
 const original='\\documentclass{article}\n\\begin{document}\nOriginal source.\n\\end{document}\n';
+
+test('experiment observations piggyback on fast reading without extra SSH or source edits',async()=>{
+ const f=await fixture();
+ await beginMonitoredRun(f.desktop,f.id,{version:1,id:'external-desktop',title:'Desktop sweep',status:'working',startedAt:stamp,updatedAt:stamp,completed:3,total:10,logs:['replicate 3']});
+ const before=await readFile(path.join(f.root,'main.tex'),'utf8');f.calls.length=0;
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner,{fastOnly:true});
+ assert.ok(!result.held.length);assert.equal((await readExperimentMonitor(f.home,f.id)).runs[0].location,'paired-device');
+ assert.equal((await readExperimentMonitor(f.home,f.id)).runs[0].completed,3);
+ assert.equal(await exportMonitorSnapshot(f.home,f.id),undefined,'peer progress is not echoed back');
+ assert.equal(await readFile(path.join(f.root,'main.tex'),'utf8'),before);
+ assert.ok(f.calls.every(action=>['reading-inventory','reading-get','reading-put'].includes(action)));
+});
+test('project-local journal support transfers without executing or silently merging package code',async()=>{
+ const f=await fixture();
+ for(const ext of ['sty','cls','bst','clo','def'])await writeFile(path.join(f.remoteRoot,`journal.${ext}`),`% synthetic ${ext}\n`);
+ await writeFile(path.join(f.remoteRoot,'unrelated.js'),'throw Error("must not execute")');
+ const inv=await readingInventory(f.desktop,f.id);
+ for(const ext of ['sty','cls','bst','clo','def'])assert.ok(inv.items.some(i=>i.key===`source/journal.${ext}`));
+ assert.ok(!inv.items.some(i=>i.key==='source/unrelated.js'));
+ assert.ok(!(await readingInventory(f.desktop,f.id,true)).items.some(i=>i.key.endsWith('.sty')));
+ const copied=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ assert.ok(!copied.held.length);
+ assert.equal(await readFile(path.join(f.root,'journal.sty'),'utf8'),'% synthetic sty\n');
+ await writeFile(path.join(f.root,'journal.sty'),'% human local package\n');
+ await writeFile(path.join(f.remoteRoot,'journal.sty'),'% desktop package\n');
+ const conflict=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ assert.ok(conflict.held.includes('source/journal.sty'));
+ assert.equal(await readFile(path.join(f.root,'journal.sty'),'utf8'),'% human local package\n');
+});
 test('conversations without experiments do not defer reading sync; lost saved notebooks remain held',async()=>{
  const f=await fixture();
  for(const home of [f.home,f.desktop]){const n=await readNotebook(home,f.id);await writeNotebook(home,f.id,n.revision,[...n.entries,{...n.entries[0],id:'no-experiments'}]);}
@@ -48,12 +78,13 @@ test('fast figure omission is deferred, while full reading and real binary confl
 });
 function commentTask(projectId:string,id:string,body=id){return {id,title:id,nodeId:'n',paragraphId:'p',route:'local' as const,status:'queued' as const,createdAt:stamp,updatedAt:stamp,sourceSnapshot:{version:1 as const,projectId,rootFile:'main.tex',revision:'hash',scope:'paragraph' as const,nodeId:'n',nodeTitle:'Note',paragraphs:[{id:'p',nodeId:'n',file:'main.tex',text:'Original source.'}]},review:{kind:'comment' as const,author:'human' as const,body,quote:'Original',start:0,end:8}};}
 async function addComment(home:string,id:string,commentId:string,body=commentId){const wb=await readWorkbench(home,id);wb.attentionTasks.push(commentTask(id,commentId,body));await writeWorkbench(home,id,wb.revision,wb);}
-async function fixture(){
+async function fixture(initialOverview=false){
  const parent=path.join(process.cwd(),'.paperfocus/trials');await mkdir(parent,{recursive:true});const home=await mkdtemp(path.join(parent,'reading-sync-'));
  const project=await createPaperProject(home,'Synthetic reading sync'),id=project.id,root=(await getProject(home,id)).root;
  await writeFile(path.join(root,'main.tex'),original);await initializeSyncDevice(home,'Laptop');
  const entry:NotebookEntry={id:'question',title:'A question',manuscriptFile:'main.tex',notes:'',question:'',reply:'',proposal:'',status:'open',route:'codex',effort:2,handoffs:[],appliedChanges:[],createdAt:stamp,updatedAt:stamp};
  await writeNotebook(home,id,0,[entry]);await writeExperiments(home,id,'question','',{...newExperimentNotebook(),cells:[{id:'note',cell_type:'markdown',source:'Initial evidence',metadata:{}}]});
+ if(initialOverview){const r=await registry(home),p=r.projects.find(p=>p.id===id)!;p.manuscriptPins={overview:'main.tex'};p.manuscriptPurposes={...p.manuscriptPurposes,'main.tex':'overview'};await saveRegistry(home,r);}
  const base=await captureSyncSnapshot(home,id),desktop=path.join(home,'desktop'),options={destination:desktop,mainFile:'main.tex',label:'Desktop'},plan=await previewSyncClone(base,options);await commitSyncClone(base,options,plan.planId);
  const peerOptions={host:'synthetic-desktop',platform:'posix' as const,tool:'/opt/aw/scripts/awSync.ts',workspace:'/research',deviceId:(await syncStatus(desktop)).device!.id};const peer=await previewSshPeer(home,id,peerOptions);await commitSshPeer(home,id,peerOptions,peer.id);
  const remoteRoot=(await getProject(desktop,id)).root,calls:string[]=[];
@@ -62,6 +93,23 @@ async function fixture(){
  return {home,id,desktop,root,remoteRoot,peer,runner,calls};
 }
 async function changeNotebook(home:string,id:string,text:string){const n=await readExperiments(home,id,'question');n.notebook.cells[0].source=text;await writeExperiments(home,id,'question',n.revision,n.notebook);}
+
+test('notebook display choices combine with desktop additions without losing the human pin choice',async()=>{
+ const f=await fixture();
+ const local=await readExperiments(f.home,f.id,'question');local.notebook.cells[0].metadata.paperfocus={pinned:false};await writeExperiments(f.home,f.id,'question',local.revision,local.notebook);
+ const remote=await readExperiments(f.desktop,f.id,'question');remote.notebook.cells.push({id:'new-report',cell_type:'markdown',source:'New desktop report',metadata:{paperfocus:{pinned:true}}});await writeExperiments(f.desktop,f.id,'question',remote.revision,remote.notebook);
+ const merged=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.deepEqual(merged.held,[]);assert.ok(merged.copied.includes('notebook/question'));
+ for(const home of [f.home,f.desktop]){const n=await readExperiments(home,f.id,'question');assert.equal(n.notebook.cells[0].metadata.paperfocus?.pinned,false);assert.equal(n.notebook.cells[1].source,'New desktop report');}
+ const again=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.deepEqual(again.held,[]);assert.deepEqual(again.copied,[]);
+});
+
+test('notebook presentation rebase still holds competing prose and deletions',async()=>{
+ const f=await fixture();await changeNotebook(f.home,f.id,'Human prose');await changeNotebook(f.desktop,f.id,'Other prose');
+ assert.ok((await syncReadingRecords(f.home,f.id,f.peer.id,f.runner)).held.includes('notebook/question'));
+ const g=await fixture(),local=await readExperiments(g.home,g.id,'question');local.notebook.cells[0].metadata.paperfocus={pinned:false};await writeExperiments(g.home,g.id,'question',local.revision,local.notebook);
+ const remote=await readExperiments(g.desktop,g.id,'question');remote.notebook.cells=[];await writeExperiments(g.desktop,g.id,'question',remote.revision,remote.notebook);
+ assert.ok((await syncReadingRecords(g.home,g.id,g.peer.id,g.runner)).held.includes('notebook/question'));
+});
 
 test('referenced small figures arrive in the fast pass with new TeX, excluding unrelated and oversized PDFs',async()=>{
  const f=await fixture();await mkdir(path.join(f.remoteRoot,'figures'));
@@ -398,12 +446,84 @@ test('requested reports follow new literal figures and included TeX without impo
  for(const home of [f.home,f.desktop])await writeFile(await privateSyncPath(home,`reading/${f.id}/selection.json`,true),JSON.stringify(selection));
  await mkdir(path.join(f.remoteRoot,'figures'),{recursive:true});await mkdir(path.join(f.remoteRoot,'parts'),{recursive:true});
  const updated=original.replace('Original source.',String.raw`Updated retained report.\input{parts/detail}\includegraphics{figures/new}
+\usepackage{journal}\bibliographystyle{journalrefs}
 \href{unrequested.tex}{Other lead}
 % \includegraphics{figures/secret.pdf}`);
  await writeFile(path.join(f.remoteRoot,'main.tex'),updated);await writeFile(path.join(f.remoteRoot,'parts/detail.tex'),'An included derivation.');await writeFile(path.join(f.remoteRoot,'figures/new.pdf'),'%PDF-new');await writeFile(path.join(f.remoteRoot,'unrequested.tex'),original);
- const allowed=await effectiveReadingSelection(f.desktop,f.id);assert.ok(allowed?.files.includes('figures/new.pdf'));assert.ok(allowed?.files.includes('parts/detail.tex'));assert.ok(!allowed?.files.includes('unrequested.tex'));assert.ok(!allowed?.files.includes('figures/secret.pdf'));
+ await writeFile(path.join(f.remoteRoot,'journal.sty'),'% selected journal style\n');await writeFile(path.join(f.remoteRoot,'journalrefs.bst'),'% selected bibliography style\n');
+ const allowed=await effectiveReadingSelection(f.desktop,f.id);assert.ok(allowed?.files.includes('journal.sty'));assert.ok(allowed?.files.includes('journalrefs.bst'));assert.ok(allowed?.files.includes('figures/new.pdf'));assert.ok(allowed?.files.includes('parts/detail.tex'));assert.ok(!allowed?.files.includes('unrequested.tex'));assert.ok(!allowed?.files.includes('figures/secret.pdf'));
  await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
  const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.deepEqual(result.held,[],JSON.stringify(result));
  assert.equal(await readFile(path.join(f.root,'figures/new.pdf'),'utf8'),'%PDF-new');assert.equal(await readFile(path.join(f.root,'parts/detail.tex'),'utf8'),'An included derivation.');await assert.rejects(readFile(path.join(f.root,'unrequested.tex')),/ENOENT/);
+ assert.equal(await readFile(path.join(f.root,'journal.sty'),'utf8'),'% selected journal style\n');assert.equal(await readFile(path.join(f.root,'journalrefs.bst'),'utf8'),'% selected bibliography style\n');
  assert.deepEqual((JSON.parse(await readFile(await privateSyncPath(f.home,`reading/${f.id}/selection.json`),'utf8'))).files,['main.tex'],'dependency discovery does not broaden the explicit report selection');
+});
+
+async function missingCloneNotebookBaseline(initialOverview=false){
+ const f=await fixture(initialOverview);
+ const options={host:'synthetic-laptop',platform:'posix' as const,tool:'/opt/aw/scripts/awSync.ts',workspace:'/research',deviceId:(await syncStatus(f.home)).device!.id};
+ const peer=await previewSshPeer(f.desktop,f.id,options);await commitSshPeer(f.desktop,f.id,options,peer.id);
+ const runner:SshRunner=async(_host,_command,input)=>Buffer.from(JSON.stringify(await handleExchangeMessage(f.home,f.id,JSON.parse(input.toString()))));
+ const file=await privateSyncPath(f.desktop,`reading/${f.id}/${peer.id}.json`,true);
+ await writeFile(file,JSON.stringify({version:1,projectId:f.id,peerId:peer.id,files:{}}));
+ return {...f,inversePeer:peer,inverseRunner:runner,baselineFile:file};
+}
+test('first-copy missing notebook baseline recovers only an exact retained ancestor',async()=>{
+ const f=await missingCloneNotebookBaseline();await changeNotebook(f.home,f.id,'Newer desktop-only evidence');
+ const result=await syncReadingRecords(f.desktop,f.id,f.inversePeer.id,f.inverseRunner);
+ assert.deepEqual(result.held,[]);assert.ok(result.copied.includes('notebook/question'));
+ assert.equal((await readExperiments(f.desktop,f.id,'question')).notebook.cells[0].source,'Newer desktop-only evidence');
+ assert.equal((await exchangeStatus(f.desktop,f.id)).commonHead,undefined,'Reading repair must not acknowledge whole-project history');
+});
+
+test('delayed first copy follows a newer reading pin using retained policy and holds real competing choices',async()=>{
+ for(const competing of [false,true]){
+  const f=await missingCloneNotebookBaseline(true),remote=await registry(f.home);remote.projects.find(p=>p.id===f.id)!.manuscriptPins={overview:'new-overview.tex'};await writeFile(path.join(f.root,'new-overview.tex'),original);await saveRegistry(f.home,remote);
+  if(competing){const local=await registry(f.desktop);local.projects.find(p=>p.id===f.id)!.manuscriptPins={overview:'human-overview.tex'};await writeFile(path.join(f.remoteRoot,'human-overview.tex'),original);await saveRegistry(f.desktop,local);}
+  const result=await syncReadingRecords(f.desktop,f.id,f.inversePeer.id,f.inverseRunner);
+  assert.equal(result.held.includes('document-pins'),competing);
+  assert.equal((await getProject(f.desktop,f.id)).project.manuscriptPins?.overview,competing?'human-overview.tex':'new-overview.tex');
+ }
+});
+test('first-copy missing notebook baseline preserves genuinely competing changes',async()=>{
+ const f=await missingCloneNotebookBaseline();await changeNotebook(f.home,f.id,'Remote independent rewrite');await changeNotebook(f.desktop,f.id,'Human local rewrite');
+ const result=await syncReadingRecords(f.desktop,f.id,f.inversePeer.id,f.inverseRunner);
+ assert.ok(result.held.includes('notebook/question'));
+ assert.equal((await readExperiments(f.desktop,f.id,'question')).notebook.cells[0].source,'Human local rewrite');
+ assert.equal((await readExperiments(f.home,f.id,'question')).notebook.cells[0].source,'Remote independent rewrite');
+});
+test('first-copy missing notebook baseline rejects a foreign clone receipt',async()=>{
+ const f=await missingCloneNotebookBaseline();await changeNotebook(f.home,f.id,'Newer evidence');
+ const file=await privateSyncPath(f.desktop,'clone-ready.json'),receipt=JSON.parse(await readFile(file,'utf8'));receipt.deviceId='another-device';await writeFile(file,JSON.stringify(receipt));
+ await assert.rejects(syncReadingRecords(f.desktop,f.id,f.inversePeer.id,f.inverseRunner),/another scope/);
+ assert.equal((await readExperiments(f.desktop,f.id,'question')).notebook.cells[0].source,'Initial evidence');
+});
+
+test('first-copy missing notebook baseline refuses corrupted retained bytes',async()=>{
+ const f=await missingCloneNotebookBaseline();await changeNotebook(f.home,f.id,'Newer evidence');
+ const receipt=JSON.parse(await readFile(await privateSyncPath(f.desktop,'clone-ready.json'),'utf8'));
+ const {stagedManifest}=await import('./syncStaging.ts');const manifest=await stagedManifest(f.desktop,f.id,receipt.snapshotId);
+ const ref=manifest.references.find(r=>r.path==='data/experiments/question/notebook.ipynb')!;
+ const file=await privateSyncPath(f.desktop,`blobs/${ref.sha256}.blob`);const data=JSON.parse(await readFile(file,'utf8'));data.cells[0].source='Corrupted ancestor';await writeFile(file,JSON.stringify(data));
+ await assert.rejects(syncReadingRecords(f.desktop,f.id,f.inversePeer.id,f.inverseRunner),/baseline blob checksum differs/);
+ assert.equal((await readExperiments(f.desktop,f.id,'question')).notebook.cells[0].source,'Initial evidence');
+});
+
+test('matching reading pin choices retain their value for later one-sided updates',async()=>{
+ const f=await fixture();const {readingSourceBase}=await import('./syncReadingSource.ts');
+ const baseline=JSON.parse(await readFile(await privateSyncPath(f.home,`reading/${f.id}/${f.peer.id}.json`),'utf8'));
+ assert.ok(await readingSourceBase(f.home,f.id,baseline.documentPins));assert.ok(await readingSourceBase(f.home,f.id,baseline.slideDeck));
+});
+test('missing reading pin value recovers from an exact baseline side but competing choices stay held',async()=>{
+ const f=await fixture();for(const name of ['old.tex','new.tex','other.tex'])for(const root of [f.root,f.remoteRoot])await writeFile(path.join(root,name),original);
+ for(const home of [f.home,f.desktop]){const r=await registry(home);r.projects.find(p=>p.id===f.id)!.manuscriptPins={notes:'old.tex'};await saveRegistry(home,r);}
+ await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ const file=await privateSyncPath(f.home,`reading/${f.id}/${f.peer.id}.json`),b=JSON.parse(await readFile(file,'utf8'));
+ await (await import('node:fs/promises')).unlink(await privateSyncPath(f.home,`reading/${f.id}/source-bases/${b.documentPins}.txt`));
+ let r=await registry(f.desktop);r.projects.find(p=>p.id===f.id)!.manuscriptPins={notes:'new.tex'};await saveRegistry(f.desktop,r);
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.deepEqual(result.held,[]);assert.equal((await getProject(f.home,f.id)).project.manuscriptPins?.notes,'new.tex');
+ const next=JSON.parse(await readFile(file,'utf8'));await (await import('node:fs/promises')).unlink(await privateSyncPath(f.home,`reading/${f.id}/source-bases/${next.documentPins}.txt`));
+ r=await registry(f.desktop);r.projects.find(p=>p.id===f.id)!.manuscriptPins={notes:'old.tex'};await saveRegistry(f.desktop,r);
+ r=await registry(f.home);r.projects.find(p=>p.id===f.id)!.manuscriptPins={notes:'other.tex'};await saveRegistry(f.home,r);
+ const held=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.ok(held.held.includes('document-pins'));assert.equal((await getProject(f.home,f.id)).project.manuscriptPins?.notes,'other.tex');
 });

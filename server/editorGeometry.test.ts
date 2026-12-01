@@ -26,7 +26,27 @@ import { boundedPaneShare } from "../src/editorGeometry.ts";
 import { sourceLineStarts, lineAtOffset } from "../src/sourceLines.ts";
 import { readFile } from "node:fs/promises";
 import { layoutSchedule } from "../src/editorGeometry.ts";
+import { sourceSelectionEventRelevant, settledLayoutSchedule } from "../src/editorGeometry.ts";
 import { bindReadingLayout } from "../src/usePaneLayout.ts";
+
+test('comment typing does not schedule manuscript selection scans, while source and layout changes still do',()=>{
+ const body={} as Node,comment={} as Node,source={} as Node;
+ const editor={contains:(node:Node|null)=>node===source};let scheduled=0;
+ for(let i=0;i<1000;i++)if(sourceSelectionEventRelevant('selectionchange',comment,body,editor))scheduled++;
+ assert.equal(scheduled,0);
+ assert.equal(sourceSelectionEventRelevant('selectionchange',source,body,editor),true);
+ assert.equal(sourceSelectionEventRelevant('selectionchange',body,body,editor),true);
+ assert.equal(sourceSelectionEventRelevant('scroll',comment,body,editor),true);
+ assert.equal(sourceSelectionEventRelevant('resize',comment,body,editor),true);
+});
+test('gutter layout waits for a typing pause, has a bounded deadline and cancels without duplicate work',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});let measurements=0;const work=settledLayoutSchedule(()=>measurements++);
+ for(let i=0;i<11;i++){work.request();t.mock.timers.tick(100);}assert.equal(measurements,0);
+ work.request();t.mock.timers.tick(100);assert.equal(measurements,1,'continuous typing has a deadline');
+ t.mock.timers.tick(300);assert.equal(measurements,1,'quiet callback cancelled after deadline');
+ work.request();t.mock.timers.tick(249);assert.equal(measurements,1);t.mock.timers.tick(1);assert.equal(measurements,2);
+ work.request();work.cancel();t.mock.timers.tick(2000);assert.equal(measurements,2);
+});
 
 test('closing a hidden comment inspector restores the visible passage through zero-size layout and repeated reflow',()=>{
   const names=['window','document','ResizeObserver','requestAnimationFrame','cancelAnimationFrame'] as const;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkLink,linkOptions} from './awLinkReading.mjs';
+import {checkLink,linkOptions,readingScheduler} from './awLinkReading.mjs';
 import {syncHash} from '../server/syncProtocol.ts';
 test('reading setup binds approved host, desktop owner and exact baseline bytes',()=>{
  const bytes=Buffer.from('baseline'),s={projectId:'project',device:{id:'desktop'},id:'snapshot',ancestors:[],records:[]};
@@ -18,4 +18,12 @@ test('setup commit requires exact review and explicit scopes',()=>{
  assert.throws(()=>linkOptions([...args,'--host','other']));
  assert.throws(()=>linkOptions([...args,'--run-code','yes']));
  assert.equal(linkOptions([...args,'--review','hash','--commit']).commit,true);
+});
+
+
+test('new reading links honor shared enrollment without starting a nonexistent per-project task',()=>{
+ const shared=JSON.stringify({sharedPool:true,enrolled:true,removed:false,projectId:'paper'});
+ assert.deepEqual(readingScheduler(shared+'\nReading sync uses the existing shared worker.','C:/Aw/reading','paper'),{shared:true});
+ assert.throws(()=>readingScheduler(shared,'C:/Aw/reading','different'),/different scope/);
+ assert.equal(readingScheduler('ordinary standalone installer','C:/Aw/reading','paper').shared,false);
 });

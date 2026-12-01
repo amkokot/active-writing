@@ -30,6 +30,17 @@ not update an older hosted snapshot. See the [publication version check](ONLINE_
 
 ## Quick start
 
+For new authorized simulations lasting roughly 30 seconds or more, or batches
+with useful intermediate output, use the installed [experiment monitor](EXPERIMENT_MONITOR.md)
+by default. It provides a small console/progress feed under **Notebook → Experiments**.
+Wrap the normal command once with `scripts/awWatch.py`; console capture alone is
+enough. Optional progress/metrics belong at a natural outer-loop boundary.
+`scripts/awMonitor.ts info` returns the owning folder without a server or
+conversation. Skip trivial checks or unavailable monitoring without delay; never
+restart running research to add it. Keep complete evidence in its notebook/files.
+No UI checks, extra agent polling, new compute permission or per-turn bookkeeping
+are implied.
+
 **Agents work in Aw without opening its UI.** Keep project/conversation ownership, notebook evidence, manuscript links and saved-task completion connected through the scoped tools. Authorized TeX notes remain normal source files in the confirmed paper folder; link them into the owning research record when available. Routine exploration needs only brief markup checks, not a browser visit. Reserve opening Aw and inspecting its renderer for material prepared for the human's review, explicit display/UI work or publication presentation checks. Use explicit `--offline` for saved records, guarded cell updates, authorized fresh Python and saved-task completion, without a server or HTTP. Shared sessions and unsupported operations retain their service protocols. See [the no-UI path](AGENT_GUIDE.md#default-work-in-aw-without-opening-its-ui) for identity lookup and unavailable-service handling; report what was not completed rather than repeatedly polling or launching services.
 
 Use **Overview** for a short collaborator-facing explanation rather than a research notebook dump or publication manuscript. Keep it to a few paragraphs/about a page, clarify scientific status, and link to the designated main manuscript for detail. Research notes can remain expansive. This purpose does not grant source-write permission or clear existing locks/reviews. The [agent guide](AGENT_GUIDE.md#manuscript-versions) covers its local main-manuscript link and guarded agent commands.

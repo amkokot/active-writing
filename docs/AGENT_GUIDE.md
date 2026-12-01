@@ -1,5 +1,15 @@
 # Working with Aw as a folder-aware agent
 
+## Reporting experiments
+
+For new authorized runs lasting roughly 30 seconds or longer, or batches with
+useful intermediate output, use the installed [experiment feed](EXPERIMENT_MONITOR.md)
+by default. Get the owning path with `awMonitor.ts info`, then wrap the normal
+command once with `awWatch.py`. Console capture is enough; progress/metrics are
+optional outer-loop additions. Skip trivial checks and unavailable monitoring.
+Do not open Aw, poll it as an agent, restart existing jobs, or treat a feed as
+complete scientific evidence. No extra execution permission is implied.
+
 ## Slide decks
 
 Independent `\documentclass{beamer}` roots appear under **Slides** in the
@@ -43,7 +53,6 @@ notebook records. Opening a different root uses the ordinary guarded navigation
 and shared project selection. There is no Git fetch, background scan or polling
 for this hint. Agents can inspect `recentManuscript(home,id)` from
 `server/recentManuscript.ts` offline; it reads files only and grants no edit scope.
-
 
 For a directory of short research summaries with per-collaborator inclusion,
 see [Research overview and audiences](RESEARCH_CORPUS.md). `awCorpus.ts` provides
@@ -461,3 +470,9 @@ related links accept `updatedAt` and `pinned`. Preserve human pins and use dates
 substantive reading revisions rather than compile/arrival times. An explicitly
 requested-only paired project must not automatically transfer new leads. See
 DEVICE_SYNC.md, Requested-only reading projects, and the owning project's policy.
+
+
+Phone access is optional; read PHONE_REVIEW.md before configuring it. A phone can
+use the desktop's guarded records directly without another sync branch. Enroll only
+explicitly chosen workspaces; never expose every project merely to finish a trial.
+Phone comments retain the ordinary review scope and do not launch research jobs.

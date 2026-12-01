@@ -47,6 +47,19 @@ class BoundedText(io.StringIO):
 
 
 def execute_cell(request, namespace):
+    monitor = None
+    # The helper is installed beside this trusted runner; -I ignores PYTHONPATH.
+    # Fresh cells get optional progress(), without importing any third-party code.
+    if request.get('monitor'):
+        try:
+            import importlib.util
+            module_spec = importlib.util.spec_from_file_location('aw_monitor', os.path.join(os.path.dirname(__file__), 'aw_monitor.py'))
+            monitor_module = importlib.util.module_from_spec(module_spec)
+            module_spec.loader.exec_module(monitor_module)
+            monitor = monitor_module.ExperimentMonitor(request['monitor']['directory'], run_id=request['monitor']['id'], attach=True)
+            namespace['progress'] = monitor.update
+        except Exception:
+            namespace['progress'] = lambda *args, **kwargs: False
     outputs = []
     stdout, stderr = BoundedText(), BoundedText()
 
@@ -163,6 +176,8 @@ def execute_cell(request, namespace):
             error = str(exc)
             outputs.append({"output_type": "error", "ename": type(exc).__name__,
                             "evalue": str(exc), "traceback": traceback.format_exc().splitlines()[-20:]})
+    if monitor is not None:
+        monitor.flush()
     for name, stream in [("stdout", stdout), ("stderr", stderr)]:
         if stream.getvalue():
             outputs.insert(0, {"output_type": "stream", "name": name, "text": stream.getvalue()})

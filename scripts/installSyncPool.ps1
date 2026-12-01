@@ -1,6 +1,10 @@
 param([Parameter(Mandatory=$true)][string]$WorkspacePath,[Parameter(Mandatory=$true)][string]$ExistingLiveProject)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $WorkspacePath).Path
+if(Test-Path -LiteralPath (Join-Path $root '.paperfocus/device-sync/auto/shared-reading-pool.json.enabled.json')){
+  Write-Output 'The shared reading worker is installed. Preserve its scopes; use installSyncTask.ps1 to enroll a configured project.'
+  exit
+}
 if($ExistingLiveProject -notmatch '^[A-Za-z0-9_-]{1,100}(,[A-Za-z0-9_-]{1,100}){0,31}$'){throw 'Use exact existing live project IDs separated by commas.'}
 $runtime=(Get-Command node).Source
 $quote={param([string]$v) "'"+$v.Replace("'","''")+"'"}
