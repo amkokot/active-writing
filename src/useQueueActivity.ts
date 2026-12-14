@@ -6,8 +6,14 @@ import type { AppState } from "./types";
 export function useQueueActivity(projectId: string | undefined, ready: boolean, setState: Dispatch<SetStateAction<AppState>>) {
   useEffect(() => {
     if (!projectId || !ready) return;
+    let lastWheel = -Infinity;
     const touch = (event?: Event) => {
       if (document.visibilityState !== "visible" || event && !event.isTrusted) return;
+      if (event?.type === "wheel") {
+        const now = performance.now();
+        if (now - lastWheel < 1000) return;
+        lastWheel = now;
+      }
       setState(current => touchQueueActivity(current));
     };
     touch();

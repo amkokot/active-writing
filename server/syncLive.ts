@@ -14,7 +14,7 @@ export async function withLiveReadingSlot<T>(home:string,work:()=>Promise<T>) {
 }
 
 /** A single optional background follower for an already authorized pair.
- * Saved source/comments get events + a five-second NFS fallback. All data guards
+ * Saved source/comments get immediate events and a bounded idle NFS audit. All data guards
  * live in the same reading collector; this loop never guesses or executes edits. */
 export async function followLiveReading(home:string,id:string,signal:AbortSignal,report:(value:unknown)=>void=console.log,options:{fastOnly?:boolean}={}){
  let channel:Awaited<ReturnType<typeof openReadingStream>>|undefined,closeWatch:(()=>void)|undefined;
@@ -48,7 +48,7 @@ export async function followLiveReading(home:string,id:string,signal:AbortSignal
     if(result.status==='disabled')break;
     say({status:result.status,scope:'TeX/comments',milliseconds:Date.now()-started,...('detail' in result?{detail:result.detail}:{})});
     if(result.status==='unavailable')throw Error('detail' in result?result.detail:'Reading connection unavailable.');
-    failures=0;nextPoll=Date.now()+5000;
+    failures=0;nextPoll=nextReadingAudit(Date.now(),result.status==='synced');
    }
    // Notebook/figure work is bounded and less frequent. It uses the existing bulk
    // slot, and cannot force a text pass to wait on ANOTHER project's bulk worker.
@@ -68,3 +68,7 @@ export async function followLiveReading(home:string,id:string,signal:AbortSignal
   }
  }}finally{close();}
 }
+
+/** Watch notifications keep saved edits prompt. Quiet projects need a safety
+ * audit, not a complete file/JSON inventory every five seconds per project. */
+export function nextReadingAudit(now:number,updated=false){return now+(updated?5000:30000);}

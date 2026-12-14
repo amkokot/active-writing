@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Trackpad scrolling changes direction within one gesture. Source and PDF panes
+  retain independent pinch zoom; advanced settings offer native scrolling.
+- Startup loads the paper alongside recovery storage and prepares the PDF worker
+  earlier. Unchanged recovery fields reuse their saved compression after an exact
+  comparison. Large histories decode with fewer allocations.
+- Large PDFs keep nearby page canvases and defer text-layer work while scrolling.
+  PDF fonts load separately from editor fonts to avoid reflowing source text.
+- Git controls can inspect, pull, commit and push through an enabled desktop
+  project connection. Optional reading copies retain source dependencies and pins.
+- Comment navigation, source line ranges and save recovery preserve editing
+  position and drafts. Larger comment histories retain guarded disk saves.
+- Agent guidance is split by task. Read only the needed module and merge updates
+  with each user's existing instructions and enabled optional tools.
+
 - Recent follows changed manuscript source on refresh, including nested section
   files. Its arrow lists other recent manuscripts with change times.
 - The refresh preference can be turned off. Drafts, explicit document links,

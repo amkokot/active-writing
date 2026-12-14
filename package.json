@@ -23,7 +23,7 @@
     "test:ssh-routes": "node --test server/sshRouteGuard.test.mjs server/syncNetworkRoutes.test.ts",
     "test:shared-reader": "node --test server/sharedReadingPool.test.ts server/syncNetworkCache.test.ts",
     "test:checks": "node --test scripts/checkPlan.test.mjs",
-    "test:reading-link": "node --test scripts/awLinkReading.test.mjs scripts/awReadingLink.test.mjs scripts/readingWorkspaceLauncher.test.mjs server/linkedWorkspaces.test.ts",
+    "test:reading-link": "node --test server/syncReadingPromotion.test.ts scripts/awLinkReading.test.mjs scripts/awReadingLink.test.mjs scripts/readingWorkspaceLauncher.test.mjs server/linkedWorkspaces.test.ts",
     "test:owned-process": "node --test server/ownedProcess.test.ts",
     "test:sharing-deployment": "node --test deploy/cloudflare-reader/project.test.mjs",
     "test:files": "node --test server/projectFiles.test.ts server/collaboratorExport.test.ts server/shareReader.test.ts server/portableExport.test.ts",

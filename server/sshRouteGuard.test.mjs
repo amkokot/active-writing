@@ -82,3 +82,12 @@ test('a long sleep resets the failure window without discarding the switch coold
  let s=routeStep({},input(1000));s=routeStep(s,input(61000));s={...s,switches:[50000]};
  s=routeStep(s,input(1800000));assert.equal(s.failures,1);assert.equal(s.firstFailure,1800000);assert.notEqual(s.status,'try-alternate');
 });
+
+
+test('private sign-in launchers parse in Windows PowerShell and keep errors visible',{skip:process.platform!=='win32'},async()=>{
+ const {spawnSync}=await import('node:child_process');
+ const check=`$errors=$null;$tokens=$null;foreach($p in @('scripts/sshRouteSignIn.ps1','scripts/requestSshSignIn.ps1')){[void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $p).Path,[ref]$tokens,[ref]$errors);if($errors.Count){Write-Error ($errors|Out-String);exit 1}}`;
+ const result=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',check],{encoding:'utf8',timeout:15000,windowsHide:true});
+ assert.equal(result.status,0,result.stderr);
+ assert.match(await readFile('scripts/requestSshSignIn.ps1','utf8'),/'-NoExit'/);
+});

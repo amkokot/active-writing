@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readFile, writeFile, symlink } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import type { AppState, ProjectDocument, AttentionTask } from "../src/types.ts";
-import { defaultReviewInstructions, makeCommandReviewComment, makeReviewComment, editReviewComment, resolveReviewComment, resolveQueuedReviewComments, reviewComments, adjacentReviewComment, nextCommentAfterResolve, reviewSnapshot, makeReviewRequest, parseReviewReply, reviewCommentTarget, reviewCommentLocation, reviewCommentJumpLocation, blockReviewComments } from "../src/review.ts";
+import { defaultReviewInstructions, makeCommandReviewComment, makeReviewComment, editReviewComment, resolveReviewComment, resolveQueuedReviewComments, reviewComments, adjacentReviewComment, nextCommentAfterResolve, reviewSnapshot, makeReviewRequest, parseReviewReply, reviewCommentTarget, reviewCommentLocation, reviewCommentJumpLocation, reviewCommentSourceJump, blockReviewComments } from "../src/review.ts";
 import { archiveAttentionTask, archiveReadyNotebookTasks, attentionQueue, queueAttentionTask, reopenAttentionTask } from "../src/attention.ts";
 import { receiveHandoffReply } from "../src/handoffs.ts";
 import { checkTaskSource } from "../src/taskSource.ts";
@@ -485,6 +485,12 @@ test("new comments require explicit save and omit reply, resolve and export acti
     assert.match(saved, /Replies to this comment/);
     assert.match(saved, /Close comments \(Esc\)/);
     assert.doesNotMatch(saved, /2 open|1 \/ 2 open/);
+    const revised = { ...document, nodes:[{...document.nodes[0],id:"revised",title:"New heading",paragraphIds:["new"]}], paragraphs:[{...document.paragraphs[0],id:"new",nodeId:"revised",text:"Entirely different wording."}] };
+    const fallback = renderToStaticMarkup(createElement(ReviewPanel,{...props,document:revised,unsaved:false}));
+    const jump = fallback.match(/<button[^>]*aria-label="Jump to commented text"[^>]*>/)?.[0];
+    assert.ok(jump);
+    assert.doesNotMatch(jump,/disabled=/,"file-level navigation stays available after rewriting");
+    assert.match(fallback,/Jump returns to its source file/);
     assert.equal(saves, 0);
   } finally { await server.close(); }
 });
@@ -494,3 +500,36 @@ test("new comments require explicit save and omit reply, resolve and export acti
   assert.equal(isCloseCommentShortcut(key), true);
   for (const guard of [{defaultPrevented:true},{isComposing:true},{repeat:true},{ctrlKey:true},{metaKey:true},{shiftKey:true},{altKey:true},{key:"Enter"}]) assert.equal(isCloseCommentShortcut({...key,...guard}),false);
  });
+
+
+test("comment source jump carries the quoted caret and included file for both editors", () => {
+  const doc=document(), p=doc.paragraphs[2], start=p.text.indexOf("compactness");
+  const task=makeReviewComment(doc,{}, {paragraphId:p.id,nodeId:p.nodeId,start,end:start+11,text:"compactness"},"Expand this step.");
+  const target=reviewCommentSourceJump(task,doc);
+  assert.equal(target?.file,"sections/proof.tex");
+  assert.equal(target?.paragraphOffset,start);
+  assert.equal(target?.paragraphId,p.id);
+  const changed=reviewCommentSourceJump(task,doc,{[p.id]:"New proof wording."});
+  assert.equal(changed?.paragraphOffset,0,"changed quotes return to the block without guessing an offset");
+  assert.equal(changed?.file,p.file);
+  assert.equal(reviewCommentSourceJump(task,{...doc,project:{...doc.project,id:"other"}}),undefined);
+});
+
+
+test("comment jump survives rewritten IDs and headings with navigation-only fallbacks", () => {
+  const doc=document(),task=comment(doc),original=JSON.stringify(task),edited=structuredClone(doc);
+  edited.paragraphs[0].id="new-id";edited.paragraphs[0].nodeId="new-section";
+  edited.paragraphs[0].text="Our bound $x \\leq 1$ holds. See \\ref{lem}.";
+  edited.nodes[0]={...edited.nodes[0],id:"new-section",title:"Revised introduction",paragraphIds:["new-id","p2"]};
+  const found=reviewCommentJumpLocation(task,edited);
+  assert.equal(found?.paragraphId,"new-id");
+  assert.equal(found?.approximate,true);
+  assert.equal(reviewCommentTarget(task,edited),undefined,"approximate navigation cannot approve quote editing");
+  edited.paragraphs[0].text="Entirely rewritten content without any shared vocabulary.";
+  const fallback=reviewCommentJumpLocation(task,edited);
+  assert.equal(fallback?.paragraphId,"new-id");
+  assert.equal(fallback && "fileFallback" in fallback,true);
+  assert.equal(JSON.stringify(task),original);
+  edited.paragraphs=edited.paragraphs.filter(p=>p.file!=="main.tex");
+  assert.equal(reviewCommentJumpLocation(task,edited),undefined,"never substitutes an unrelated file");
+});

@@ -1,5 +1,9 @@
 # Working with Aw as a folder-aware agent
 
+This is a reference, not a startup checklist. Begin with the task index in
+`AGENTS.md`, load its relevant `docs/agent-guidance/` module, then read only the
+sections here needed for the current operation. Do not load every workflow guide.
+
 ## Reporting experiments
 
 For new authorized runs lasting roughly 30 seconds or longer, or batches with

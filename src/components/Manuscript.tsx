@@ -4,7 +4,7 @@ import { referenceTokens, sourceReferenceSummary, expandSourceReference } from "
 import { deleteSourceText, editableCaret, editableText, editableRangeAt, restoreEditableCaret, splitEditCaret } from "../editableText";
 import { chunkAtOffset, hasTrailingLineBreak, joinChunkAtStart, removeEmptyChunk, sourceChunks } from "../sourceChunks";
 import { clipSelectedChunks } from "../selectionPassages";
-import { highlightActionsPosition, arrowBlockDirection, blockActionsBottom, sameBlockAnnotations, sourceSelectionEventRelevant } from "../editorGeometry";
+import { highlightActionsPosition, arrowBlockDirection, blockActionsBottom, sameBlockAnnotations, sourceSelectionEventRelevant, settledLayoutSchedule } from "../editorGeometry";
 import type { ChunkAction } from "../sourceChunks";
 import type { QueuedPassage } from "../queueEntries";
 import { completeTypedEnvironment, type BlockTypes, type BlockTypeControl, type EnvironmentFields } from "../environmentEditing";
@@ -243,8 +243,12 @@ export function SourceParagraph({ paragraph, text, editable, onEdit, onReference
   const repositionChunk = useStableEvent(() => pickChunk(paragraphRef.current?.querySelector<HTMLElement>(".source-chunk[data-active=true]")));
   const caretChunk = useStableEvent(() => pickChunk());
   const chunkFrame = useRef(0);
-  const scheduleChunk = () => { if (!chunkFrame.current) chunkFrame.current = requestAnimationFrame(() => { chunkFrame.current = 0; caretChunk(); }); };
-  useEffect(() => () => cancelAnimationFrame(chunkFrame.current), []);
+  const chunkSchedule=useRef<ReturnType<typeof settledLayoutSchedule>|undefined>(undefined);
+  if(!chunkSchedule.current)chunkSchedule.current=settledLayoutSchedule(()=>{
+    cancelAnimationFrame(chunkFrame.current);chunkFrame.current=requestAnimationFrame(()=>{chunkFrame.current=0;caretChunk();});
+  },120,400);
+  const scheduleChunk = () => chunkSchedule.current!.request();
+  useEffect(() => () => { chunkSchedule.current?.cancel();cancelAnimationFrame(chunkFrame.current); }, []);
   useEffect(() => {
     if (!selected || !paragraphRef.current) return;
     let frame = 0;
@@ -294,9 +298,9 @@ export function SourceParagraph({ paragraph, text, editable, onEdit, onReference
     });
     root.replaceChildren(fragment);
   };
-  const normalizeChunks = (expected?: string, expectedCaret?: number) => {
+  const normalizeChunks = (expected?: string, expectedCaret?: number, sampledLive?: string) => {
     const root = paragraphRef.current; if (!root) return;
-    const live = editableText(root), value = expected ?? live, caret = expectedCaret ?? editableCaret(root), chunks = chunksFor(value);
+    const live = sampledLive ?? editableText(root), value = expected ?? live, caret = expectedCaret ?? editableCaret(root), chunks = chunksFor(value);
     const spans = [...root.querySelectorAll<HTMLElement>(":scope > .source-chunk")];
     if (live !== value || spans.length !== chunks.length || spans.some((span, i) => editableText(span) !== chunks[i].text)) { paint(value, true, caret); if (caret !== undefined) restoreEditableCaret(root, caret); }
     else spans.forEach((span, i) => { const empty=String(!chunks[i].text.trim());if(span.dataset.empty!==empty)span.dataset.empty=empty; });
@@ -326,7 +330,7 @@ export function SourceParagraph({ paragraph, text, editable, onEdit, onReference
   };
   const run = (action: ChunkAction) => {
     const root = paragraphRef.current; if (!root || !onChunkAction) return;
-    const value = editableText(root), chunk = chunkAtOffset(chunksFor(value), activeChunk.start), rect = root.getBoundingClientRect();
+    const value = editableText(root), chunk = chunkAtOffset(chunksFor(value), editableCaret(root) ?? activeChunk.start), rect = root.getBoundingClientRect();
     if (!chunk.text.trim()) return;
     const menu = root.parentElement?.querySelector("details"); if (menu) menu.open = false;
     onChunkAction(action, { paragraphId: paragraph.id, nodeId: paragraph.nodeId, start: chunk.start, end: chunk.end, text: chunk.text, x: rect.left + rect.width / 2, y: rect.bottom });
@@ -496,7 +500,7 @@ export function SourceParagraph({ paragraph, text, editable, onEdit, onReference
     onFocus={(event) => { if (event.target === event.currentTarget) { setEditing(true); setSelected(true); event.currentTarget.querySelectorAll<HTMLElement>(".source-reference").forEach((link) => { if (!link.dataset.compactLabel || link.dataset.referenceExpanded === "true") link.contentEditable = "inherit"; }); normalizeChunks(); } onFocus(paragraph.id, paragraph.nodeId); pickChunk(); }} onInput={() => {
       const root=paragraphRef.current,caret=root && editableCaret(root),source=root?editableText(root):"";
       const completed=root && caret != null && !typeControl?.environment && completeTypedEnvironment(source,caret,typeControl?.options ?? []);
-      if(completed) normalizeChunks(completed.text,completed.caret); else normalizeChunks();
+      normalizeChunks(completed ? completed.text : undefined,completed ? completed.caret : caret ?? undefined,source);
       if(caret!=null)completion.refresh({source:completed?completed.text:source,caret:completed?completed.caret:caret});else completion.close();
     }}
     onBlur={(event) => { if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return; completion.close(); const current = editableText(event.currentTarget); if (current !== emittedText.current) onEdit(paragraph.id, current); expandedReferences.current.clear(); setEditing(false); }} />

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import type { Paragraph } from "./types";
 import { reelCandidate, reelRange } from "./blockReel";
 import { useStableEvent } from "./useStableEvent";
+import {settledLayoutSchedule} from './editorGeometry';
 
 export interface ReelWindow {
   activeId?: string; index: number; radius: number; available: Paragraph[];
@@ -42,6 +43,8 @@ export function useBlockReel(ref: RefObject<HTMLDivElement | null>, window: Reel
     if (box) anchor.current = { id: box.id, offset: box.top };
     if (promote && id && performance.now() < manualUntil.current) focus(id);
   });
+  const promotion=useRef<ReturnType<typeof settledLayoutSchedule>|undefined>(undefined);
+  if(!promotion.current)promotion.current=settledLayoutSchedule(()=>capture(true),120,350);
   useLayoutEffect(() => {
     const pane = ref.current; if (!window || !pane) return;
     const size = () => pane.style.setProperty("--reel-pane-height", `${pane.clientHeight / zoom}px`);
@@ -61,7 +64,7 @@ export function useBlockReel(ref: RefObject<HTMLDivElement | null>, window: Reel
     previous.current = { enabled: true, key }; promoting.current = undefined;
     capture(false);
   }, [key, window?.activeId, Boolean(window), capture]);
-  useLayoutEffect(() => { manualUntil.current = 0; }, [jumpSequence]);
+  useLayoutEffect(() => { manualUntil.current = 0; promotion.current?.cancel(); }, [jumpSequence]);
   useEffect(() => {
     if (!window) { setProtectedId(undefined); return; }
     const changed = () => {
@@ -71,14 +74,15 @@ export function useBlockReel(ref: RefObject<HTMLDivElement | null>, window: Reel
     document.addEventListener("focusin", changed); changed();
     return () => document.removeEventListener("focusin", changed);
   }, [Boolean(window), ref]);
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(() => () => {cancelAnimationFrame(frame.current);promotion.current?.cancel();}, []);
   return { mounted, range,
-    reveal: () => { manualUntil.current = 0; anchor.current = undefined; previous.current.enabled = false; },
-    pause: () => { manualUntil.current = 0; },
+    reveal: () => { manualUntil.current = 0; promotion.current?.cancel(); anchor.current = undefined; previous.current.enabled = false; },
+    pause: () => { manualUntil.current = 0; promotion.current?.cancel(); },
     intent: () => { manualUntil.current = performance.now() + 1000; },
     scroll: () => {
       if (!window || frame.current) return;
-      frame.current = requestAnimationFrame(() => { frame.current = 0; capture(true); });
+      promotion.current?.request();
+      frame.current = requestAnimationFrame(() => { frame.current = 0; capture(false); });
     },
   };
 }

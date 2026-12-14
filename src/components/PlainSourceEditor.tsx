@@ -14,6 +14,7 @@ export function PlainSourceEditor({document:paper,file,onFile,onSaved,flushRef,j
   const [incomingConflict,setIncomingConflict]=useState<string>();
   const baseline=useRef<SourceFile|undefined>(undefined),draft=useRef(""),running=useRef<Promise<void>|undefined>(undefined),input=useRef<HTMLTextAreaElement>(null);
   const registration=useRef(0);
+  const appliedJump=useRef<string|undefined>(undefined);
   const [zoom,setZoom]=useStoredPaneZoom("editor");
   usePaneZoomGestures(input,zoom,setZoom,false);
   const cacheKey=`active-writing.raw.v2.${paper.project.id}.${file}`;
@@ -69,13 +70,16 @@ export function PlainSourceEditor({document:paper,file,onFile,onSaved,flushRef,j
   },[paper.project.id,paper.revision,file,cacheKey]);
   useEffect(()=>{if(!loaded || error || readOnly || draft.current===baseline.current?.source)return;const timer=setTimeout(()=>{void flush().catch(()=>undefined);},650);return()=>clearTimeout(timer);},[text,loaded,error,readOnly,flush]);
   useEffect(()=>{
-    if(!loaded || !input.current || draft.current!==baseline.current?.source)return;
+    if(!loaded || !input.current || baseline.current?.file!==file || draft.current!==baseline.current?.source)return;
+    const key=`${file}:${jump?.sequence}:${Boolean(preamble)}`;
+    if(appliedJump.current===key)return;
     const passage=baseline.current?.positions.find(p=>jump?.paragraphId?p.paragraphId===jump.paragraphId:p.nodeId===jump?.nodeId);
     const position=preamble?0:jump?.sourceOffset ?? (passage ? Math.min(passage.end,passage.start+(jump?.paragraphOffset ?? 0)) : undefined);
     if(position===undefined)return;
+    appliedJump.current=key;
     const editor=input.current;editor.focus();editor.setSelectionRange(position,position);
     editor.scrollTop=Math.max(0,textareaCaretTop(editor,position)-40);
-  },[jump?.sequence,preamble,loaded]);
+  },[jump?.sequence,preamble,loaded,file,text,paper.revision]);
   return <div className="plain-source-editor">
     <div className="plain-source-heading"><select aria-label="Source file" value={file} onChange={event=>{void onFile(event.target.value);}}>{paper.files.filter(f=>f.endsWith(".tex")).map(f=><option key={f}>{f}</option>)}</select><small>{saving?"Saving…":error?"Draft kept":loaded?"Saved locally":"Opening source…"}</small><button onClick={()=>{void onClose();}}>Return to manuscript</button><button disabled={!loaded || draft.current!==baseline.current?.source} onClick={()=>{
       const caret=input.current?.selectionStart ?? 0, positions=baseline.current?.positions ?? [];

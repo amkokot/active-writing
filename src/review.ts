@@ -74,7 +74,38 @@ export function reviewCommentJumpLocation(task: AttentionTask, document: Project
   const titled = document.nodes.filter(n => n.title === saved.nodeTitle);
   const nodeId = node?.id ?? (titled.length === 1 ? titled[0].id : undefined);
   const nearby = nodeId && sameFile.find(p => p.nodeId === nodeId);
-  return nearby ? { nodeId: nearby.nodeId, paragraphId: nearby.id, ...(before.command ? { command: before.command } : {}), changedBlock: true, approximate: true } : undefined;
+  if (nearby) return { nodeId: nearby.nodeId, paragraphId: nearby.id, ...(before.command ? { command: before.command } : {}), changedBlock: true, approximate: true };
+  // IDs and headings can both change during revision. These fallbacks are only
+  // navigation hints; never feed them into quote editing or annotation anchors.
+  const approximate = (p: typeof sameFile[number]) => ({ nodeId:p.nodeId, paragraphId:p.id, ...(before.command ? {command:before.command} : {}), changedBlock:true, approximate:true });
+  const normalize = (text: string) => text.replace(/\s+/g," ").trim();
+  const quote = normalize(task.review.quote);
+  const literal = quote.length >= 16 ? sameFile.filter(p => normalize(edits[p.id] ?? p.text).includes(quote)) : [];
+  if (literal.length === 1) return approximate(literal[0]);
+  const words = (text: string) => new Set(normalize(text).toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu)?.slice(0,512) ?? []);
+  const wanted = words(saved.returnAnchor?.paragraphText ?? before.text);
+  let best: typeof sameFile[number] | undefined, score=0;
+  if (wanted.size >= 3) for (const p of sameFile) {
+    const actual=words(edits[p.id] ?? p.text);
+    const shared=[...wanted].filter(word=>actual.has(word)).length;
+    const similarity=shared/Math.max(1,wanted.size+actual.size-shared);
+    if(shared>=3 && similarity>score){best=p;score=similarity;}
+  }
+  if(best && score>=0.18)return approximate(best);
+  // A file-level return is more useful than a disabled button after a rewrite.
+  // Restrict it to the original included file; do not jump to unrelated files.
+  return sameFile[0] ? { ...approximate(sameFile[0]), fileFallback:true } : undefined;
+}
+/** One source destination for both passage and full-file editors. Navigation only. */
+export function reviewCommentSourceJump(task: AttentionTask, document: ProjectDocument, edits: Record<string, string> = {}) {
+  const target = reviewCommentJumpLocation(task, document, edits);
+  if (!target) return undefined;
+  const exact = reviewCommentTarget(task, document, edits);
+  const paragraphOffset = exact?.start ?? 0;
+  const node = document.nodes.find(n => n.id === target.nodeId);
+  const command = target.command === "opening" ? node?.sourceOpening : target.command === "closing" ? node?.sourceClosing : undefined;
+  const file = command?.file ?? document.paragraphs.find(p => p.id === target.paragraphId)?.file;
+  return { ...target, paragraphOffset, file, sourceOffset: command ? command.start + paragraphOffset : undefined };
 }
 /** Visible annotations belong to the current root and a safely located block. */
 export function blockReviewComments(tasks: AttentionTask[], document: ProjectDocument, edits: Record<string, string> = {}) {

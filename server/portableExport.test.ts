@@ -37,6 +37,14 @@ test('public guidance tells assistants to merge user instructions and keep updat
  assert.match(guide,/Leave unused\s+modules inactive/);
  assert.match(guide,/sync history intact/);
  assert.equal(text('docs/UPDATING.md'),text('distribution/UPDATING.md'));
+ assert.ok(text('AGENTS.md').split(/\s+/).length<600,'startup instructions stay a small task index');
+ for(const task of ['RESEARCH','WRITING','EXPERIMENTS','SYNC','STORAGE','MAINTENANCE','DEVELOPMENT']){
+  const file=`docs/agent-guidance/${task}.md`;
+  assert.ok(text('AGENTS.md').includes(file),`route to ${task}`);
+  assert.ok(text(file).length>100,`shipped ${task} module`);
+  assert.equal(text(file),(await readFile(`distribution/agent-guidance/${task}.md`,'utf8')).replace(/\r\n/g,'\n'));
+  assert.doesNotMatch(text(file),/kokota1|signed-in desktop Antigravity|Sending those\s+excerpts to Google using included allowance is authorized/,'private paired permissions do not ship');
+ }
 });
 
 test('public keyboard shortcut tables include context-sensitive comments, replies and source navigation',async()=>{

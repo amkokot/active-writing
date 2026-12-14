@@ -15,18 +15,20 @@ import { manuscriptContents } from "../latexStructure";
 import { readingLabelNumbers } from "../latexReading";
 import { useSectionEdges, type SectionNavigation } from "../useSectionEdges";
 import {useStableEvent} from '../useStableEvent';
+import {samePreviewContent} from '../previewUpdates';
 
 const PdfViewer = lazy(() =>
   import("./PdfViewer").then((module) => ({ default: module.PdfViewer })),
 );
 const RenderedPassage = lazy(() => import("./RenderedPassage"));
 
-interface PreviewProps {
+export interface PreviewProps {
   figureProject?: ProjectDocument;
   recoveryIdentity?: { key: string; revision: string };
   sectionNavigation?: SectionNavigation;
   active?: boolean;
   darkPdf?: boolean;
+  checkingPdf?: boolean;
   format: "pdf" | "reading";
   controlsTarget: HTMLElement | null;
   lens: Lens;
@@ -48,6 +50,12 @@ interface PreviewProps {
 }
 
 export function Preview(props: PreviewProps) {
+  // Keep inverse-search callbacks current even while the unchanged PDF skips
+  // source-only renders. These are event handlers, never render callbacks.
+  const onSyncToSource=useStableEvent((id:string)=>props.onSyncToSource?.(id));
+  const onReference=useStableEvent((request:ReferenceRequest)=>props.onReference?.(request));
+  const onNavigateNode=useStableEvent((id:string)=>props.onNavigateNode?.(id));
+  const onPdfSourcePosition=useStableEvent((page:number,x:number,y:number)=>props.onPdfSourcePosition?.(page,x,y));
   const deferred=useDeferredValue(props);
   // Navigation and new saved revisions remain immediate. Only background
   // display work for the same editing location yields to the source caret.
@@ -57,7 +65,17 @@ export function Preview(props: PreviewProps) {
     || deferred.format!==props.format || deferred.lens!==props.lens
     || deferred.focusedNodeId!==props.focusedNodeId || deferred.paragraphIds!==props.paragraphIds
     || deferred.hiddenNodeIds!==props.hiddenNodeIds || deferred.jumpTarget!==props.jumpTarget || deferred.theme!==props.theme;
-  return <PreviewContent {...(navigation ? props : deferred)}/>;
+  // Avoid typesetting the entire reading view while restoring a saved PDF.
+  if (props.format === "pdf" && !props.compileResult?.pdfUrl && (props.checkingPdf || props.compiling)) {
+    return <section className="preview-pane" aria-label="LaTeX preview"><div className="pdf-loading" role="status">
+      <LoaderCircle className="spin" size={20} /> {props.compiling ? "Compiling LaTeX…" : "Opening PDF…"}
+    </div></section>;
+  }
+  return <PreviewContent {...(navigation || props.format === "pdf" ? props : deferred)}
+    onSyncToSource={props.onSyncToSource ? onSyncToSource : undefined}
+    onReference={props.onReference ? onReference : undefined}
+    onNavigateNode={props.onNavigateNode ? onNavigateNode : undefined}
+    onPdfSourcePosition={props.onPdfSourcePosition ? onPdfSourcePosition : undefined}/>;
 }
 
 const PreviewContent = memo(function PreviewContent({
@@ -94,12 +112,12 @@ const PreviewContent = memo(function PreviewContent({
   useReadingLayout(scrollRef);
   const wheelIntent = useRef({ amount: 0, at: 0, lastAdvance: 0 });
   const paragraphMap = useMemo(() => new Map(paragraphs.map((paragraph) => [paragraph.id, paragraph])), [paragraphs]);
-  const nextContents = useMemo(() => manuscriptContents(nodes, paragraphs, paragraphEdits), [nodes, paragraphs, paragraphEdits]);
+  const nextContents = useMemo(() => quickReading ? manuscriptContents(nodes, paragraphs, paragraphEdits) : [], [quickReading, nodes, paragraphs, paragraphEdits]);
   const contentsCache = useRef({key: "", value: nextContents});
   const contentsKey = JSON.stringify(nextContents);
   if (contentsCache.current.key !== contentsKey) contentsCache.current = {key: contentsKey, value: nextContents};
   const contents = contentsCache.current.value;
-  const referenceLabels = useMemo(() => readingLabelNumbers({ nodes, labels: figureProject?.labels }), [nodes, figureProject?.labels]);
+  const referenceLabels = useMemo(() => quickReading ? readingLabelNumbers({ nodes, labels: figureProject?.labels }) : undefined, [quickReading, nodes, figureProject?.labels]);
   const figureContext = useMemo(() => figureProject ? { projectId: figureProject.project.id, revision: figureProject.revision, files: figureProject.files } : undefined, [figureProject]);
   const followContents = (id: string) => {
     const heading = contents.find(item => item.id === id); if (!heading) return;
@@ -110,9 +128,10 @@ const PreviewContent = memo(function PreviewContent({
   const headingReference=useStableEvent(followContents);
   const proofKinds = new Set(["theorem", "lemma", "corollary", "proof"]);
   const previewNodes = useMemo(() => {
+    if (!quickReading) return [];
     const visible=restrictNodesToParagraphs(visiblePreviewNodes(nodes, lens, focusedNodeId, hiddenNodeIds), paragraphIds);
     return paragraphIds || focusedNodeId && nodes.find(n=>n.id===focusedNodeId)?.environment ? visible : sourceOrderedBlocks(visible,paragraphs);
-  }, [nodes, paragraphs, lens, focusedNodeId, hiddenNodeIds, paragraphIds]);
+  }, [quickReading, nodes, paragraphs, lens, focusedNodeId, hiddenNodeIds, paragraphIds]);
   const compiledWindowIds = paragraphIds?.filter(id => !paragraphMap.get(id)?.emptySource);
   const priorView = compileResult?.mode === "focus" && (!compileResult.scope || compileResult.scope.focusNodeId !== focusedNodeId || (compileResult.scope.lens ?? "paper") !== lens || JSON.stringify([...(compileResult.scope.hiddenNodeIds ?? [])].sort()) !== JSON.stringify([...hiddenNodeIds].sort()) || JSON.stringify(compileResult.scope.paragraphIds) !== JSON.stringify(compiledWindowIds));
   // Navigation only changes the reading window and the "Older PDF" status.
@@ -143,10 +162,12 @@ const PreviewContent = memo(function PreviewContent({
   }, [jumpTarget?.sequence, quickReading, active]);
   const partialView = compileResult?.mode === "focus" && compileResult.diagnostics?.some(item => item.code === "focus_source_snippets");
   const statusDetail = compiling ? "Compiling LaTeX" : compileResult?.stale ? "Edits are not in this PDF" : compileResult?.success
-    ? quickReading ? "Quick reading · approximate; cached PDF available" : compileResult.sectionParts ? "Section PDF · cached sections, local page numbers" : compileResult.originalPages ? "Original pages · complete page layout" : compileResult.mode === "full" ? "Full document PDF ready" : priorView ? "PDF from a previous focused view" : partialView ? "Focused PDF ready; unfinished snippets have placeholders" : "Focused PDF ready"
+    ? compileResult.recovered ? "PDF with errors · check diagnostics before sharing" : quickReading ? "Quick reading · approximate; cached PDF available" : compileResult.sectionParts ? "Section PDF · cached sections, local page numbers" : compileResult.originalPages ? "Original pages · complete page layout" : compileResult.mode === "full" ? "Full document PDF ready" : priorView ? "PDF from a previous focused view" : partialView ? "Focused PDF ready; unfinished snippets have placeholders" : "Focused PDF ready"
     : compileResult ? "LaTeX compilation failed" : "Quick reading · approximate, not a typeset PDF";
   const compileStatus = compiling ? (
     <span className="compile-state is-running"><LoaderCircle className="spin" size={14} /> Compiling…</span>
+  ) : compileResult?.success && compileResult.recovered && !compileResult.stale ? (
+    <span className="compile-state is-running"><TriangleAlert size={14} /> PDF with errors</span>
   ) : compileResult?.success && !compileResult.stale ? (
     <span className={`compile-state is-success ${compileResult.mode === "full" ? "is-full" : ""}`}>
       <CheckCircle2 size={14} />
@@ -235,4 +256,4 @@ const PreviewContent = memo(function PreviewContent({
       <PaneZoomIndicator zoom={zoom} label="preview" onReset={() => setZoom(1)} />
     </section>
   );
-});
+}, samePreviewContent);

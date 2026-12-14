@@ -16,6 +16,7 @@ import { phaseNeighbours, researchPhases } from "../notebook";
 import { CurrentWriteups } from './CurrentWriteups';
 import { hasWriteupList } from '../currentWriteups';
 import { ExperimentMonitor } from './ExperimentMonitor';
+import { DesktopGit } from './DesktopGit';
 
 interface Props {
   shareControl?: React.ReactNode;
@@ -66,7 +67,7 @@ export function ResearchNotebook(props: Props) {
   const catalogue=orderedNotebookEntries(entries),visible=catalogue.filter(item=>!item.filed || item.id === entry?.id || item.id === props.evidenceTarget?.notebookId),filed=catalogue.filter(item=>item.filed && item.id !== entry?.id && item.id !== props.evidenceTarget?.notebookId);
   const [phaseBusy, setPhaseBusy] = useState(false);
   const [phaseError, setPhaseError] = useState("");
-  const [notebookTab, setNotebookTab] = useState<"notes" | "experiments">("notes");
+  const [notebookTab, setNotebookTab] = useState<"notes" | "experiments" | "git">("notes");
   const library=orderedNotebookEntries(props.allEntries.filter(item=>!item.recoveryKey));
   const libraryFolders=[...new Set(library.map(item=>item.folder?.trim()||'Notebooks'))].sort();
   const phases = researchPhases(props.allEntries, props.document.project.id);
@@ -128,7 +129,8 @@ export function ResearchNotebook(props: Props) {
     </article>;
   }
   return <section className="research-notebook-pane">
-    <nav className="notebook-tabs" aria-label="Notebook views"><button aria-pressed={notebookTab === "notes"} onClick={() => setNotebookTab("notes")}>Notes</button><button aria-pressed={notebookTab === "experiments"} onClick={() => setNotebookTab("experiments")}>Experiments</button></nav>
+    <nav className="notebook-tabs" aria-label="Notebook views"><button aria-pressed={notebookTab === "notes"} onClick={() => setNotebookTab("notes")}>Notes</button><button aria-pressed={notebookTab === "experiments"} onClick={() => setNotebookTab("experiments")}>Experiments</button><button aria-pressed={notebookTab === "git"} onClick={() => setNotebookTab("git")}>Git</button></nav>
+    {notebookTab==='git'&&<DesktopGit key={props.document.project.id} projectId={props.document.project.id}/>}
     {notebookTab === "experiments" && <ExperimentMonitor projectId={props.document.project.id} onNotebook={id => {
       const target = props.allEntries.find(item => item.id === id || item.experimentNotebookId === id);
       if (!target) return false;

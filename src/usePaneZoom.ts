@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { directPan } from "./directPan";
 import { clampPaneZoom, loadPaneZoom, paneZoomKey, savePaneZoom, wheelPaneZoom } from "./paneZoom";
 
 export function useStoredPaneZoom(key: string) {
@@ -21,8 +22,16 @@ export function useStoredPaneZoom(key: string) {
   return [zoom, updateZoom] as const;
 }
 
-/** Native non-passive listeners stop browser zoom; ordinary scrolling is untouched. */
+export const PanePinch = createContext(true);
+export const DirectPan = createContext(false);
+
+/** A cancelable wheel listener makes the compositor wait for the UI thread.
+ * Keep one stable listener per pane for pinch and keyboard zoom. */
 export function usePaneZoomGestures(ref: RefObject<HTMLElement | null>, zoom: number, onZoom: (zoom: number) => void, anchorContent = true) {
+  const panePinch = useContext(PanePinch);
+  const panEnabled = useContext(DirectPan);
+  const binding = useRef<{element: HTMLElement; pinch: boolean; pan: boolean; anchor: boolean; close: () => void} | undefined>(undefined);
+  useEffect(() => () => { binding.current?.close(); binding.current = undefined; }, []);
   const live = useRef({ zoom, onZoom });
   const anchor = useRef<{ x: number; y: number; localX: number; localY: number } | undefined>(undefined);
   useLayoutEffect(() => {
@@ -37,7 +46,12 @@ export function usePaneZoomGestures(ref: RefObject<HTMLElement | null>, zoom: nu
     }
   }, [zoom, onZoom, ref]);
   useEffect(() => {
-    const scroll = ref.current; if (!scroll) return;
+    const scroll = ref.current;
+    const pan = panEnabled && !!scroll?.matches(".pdf-canvas-scroll, .manuscript-scroll, .preview-canvas");
+    if (binding.current && binding.current.element === scroll && binding.current.pinch === panePinch && binding.current.pan === pan && binding.current.anchor === anchorContent) return;
+    binding.current?.close();
+    binding.current = undefined;
+    if (!scroll) return;
     let frame = 0, queued = live.current.zoom;
     const change = (next: number, x: number, y: number) => {
       const bounded = clampPaneZoom(next);
@@ -56,8 +70,11 @@ export function usePaneZoomGestures(ref: RefObject<HTMLElement | null>, zoom: nu
         else live.current.onZoom(queued);
       });
     };
+    const applyPan = pan ? directPan(scroll) : undefined;
+    let keyboardZoom = false;
     const wheel = (event: WheelEvent) => {
-      if ((!event.ctrlKey && !event.metaKey) || event.altKey || !Number.isFinite(event.deltaY)) return;
+      if (!event.ctrlKey && !event.metaKey) { applyPan?.(event); return; }
+      if ((!panePinch && !keyboardZoom) || event.altKey || !Number.isFinite(event.deltaY) || !event.cancelable) return;
       event.preventDefault(); event.stopPropagation();
       change(wheelPaneZoom(frame ? queued : live.current.zoom, event.deltaY, event.deltaMode), event.clientX, event.clientY);
     };
@@ -69,8 +86,32 @@ export function usePaneZoomGestures(ref: RefObject<HTMLElement | null>, zoom: nu
       const current = frame ? queued : live.current.zoom;
       change(action === "reset" ? 1 : current * (action === "in" ? 1.1 : 1 / 1.1), rect.left + rect.width / 2, rect.top + rect.height / 2);
     };
-    scroll.addEventListener("wheel", wheel, { passive: false });
+    let listening = false;
+    const listen = (enabled: boolean) => {
+      if (enabled === listening) return;
+      listening = enabled;
+      if (enabled) scroll.addEventListener("wheel", wheel, { passive: false });
+      else scroll.removeEventListener("wheel", wheel);
+    };
+    const modifier = (event: KeyboardEvent | PointerEvent) => {
+      keyboardZoom = event.ctrlKey || event.metaKey;
+      listen(pan || panePinch || keyboardZoom);
+    };
+    const reset = () => { keyboardZoom = false; listen(pan || panePinch); };
+    reset();
+    window.addEventListener("keydown", modifier, true);
+    window.addEventListener("keyup", modifier, true);
+    window.addEventListener("blur", reset);
+    scroll.addEventListener("pointerenter", modifier);
     scroll.addEventListener("keydown", key);
-    return () => { cancelAnimationFrame(frame); scroll.removeEventListener("wheel", wheel); scroll.removeEventListener("keydown", key); };
+    binding.current = { element: scroll, pinch: panePinch, pan, anchor: anchorContent, close() {
+      cancelAnimationFrame(frame);
+      listen(false);
+      window.removeEventListener("keydown", modifier, true);
+      window.removeEventListener("keyup", modifier, true);
+      window.removeEventListener("blur", reset);
+      scroll.removeEventListener("pointerenter", modifier);
+      scroll.removeEventListener("keydown", key);
+    } };
   }); // Rebind when conditional content (empty editor / reading view / PDF) mounts.
 }

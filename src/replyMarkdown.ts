@@ -17,7 +17,7 @@ function ProjectFigure({ figure }: { figure: ReadingFigure }) {
     `Figure unavailable: ${figure.path}. Check the project path in Files, or use the compiled LaTeX PDF for unsupported graphics.`);
   if (!figure.image) return createElement("a", { href: figure.url, target: "_blank", rel: "noopener noreferrer" }, `Open PDF figure: ${figure.path}`);
   return createElement("span", { className: "reading-project-figure" }, createElement("img", {
-    src: figure.url, alt: `Project figure: ${figure.path}`, loading: "lazy", style: { width: figure.width }, onError: () => setFailed(true),
+    src: figure.url, alt: `Project figure: ${figure.path}`, loading: "lazy", decoding: "async", style: { width: figure.width }, onError: () => setFailed(true),
   }));
 }
 

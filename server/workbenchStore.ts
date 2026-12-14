@@ -10,7 +10,10 @@ import { validateReturnAnchor } from "../src/sourceAnchors.ts";
 import { validateWritingTask } from "../src/writing.ts";
 import { withRecordLock } from "./recordLock.ts";
 
-const maxBytes = 4_000_000;
+// Below the 16 MiB reading-packet budget, including protocol overhead. Mature
+// comment histories must fit the same bound on disk, in merges and over HTTP.
+export const workbenchByteLimit = 16_000_000;
+const maxBytes = workbenchByteLimit;
 function object(value: unknown): asserts value is Record<string, any> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid saved work record.");
 }
@@ -136,7 +139,7 @@ function unique(value: unknown, validate: (record: unknown) => void, maximum = 2
 export function validateWorkbench(value: unknown): asserts value is WorkbenchData {
   object(value);
   if (value.queueLastActiveAt !== undefined && (typeof value.queueLastActiveAt !== "string" || !Number.isFinite(Date.parse(value.queueLastActiveAt)))) throw new Error("Invalid project activity timestamp.");
-  if (Buffer.byteLength(JSON.stringify(value)) > maxBytes - 100) throw new Error("Saved work exceeds the 4 MB limit. All drafts have been retained in the browser.");
+  if (Buffer.byteLength(JSON.stringify(value)) > maxBytes - 100) throw new Error("Saved work exceeds the 16 MB limit. Existing comments and drafts are preserved; archive older work before adding more.");
   unique(value.attentionTasks, task); unique(value.rewriteSessions, rewrite); object(value.handoffDrafts);
   if (Object.keys(value.handoffDrafts).length > 2000) throw new Error("Too many saved handoff drafts.");
   for (const [key, draft] of Object.entries(value.handoffDrafts)) {

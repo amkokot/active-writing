@@ -1,0 +1,32 @@
+# Writing tasks
+
+Read only relevant command sections in linked references, not every linked guide. Module instructions do not enlarge the user's permission.
+
+Read [writing guidance](../PRESENTATION_REVISION_NOTES.md) for reader-facing
+work. Begin with the problem and the reader's question. Introduce notation in
+context; work through the calculations needed to follow an argument. Prefer
+useful explanations to compressed reference prose, without repeating conclusions
+or padding a note with generic commentary. State assumptions, evidence and limits.
+
+- **Research notes** are the default. A full explanation or derivation is welcome
+  within the user's scope. During exploration, check only changed passages for
+  obvious breakage; do not routinely compile, polish or inspect every page.
+- **Overview** means a short collaborator introduction: aim, main idea, status
+  and a link to the current notes/manuscript. Keep it short.
+- **Publication draft** uses incremental proposals, at most three connected
+  paragraphs per writing round, human review and wording locks. Read
+  [the writing workflow](../WRITING_WORKFLOW.md); never approve words or change
+  purpose to evade review. Do not rewrite settled wording without authorization.
+- A request to prepare something for reading warrants a proportionate readability
+  check. It does not mean publication approval or a full typesetting audit.
+- Designate the current Overview and Research notes with guarded purpose/pin
+  tools when preparing a reading package. Preserve the human's deliberate choices.
+- Use `awReview.ts list/inspect` for comments. Read current text and recheck its
+  revision before writing; do not overwrite newer human edits. Add anchored
+  replies through the guarded store. In a two-machine review loop leave comment
+  closure to the human. A source revision or model answer does not resolve it.
+- During an authorized editing pass, a small cache of explicit human choices can
+  follow [writing preferences](../WRITING_PREFERENCES.md). Silence, successful
+  compilation and agent proposals are not positive labels. Training is separate.
+
+External review is optional: see ../OUTSIDE_REVIEW.md. Obtain permission for the chosen recipient and excerpts; no provider credentials or personal authorization ship with Aw.

@@ -40,6 +40,9 @@ export function workbenchSync(data: WorkbenchData, revision: number): WorkbenchS
 
 /** Three-way, per-record merge. Missing records are not deletions; conflicts never overwrite author work. */
 export function reconcileWorkbench(local: WorkbenchData, remote: WorkbenchData, baseline?: WorkbenchSync): WorkbenchData {
+  return mergeWorkbench(local, remote, baseline);
+}
+function mergeWorkbench(local: WorkbenchData, remote: WorkbenchData, baseline?: WorkbenchSync, diskSync?: WorkbenchSync): WorkbenchData {
   const recoveredDrafts = new Map<string, WorkbenchRecovery>();
   for (const draft of [...remote.recoveredDrafts, ...local.recoveredDrafts]) {
     const previous = recoveredDrafts.get(draft.id);
@@ -49,9 +52,14 @@ export function reconcileWorkbench(local: WorkbenchData, remote: WorkbenchData, 
     const result = new Map(remotes);
     for (const [key, value] of locals) {
       const disk = result.get(key);
-      const localVersion = recordVersion(value); const diskVersion = disk === undefined ? undefined : recordVersion(disk);
+      if (disk === undefined || disk === value || JSON.stringify(value) === JSON.stringify(disk)) {
+        result.set(key, value);
+        continue;
+      }
+      const localVersion = recordVersion(value);
+      const diskVersion = diskSync?.records[`${kind}:${key}`] ?? recordVersion(disk);
       const previous = baseline?.records[`${kind}:${key}`];
-      if (disk === undefined || localVersion === diskVersion || diskVersion === previous) result.set(key, value);
+      if (localVersion === diskVersion || diskVersion === previous) result.set(key, value);
       else if (localVersion !== previous) {
         // Keep the current editor stable while typing, and retain a complete conflicting disk copy.
         // Deterministic identity deduplicates repeated reloads; neither version is discarded.
@@ -70,13 +78,14 @@ export function reconcileWorkbench(local: WorkbenchData, remote: WorkbenchData, 
   return { ...(queueLastActiveAt ? { queueLastActiveAt } : {}), attentionTasks, rewriteSessions, handoffDrafts, recoveredDrafts: [...recoveredDrafts.values()] };
 }
 export function receiveWorkbench(state: AppState, store: WorkbenchStore): AppState {
-  const data = reconcileWorkbench(workbenchData(state), store, state.workbenchSync);
+  const sync = workbenchSync(store, store.revision);
+  const data = mergeWorkbench(workbenchData(state), store, state.workbenchSync, sync);
   // Notebook persistence owns its own task links. Neither hook replaces the other's records.
   return { ...state, queueLastActiveAt: data.queueLastActiveAt, attentionTasks: [...data.attentionTasks.map((task) => task.subscriptionJobId && ["queued", "working"].includes(task.status)
     ? { ...task, status: "failed" as const, error: "Direct chat connection was removed. Your request is kept." } : task),
     ...state.attentionTasks.filter((task) => task.notebookId)], rewriteSessions: data.rewriteSessions,
     handoffDrafts: data.handoffDrafts, recoveredWorkbenchDrafts: data.recoveredDrafts,
-    workbenchSync: workbenchSync(store, store.revision) };
+    workbenchSync: sync };
 }
 export function restoreWorkbenchDraft(state: AppState, id: string): AppState {
   const draft = state.recoveredWorkbenchDrafts?.find((item) => item.id === id && !item.dismissed);

@@ -54,6 +54,23 @@ test('project-local journal support transfers without executing or silently merg
  assert.ok(conflict.held.includes('source/journal.sty'));
  assert.equal(await readFile(path.join(f.root,'journal.sty'),'utf8'),'% human local package\n');
 });
+
+test('fast reading delivers literal journal support before new TeX and negotiates old peers safely',async()=>{
+ const f=await fixture();
+ await writeFile(path.join(f.remoteRoot,'main.tex'),original.replace('article','journal'));
+ await writeFile(path.join(f.remoteRoot,'journal.cls'),'\\RequirePackage{journalpkg}\n\\input{journal-extra.def}\n');
+ await writeFile(path.join(f.remoteRoot,'journalpkg.sty'),'% synthetic package, never executed by sync');
+ await writeFile(path.join(f.remoteRoot,'journal-extra.def'),'% synthetic definitions');
+ const inv=await readingInventory(f.desktop,f.id,true);assert.ok(inv.texSupport?.some(i=>i.key==='source/journal.cls'));assert.ok(!inv.items.some(i=>i.key.endsWith('.cls')));
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner,{fastOnly:true});assert.deepEqual(result.held,[]);
+ assert.ok(result.copied.indexOf('source/journal.cls')<result.copied.indexOf('source/main.tex'));
+ for(const name of ['journal.cls','journalpkg.sty','journal-extra.def'])assert.equal(await readFile(path.join(f.root,name),'utf8'),await readFile(path.join(f.remoteRoot,name),'utf8'));
+ const old:SshRunner=async(...args)=>{const v=JSON.parse((await f.runner(...args)).toString());if(v.inventory)delete v.inventory.texSupport;return Buffer.from(JSON.stringify(v));};
+ await writeFile(path.join(f.remoteRoot,'main.tex'),original.replace('article','nextjournal'));await writeFile(path.join(f.remoteRoot,'nextjournal.cls'),'% new class');
+ const oldResult=await syncReadingRecords(f.home,f.id,f.peer.id,old,{fastOnly:true});assert.ok(!oldResult.held.length);assert.ok(!oldResult.copied.includes('source/nextjournal.cls'));
+ const oversized:SshRunner=async(...args)=>{const v=JSON.parse((await f.runner(...args)).toString());if(v.inventory?.texSupport?.length)v.inventory.texSupport[0].bytes=512*1024+1;return Buffer.from(JSON.stringify(v));};
+ await assert.rejects(syncReadingRecords(f.home,f.id,f.peer.id,oversized,{fastOnly:true}),/Fast TeX support/);
+});
 test('conversations without experiments do not defer reading sync; lost saved notebooks remain held',async()=>{
  const f=await fixture();
  for(const home of [f.home,f.desktop]){const n=await readNotebook(home,f.id);await writeNotebook(home,f.id,n.revision,[...n.entries,{...n.entries[0],id:'no-experiments'}]);}
@@ -526,4 +543,90 @@ test('missing reading pin value recovers from an exact baseline side but competi
  r=await registry(f.desktop);r.projects.find(p=>p.id===f.id)!.manuscriptPins={notes:'old.tex'};await saveRegistry(f.desktop,r);
  r=await registry(f.home);r.projects.find(p=>p.id===f.id)!.manuscriptPins={notes:'other.tex'};await saveRegistry(f.home,r);
  const held=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.ok(held.held.includes('document-pins'));assert.equal((await getProject(f.home,f.id)).project.manuscriptPins?.notes,'other.tex');
+});
+
+
+async function copiedReadingVersion(f:Awaited<ReturnType<typeof fixture>>){
+ const {parseProject}=await import('./projects.ts'),{createManuscriptVersion}=await import('./manuscriptVersions.ts');
+ const doc=await parseProject(f.desktop,f.id),notes=await readNotebook(f.desktop,f.id);
+ await createManuscriptVersion(f.desktop,{projectId:f.id,mainFile:'main.tex',revision:doc.revision,notebookRevision:notes.revision,file:'version-two.tex',notebook:'continue'});
+ return (await readNotebook(f.desktop,f.id)).entries.find(e=>e.manuscriptFile==='version-two.tex')!;
+}
+test('new version notebooks automatically import settled parent-bound copies without changing the selected manuscript',async()=>{
+ const f=await fixture(),entry=await copiedReadingVersion(f);
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ assert.deepEqual(result.held,[],JSON.stringify(result.issues));assert.ok(result.copied.includes('notebook/'+entry.experimentNotebookId));
+ assert.equal((await readNotebook(f.home,f.id)).entries.length,2);
+ assert.deepEqual((await readNotebook(f.home,f.id)).entries.find(e=>e.id===entry.id),entry);
+ assert.equal((await getProject(f.home,f.id)).project.mainFile,'main.tex');
+ assert.equal((await readExperiments(f.home,f.id,entry.experimentNotebookId!)).notebook.cells[0].source,'Initial evidence');
+ const again=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.deepEqual(again.held,[]);assert.equal((await readNotebook(f.home,f.id)).entries.length,2);
+});
+test('new version notebooks hold changed parents without rewriting human notebook text',async()=>{
+ const f=await fixture(),entry=await copiedReadingVersion(f);await changeNotebook(f.home,f.id,'Human parent revision');
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.ok(result.held.includes('notebook/'+entry.experimentNotebookId));
+ assert.equal((await readNotebook(f.home,f.id)).entries.length,1);
+ assert.equal((await readExperiments(f.home,f.id,'question')).notebook.cells[0].source,'Human parent revision');
+});
+test('new version notebooks reject a changed root binding and recover on a later valid packet',async()=>{
+ const f=await fixture(),entry=await copiedReadingVersion(f);
+ const changed:SshRunner=async(...args)=>{const response=JSON.parse((await f.runner(...args)).toString());if(response.packet?.versionCopy)response.packet.versionCopy.rootHash='0'.repeat(64);return Buffer.from(JSON.stringify(response));};
+ const held=await syncReadingRecords(f.home,f.id,f.peer.id,changed);assert.ok(held.held.includes('notebook/'+entry.experimentNotebookId)||held.deferred.includes('notebook/'+entry.experimentNotebookId));
+ assert.equal((await readNotebook(f.home,f.id)).entries.length,1);
+ const retry=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.deepEqual(retry.held,[],JSON.stringify(retry.issues));
+ assert.equal((await readNotebook(f.home,f.id)).entries.length,2);
+});
+
+async function retiredFixture(){
+ const f=await fixture();const name='old-route.tex',text='An older route, preserved exactly.\n';
+ await writeFile(path.join(f.root,name),text);await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ const folder=path.join(f.desktop,'retirement-evidence');await mkdir(folder);const archive=Buffer.from('immutable archived trial bytes');
+ const {project}=await getProject(f.desktop,f.id),member=project.folder+'/'+name;
+ const index=Buffer.from(JSON.stringify({archive_sha256:syncHash(archive),members:[{path:member,sha256:syncHash(text),bytes:Buffer.byteLength(text)}]}));
+ await writeFile(path.join(folder,'old.tar.gz'),archive);await writeFile(path.join(folder,'members.json'),index);
+ await (await import('node:fs/promises')).unlink(path.join(f.remoteRoot,name));
+ const v={version:1 as const,projectId:f.id,archives:[{file:'retirement-evidence/old.tar.gz',sha256:syncHash(archive),index:'retirement-evidence/members.json',indexSha256:syncHash(index)}],files:[{key:'source/'+name,digest:syncHash(text),archive:0,member}]};
+ await (await import('./syncReadingRetirement.ts')).saveReadingRetirements(f.desktop,f.id,v,'');return {...f,name,text,folder,v};
+}
+test('archived reading sources stop blocking sync while exact laptop bytes and baseline remain',async()=>{
+ const f=await retiredFixture();const r=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ assert.deepEqual(r.held,[]);assert.ok(r.retired.includes('source/'+f.name));assert.equal(await readFile(path.join(f.root,f.name),'utf8'),f.text);
+ await assert.rejects(readFile(path.join(f.remoteRoot,f.name)),{code:'ENOENT'});
+ const again=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner,{fastOnly:true});assert.ok(again.retired.includes('source/'+f.name));assert.deepEqual(again.held,[]);
+});
+test('archived reading sources still hold new human edits and protect publication sources',async()=>{
+ const f=await retiredFixture();await writeFile(path.join(f.root,f.name),'New human wording');const r=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ assert.ok(r.held.includes('source/'+f.name));assert.equal(await readFile(path.join(f.root,f.name),'utf8'),'New human wording');
+ await writeFile(path.join(f.root,f.name),f.text);const reg=await registry(f.home);reg.projects.find(p=>p.id===f.id)!.manuscriptPurposes={'main.tex':'publication'};await saveRegistry(f.home,reg);
+ const held=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.ok(held.held.includes('source/'+f.name));
+});
+test('archived reading sources reject changed recovery bytes',async()=>{
+ const f=await retiredFixture();await writeFile(path.join(f.folder,'old.tar.gz'),'different archive');
+ await assert.rejects(syncReadingRecords(f.home,f.id,f.peer.id,f.runner),/recovery evidence changed/);assert.equal(await readFile(path.join(f.root,f.name),'utf8'),f.text);
+});
+test('maintenance reading responses retain the non-import protocol envelope',async()=>{
+ const f=await fixture();const device=(await syncStatus(f.desktop)).device!;
+ const reply=await handleReadingMessage(f.desktop,f.id,{version:1,expectedDeviceId:device.id,action:'reading-maintenance',maxBytes:16*1024**2,detail:'Synthetic maintenance protocol check'});
+ assert.equal(reply.liveImport,false);assert.equal(reply.version,1);assert.ok(reply.maintenance);
+});
+
+test('legacy missing notebook manuscript links adopt exact settled matching context and keep other fields',async()=>{
+ const f=await fixture();const current=await readNotebook(f.home,f.id);const entries=current.entries.map(e=>{const out={...e};delete out.manuscriptFile;return out;});await writeNotebook(f.home,f.id,current.revision,entries);
+ await changeNotebook(f.desktop,f.id,'Desktop adds useful notebook context');
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ assert.deepEqual(result.held,[]);const updated=(await readNotebook(f.home,f.id)).entries[0];assert.equal(updated.manuscriptFile,'main.tex');const {manuscriptFile,...rest}=updated;assert.deepEqual(rest,entries[0]);
+ assert.equal((await readExperiments(f.home,f.id,'question')).notebook.cells[0].source,'Desktop adds useful notebook context');
+});
+test('legacy notebook link repair preserves established roots and requires matching source bytes',async()=>{
+ const f=await fixture(),current=await readNotebook(f.home,f.id);await writeFile(path.join(f.root,'another.tex'),original);
+ await writeNotebook(f.home,f.id,current.revision,current.entries.map(e=>({...e,manuscriptFile:'another.tex'})));await changeNotebook(f.desktop,f.id,'A new desktop result');
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.ok(result.held.includes('notebook/question'));assert.equal((await readNotebook(f.home,f.id)).entries[0].manuscriptFile,'another.tex');
+ const {adoptMissingReadingLinks}=await import('./syncReadingLinks.ts');const n=await readNotebook(f.home,f.id);const missing=n.entries.map(e=>{const out={...e};delete out.manuscriptFile;return out;});await writeNotebook(f.home,f.id,n.revision,missing);
+ const changed=await adoptMissingReadingLinks(f.home,f.id,[{entryId:'question',owner:'question',createdAt:stamp,root:'main.tex',rootHash:'a'.repeat(64)}]);assert.equal(changed,false);assert.equal((await readNotebook(f.home,f.id)).entries[0].manuscriptFile,undefined);
+});
+
+test('legacy notebook link repair stays inside the selected notebook scope',async()=>{
+ const f=await fixture(),current=await readNotebook(f.home,f.id);const missing=current.entries.map(e=>{const out={...e};delete out.manuscriptFile;return out;});await writeNotebook(f.home,f.id,current.revision,missing);
+ await writeFile(await privateSyncPath(f.home,`reading/${f.id}/selection.json`,true),JSON.stringify({version:1,files:['main.tex'],roots:['main.tex'],notebooks:[]}));
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.deepEqual(result.held,[]);assert.equal((await readNotebook(f.home,f.id)).entries[0].manuscriptFile,undefined);
 });

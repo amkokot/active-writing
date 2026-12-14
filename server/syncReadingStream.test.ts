@@ -68,3 +68,18 @@ test('slow-link handshakes have room to connect without exceeding the exchange b
  assert.equal(sshConnectTimeout(1000),'ConnectTimeout=1');
  for(const invalid of [0,999,NaN,Infinity])assert.throws(()=>sshConnectTimeout(invalid),/bounded/);
 });
+
+import {readingEventGate,readingWatchKey} from './syncReadingStream.ts';
+import {nextReadingAudit} from './syncLive.ts';
+test('idle reading audits back off while changed files keep a quick follow-up',()=>{
+ assert.equal(nextReadingAudit(1000)-1000,30000);assert.equal(nextReadingAudit(1000,true)-1000,5000);
+});
+test('duplicate file notifications are coalesced without hiding replacement or deletion',()=>{
+ const gate=readingEventGate();assert.equal(gate('main.tex','1:1:100:20:30'),true);assert.equal(gate('main.tex','1:1:100:20:30'),false);
+ assert.equal(gate('main.tex','1:2:100:20:31'),true);assert.equal(gate('main.tex','missing'),true);assert.equal(gate('main.tex','missing'),false);assert.equal(gate('main.tex','1:3:100:40:50'),true);
+});
+test('unchanged watch folders reuse the remote watcher across source edits',()=>{
+ const inventory=(names:string[])=>({items:names.map(key=>({key:'source/'+key}))}) as Parameters<typeof readingWatchKey>[0];
+ assert.equal(readingWatchKey(inventory(['main.tex','sections/a.tex'])),readingWatchKey(inventory(['sections/a.tex','sections/new.tex','main.tex'])));
+ assert.notEqual(readingWatchKey(inventory(['main.tex'])),readingWatchKey(inventory(['new-folder/a.tex','main.tex'])));
+});

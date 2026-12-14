@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newExperimentNotebook,newExperimentCell} from '../src/experiments.ts';
-import {parseWriteups,replaceWriteups,writeupCellId,hasWriteupList,professorWriteups,pinProfessorReport} from '../src/currentWriteups.ts';
+import {parseWriteups,replaceWriteups,writeupCellId,hasWriteupList,professorWriteups,pinProfessorReport,writeupReadingPair} from '../src/currentWriteups.ts';
 const source=JSON.stringify({version:1,items:[{id:'candidate',person:'A researcher',title:'Current idea',file:'notes.tex',related:[{title:'Evidence',file:'evidence.tex'}]}]});
 test('current writeups require distinct explicit project-local TeX targets',()=>{
  assert.equal(parseWriteups(source).items[0].file,'notes.tex');
@@ -34,4 +34,18 @@ test('large existing report histories remain readable with validated dates and p
  const list=JSON.parse(source);list.items[0].related=Array.from({length:32},(_,i)=>({title:'Report '+i,file:'report'+i+'.tex'}));
  assert.equal(parseWriteups(JSON.stringify(list)).items[0].related?.length,32);
  for(const extra of [{updatedAt:'yesterday'},{pinned:'yes'}])assert.throws(()=>parseWriteups(JSON.stringify({...list,items:[{...list.items[0],...extra}]})));
+});
+
+
+test('reading shortcuts follow the current report and its brief without unrelated overview pins',()=>{
+ const list=parseWriteups(JSON.stringify({version:1,items:[
+  {id:'a',person:'A',title:'Marketplace',file:'market.tex',brief:'market-short.tex',related:[{title:'Evidence',file:'market-evidence.tex'}]},
+  {id:'b',person:'B',title:'Other',file:'other.tex'}]}));
+ const roots=['market.tex','market-short.tex','market-evidence.tex','other.tex'];
+ for(const file of roots.slice(0,3))assert.deepEqual(writeupReadingPair(list,file,roots),{title:'Marketplace',overview:'market-short.tex',notes:'market.tex'});
+ assert.deepEqual(writeupReadingPair(list,'other.tex',roots),{title:'Other',overview:undefined,notes:'other.tex'});
+ assert.equal(writeupReadingPair(list,'unlisted.tex',roots),undefined);
+ assert.equal(writeupReadingPair(list,'market.tex',['market.tex'])?.overview,undefined);
+ const ambiguous={...list,items:[...list.items,{id:'c',person:'C',title:'Shared target',file:'market.tex'}]};
+ assert.equal(writeupReadingPair(ambiguous,'market.tex',roots),undefined);
 });

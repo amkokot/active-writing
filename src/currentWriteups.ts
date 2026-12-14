@@ -4,6 +4,13 @@ export function hasWriteupList(entry:{readingListCellId?:string;folder?:string;r
 export interface WriteupLink {title:string;file:string;updatedAt?:string;pinned?:boolean}
 export interface CurrentWriteup {id:string;person:string;title:string;file:string;brief?:string;related?:WriteupLink[];current?:boolean;updatedAt?:string;pinned?:boolean}
 export interface WriteupList {version:1;items:CurrentWriteup[]}
+/** Reading shortcuts follow the selected report without rewriting project pins. */
+export function writeupReadingPair(list:WriteupList,file:string,roots:string[]){
+ const matches=list.items.filter(item=>item.file===file||item.brief===file||item.related?.some(r=>r.file===file));
+ if(matches.length!==1)return undefined;
+ const item=matches[0];
+ return {title:item.title,overview:item.brief&&roots.includes(item.brief)?item.brief:undefined,notes:roots.includes(item.file)?item.file:undefined};
+}
 const text=(s:unknown,max:number)=>typeof s==='string'&&s.trim().length>0&&s.length<=max&&!/[\x00-\x1f]/.test(s);
 export function writeupFile(s:unknown):s is string{return text(s,240)&&/\.tex$/i.test(s as string)&&!(s as string).split('/').some(s=>!s||s==='.'||s==='..')&&!/[\\:<>"|?*#]/.test(s as string);}
 export function parseWriteups(source:string):WriteupList{

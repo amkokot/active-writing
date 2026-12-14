@@ -1,3 +1,6 @@
+import {readingLinks,adoptMissingReadingLinks,validateReadingLinks,type ReadingLink} from './syncReadingLinks.ts';
+import {readingRetirements,validateRetiredSources,type RetiredSource} from './syncReadingRetirement.ts';
+import {readingVersion,adoptReadingVersion,type ReadingVersion} from './syncReadingVersion.ts';
 import {slideChoice,validateSlideChoice,mergeSlideChoice,applySlideChoice} from './slideDecks.ts';
 import {mergeNotebookPresentation,rememberReadingNotebook,readingNotebookBase} from './syncNotebookPresentation.ts';
 import {exportMonitorSnapshot,receiveMonitorSnapshot} from './experimentMonitor.ts';
@@ -13,7 +16,7 @@ import {saveImmutableSyncArtifact,stagedManifest} from './syncStaging.ts';
 import {exchangeStatus} from './syncExchange.ts';
 import {canonical,syncHash,safeSyncPath,syncRecord,type SyncSnapshot,validateSyncJson} from './syncProtocol.ts';
 import {syncLockedFiles} from './syncReconcile.ts';
-import {readWorkbench,writeWorkbench,validateWorkbench} from './workbenchStore.ts';
+import {readWorkbench,writeWorkbench,validateWorkbench,workbenchByteLimit} from './workbenchStore.ts';
 import {blankReviewStore,commentContent,mergeCommentStores,unionCommentStores,localCommentPresentation} from './syncComments.ts';
 import {readNotebook} from './notebookStore.ts';
 import {readExperiments,writeExperiments,serializeExperimentNotebook} from './experiments.ts';
@@ -30,8 +33,8 @@ const limit=16*1024**2;
 // bounded full lane; receiving a package never executes it or merges its code.
 const sourceTypes=/\.(tex|bib|md|txt|sty|cls|bst|clo|def|png|jpe?g|webp|gif|pdf|svg|eps)$/i;
 export interface Item {key:string;digest:string;raw:string;bytes:number;binding:string;blocked?:string}
-export interface Packet {item:Item;data:string;runs?:Array<{name:string;data:string;sha256:string}>;commentUnion?:true}
-export interface Inventory {projectId:string;deviceId:string;items:Item[];deferred:string[];absentNotebooks?:string[];documentPins?:Item;slideDeck?:Item;figures?:Item[];maintenance?:boolean;experimentMonitor?:unknown}
+export interface Packet {item:Item;data:string;runs?:Array<{name:string;data:string;sha256:string}>;commentUnion?:true;versionCopy?:ReadingVersion}
+export interface Inventory {projectId:string;deviceId:string;items:Item[];deferred:string[];absentNotebooks?:string[];documentPins?:Item;slideDeck?:Item;figures?:Item[];texSupport?:Item[];maintenance?:boolean;experimentMonitor?:unknown;retiredSources?:RetiredSource[];notebookLinks?:ReadingLink[]}
 class AbsentReadingNotebook extends Error {}
 export interface ReadingSelection {version:1;files:string[];notebooks:string[];roots?:string[]}
 export function validateReadingSelection(v:any):asserts v is ReadingSelection {
@@ -129,7 +132,7 @@ async function packet(home:string,id:string,key:string,inventoryPolicy?:Awaited<
  return {item:{key,digest,raw:syncHash(raw),bytes:raw.length,binding,...(blocked?{blocked}:{})},data:raw.toString('base64')};
 }
 function unionPacket(original:Packet,store:ReturnType<typeof blankReviewStore>):Packet{
- const raw=Buffer.from(JSON.stringify(store));if(raw.length>4_000_000)throw Error('Comment store exceeds its saved-work budget.');
+ const raw=Buffer.from(JSON.stringify(store));if(raw.length>workbenchByteLimit)throw Error('Comment store exceeds its saved-work budget.');
  return {item:{...original.item,bytes:raw.length,raw:syncHash(raw),digest:syncHash(canonical(comments(store)))},data:raw.toString('base64'),commentUnion:true};
 }
 async function cacheSourcePacket(home:string,id:string,value:Packet){if(value.item.key.startsWith('notebook/'))await rememberReadingNotebook(home,id,value.item.digest,JSON.parse(bytes(value).toString()));else if((mergeableReadingSource(value.item.key)||value.item.key==='document-pins'||value.item.key==='slide-deck')&&value.item.bytes<=textMergeLimits.bytes)await rememberReadingSource(home,id,value.item.digest,bytes(value));}
@@ -142,16 +145,21 @@ export async function fastReadingFigures(root:string,roots:string[]){
   const file=queue.shift()!;if(!safe(file)||seen.has(file))continue;seen.add(file);
   let raw:Buffer;try{raw=await readSyncBytes(await guardedTarget(root,file),1024**2);}catch{continue;}bytesRead+=raw.length;
   const text=raw.toString('utf8').replace(/(?<!\\)%[^\r\n]*/g,'');
-  for(const match of text.matchAll(/\\(includegraphics\*?|input|include)\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}/g)){
-   const name=match[2].trim();if(!safe(name))continue;
+  for(const match of text.matchAll(/\\(includegraphics\*?|input|include|documentclass|LoadClass(?:WithOptions)?|usepackage|RequirePackage(?:WithOptions)?|bibliographystyle)\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}/g)){
+   for(const token of /^(usepackage|RequirePackage)/.test(match[1])?match[2].split(','):[match[2]]){
+   const name=token.trim();if(!safe(name))continue;
    const bases=[name,path.posix.join(path.posix.dirname(file),name)];
    if(match[1].startsWith('includegraphics')){for(const base of bases)for(const candidate of /\.(pdf|png|jpe?g|svg|eps|webp|gif)$/i.test(base)?[base]:['pdf','png','jpg','jpeg'].map(ext=>base+'.'+ext))if(figures.size<64&&safe(candidate))figures.add(candidate);}
-   else for(const base of bases)if(queue.length<64)queue.push(/\.tex$/i.test(base)?base:base+'.tex');
+   else if(/^(documentclass|LoadClass|usepackage|RequirePackage|bibliographystyle)/.test(match[1])){
+    const ext=/^(documentclass|LoadClass)/.test(match[1])?'.cls':match[1]==='bibliographystyle'?'.bst':'.sty';
+    for(const base of bases){const candidate=base.endsWith(ext)?base:base+ext;if(figures.size<64)figures.add(candidate);if(ext!=='.bst'&&queue.length<64)queue.push(candidate);}
+   }else for(const base of bases){const candidate=/\.(tex|sty|cls|bst|clo|def)$/i.test(base)?base:base+'.tex';if(/\.(sty|cls|bst|clo|def)$/i.test(candidate)&&figures.size<64)figures.add(candidate);if(queue.length<64)queue.push(candidate);}
+   }
   }
  }
  return [...figures];
 }
-export function readingTransferPriority(key:string){return key==='comments'?0:/\.(tex|bib|md|txt)$/i.test(key)?1:/^source\/.+\//.test(key)&&sourceTypes.test(key)?2:key.startsWith('notebook/')?3:4;}
+export function readingTransferPriority(key:string){return key==='comments'?0:/\.(sty|cls|bst|clo|def)$/i.test(key)?0.5:/\.(tex|bib|md|txt)$/i.test(key)?1:/^source\/.+\//.test(key)&&sourceTypes.test(key)?2:key.startsWith('notebook/')?3:4;}
 export async function readingInventory(home:string,id:string,fastOnly=false):Promise<Inventory>{
  const device=(await syncStatus(home)).device;if(!device)throw Error('Name the device first.');
  const items:Item[]=[],deferred:string[]=[],absentNotebooks:string[]=[];
@@ -170,9 +178,12 @@ export async function readingInventory(home:string,id:string,fastOnly=false):Pro
  let documentPins:Item|undefined;
  if(!selection)try{documentPins=(await packet(home,id,'document-pins',inventoryPolicy)).item;}catch{deferred.push('document-pins');}
  let slideDeck:Item|undefined;if(!selection)try{slideDeck=(await packet(home,id,'slide-deck',inventoryPolicy)).item;}catch{deferred.push('slide-deck');}
- const figures=fastOnly?items.filter(i=>!/^source\/.*\.(tex|bib|md|txt)$/i.test(i.key)&&i.key!=='comments'):undefined;
+ const figures=fastOnly?items.filter(i=>/^source\/.*\.(pdf|png|jpe?g|svg|eps|webp|gif)$/i.test(i.key)):undefined;
+ let supportBytes=0;const texSupport=fastOnly?items.filter(i=>/\.(cls|sty|bst|clo|def)$/i.test(i.key)&&i.bytes<=512*1024&&(supportBytes+=i.bytes)<=2*1024**2):undefined;
  let experimentMonitor:unknown;try{experimentMonitor=await exportMonitorSnapshot(home,id);}catch{/* Optional status only. */}
- return {projectId:id,deviceId:device.id,items:figures?items.filter(i=>!figures.includes(i)):items,deferred,absentNotebooks,...(documentPins?{documentPins}:{}),...(slideDeck?{slideDeck}:{}),...(figures?{figures}:{}),...(experimentMonitor?{experimentMonitor}:{}),maintenance:await (await import('./syncMaintenance.ts')).maintenanceEnabled()};
+ const retiredSources=await readingRetirements(home,id);
+ const notebookLinks=fastOnly?undefined:await readingLinks(home,id);
+ return {retiredSources,notebookLinks,projectId:id,deviceId:device.id,items:fastOnly?items.filter(i=>/^source\/.*\.(tex|bib|md|txt)$/i.test(i.key)||i.key==='comments'):items,deferred,absentNotebooks,...(documentPins?{documentPins}:{}),...(slideDeck?{slideDeck}:{}),...(figures?{figures}:{}),...(texSupport?{texSupport}:{}),...(experimentMonitor?{experimentMonitor}:{}),maintenance:await (await import('./syncMaintenance.ts')).maintenanceEnabled()};
 }
 export async function readingPacket(home:string,id:string,item:Item,budget=limit):Promise<Packet>{
  if(!Number.isSafeInteger(budget)||budget<1||budget>limit)throw Error('Invalid reading packet budget.');
@@ -189,6 +200,7 @@ export async function readingPacket(home:string,id:string,item:Item,budget=limit
    if((total+=data.length)>budget)throw Error('Reading batch budget reached; leave this record for the next pass.');runs.push({name,data:data.toString('base64'),sha256:syncHash(data)});
   }
   result.runs=runs;
+  const context=await readingVersion(home,id,owner);if(context)result.versionCopy=context;
  }
  return result;
 }
@@ -197,6 +209,7 @@ export async function applyReadingPacket(home:string,id:string,incoming:Packet,e
  const data=bytes(incoming),type=kind(incoming.item.key);if(expected){checkItem(expected);if(expected.key!==incoming.item.key)throw Error('Reading target differs.');}
  if(incoming.commentUnion!==undefined&&(incoming.commentUnion!==true||type!=='comments'))throw Error('Invalid comment-only union flag.');
  const p=await policy(home,id);let previous:Packet|undefined;
+ if(type==='notebook'&&!expected&&incoming.versionCopy){if(p.publication||p.locks.unknown||p.locks.files.has('source/'+incoming.versionCopy.entry?.manuscriptFile))throw Error('Protected notebook context needs review.');await adoptReadingVersion(home,id,incoming,JSON.parse(data.toString()));}
  try{previous=await packet(home,id,incoming.item.key);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
  if(previous?.item.digest===incoming.item.digest)return {applied:false,alreadyCurrent:true};
  if(previous?.item.raw!==expected?.raw||previous?.item.digest!==expected?.digest)throw Error('Reading destination changed; preserved for the next pass.');
@@ -250,11 +263,11 @@ export async function applyReadingPacket(home:string,id:string,incoming:Packet,e
  await saveImmutableSyncArtifact(await privateSyncPath(home,`reading/${id}/receipts/${receipt}.json`,true),Buffer.from(JSON.stringify({version:1,projectId:id,key:incoming.item.key,before:previous?.item.raw??'',after:checked.item.raw,codeExecuted:false,approvalGranted:false})),4000);
  return {applied:true,alreadyCurrent:false};
 }
-async function workbenchHash(home:string,id:string){try{return syncHash(await readSyncBytes(await guardedTarget(projectDataPath(home,id),'workbench.json'),4_000_000));}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return '';throw error;}}
+async function workbenchHash(home:string,id:string){try{return syncHash(await readSyncBytes(await guardedTarget(projectDataPath(home,id),'workbench.json'),workbenchByteLimit));}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return '';throw error;}}
 export async function handleReadingMessage(home:string,id:string,value:any){
  validateSyncJson(value);const extras=value?.action==='reading-maintenance'?['detail']:value?.action==='reading-get'?['item','budget']:value?.action==='reading-put'?['packet','expected']:value?.action==='reading-inventory'?['fastOnly']:[];
  if(!value||value.version!==1||!['reading-maintenance','reading-inventory','reading-get','reading-put'].includes(value.action)||Object.keys(value).some(k=>!['version','expectedDeviceId','action','maxBytes',...extras].includes(k))||value.expectedDeviceId!==(await syncStatus(home)).device?.id||value.maxBytes!==limit)throw Error('Invalid scoped reading message.');
- if(value.action==='reading-maintenance')return {version:1,maintenance:await (await import('./syncMaintenance.ts')).maintenanceReport(id,value.detail)};
+ if(value.action==='reading-maintenance')return {version:1,liveImport:false,maintenance:await (await import('./syncMaintenance.ts')).maintenanceReport(id,value.detail)};
  if(value.action==='reading-inventory'){if(value.fastOnly!==undefined&&typeof value.fastOnly!=='boolean')throw Error('Invalid fast reading scope.');return {version:1,liveImport:false,inventory:await readingInventory(home,id,value.fastOnly===true)};}
  if(value.action==='reading-get')return {version:1,liveImport:false,packet:await readingPacket(home,id,value.item,value.budget??limit)};
  return {version:1,liveImport:true,...await applyReadingPacket(home,id,value.packet,value.expected)};
@@ -288,9 +301,15 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
  try{const raw=await readSyncBytes(file,2*1024**2);prior=syncHash(raw);base=JSON.parse(raw.toString());validateSyncJson(base);if(base.version!==1||base.projectId!==id||base.peerId!==peerId||base.documentPins!==undefined&&!hashPattern.test(base.documentPins)||base.slideDeck!==undefined&&!hashPattern.test(base.slideDeck)||Object.keys(base.files).length>5000||Object.entries(base.files).some(([k,v])=>{kind(k);return !hashPattern.test(v);}))throw Error('Invalid reading baseline; preserved.');}
  catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;base={version:1,projectId:id,peerId,files:await initialBaselines(home,id)};}
  const send=async(action:string,extra:object={})=>{await requireSyncNetwork(home);const request=Buffer.from(JSON.stringify({version:1,expectedDeviceId:peer.options.deviceId,action,maxBytes:limit,...extra}));if(request.length>Math.ceil(limit/3)*4+100000)throw Error('Reading request exceeds its budget.');const raw=await runner(peer.options.host,sshPeerCommand(peer.options,id),request,Math.ceil(limit/3)*4+100000,timeout),reply=JSON.parse(raw.toString());validateSyncJson(reply);if(reply.version!==1||reply.liveImport!==(action==='reading-put'))throw Error('Unexpected reading reply.');return reply;};
- const local=await readingInventory(home,id,options.fastOnly),remote:Inventory=(await send('reading-inventory',options.fastOnly?{fastOnly:true}:{})).inventory;
+ let local=await readingInventory(home,id,options.fastOnly);const remote:Inventory=(await send('reading-inventory',options.fastOnly?{fastOnly:true}:{})).inventory;
  if(remote.projectId!==id||remote.deviceId!==peer.options.deviceId||!Array.isArray(remote.items)||remote.items.length>5000||!Array.isArray(remote.deferred)||remote.deferred.length>5000)throw Error('Reading inventory belongs to another project/device or exceeds its budget.');
  for(const item of remote.items)checkItem(item);
+ if(remote.retiredSources!==undefined)validateRetiredSources(remote.retiredSources);
+ if(remote.notebookLinks!==undefined)validateReadingLinks(remote.notebookLinks);
+ if(!options.fastOnly&&remote.notebookLinks){const p=await policy(home,id),selection=await effectiveReadingSelection(home,id);const links=remote.notebookLinks.filter(l=>selectedReadingKey(selection,'notebook/'+l.owner)&&!p.locks.unknown&&!p.locks.files.has('source/'+l.root));
+  if(await adoptMissingReadingLinks(home,id,links))local=await readingInventory(home,id,false);
+ }
+
  // A prepared first copy may arrive after the desktop changes its reading pin.
  // Recover the common choice from checked clone/history policy, never a guess
  // based on either live side. Real independent choices still conflict below.
@@ -311,6 +330,13 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
  if(requested){remote.items=remote.items.filter(i=>selectedReadingKey(requested,i.key));remote.deferred=remote.deferred.filter(k=>selectedReadingKey(requested,k));remote.absentNotebooks=remote.absentNotebooks?.filter(k=>selectedReadingKey(requested,k));delete remote.documentPins;delete remote.slideDeck;if(remote.figures)remote.figures=remote.figures.filter(i=>selectedReadingKey(requested,i.key));}
  if(remote.absentNotebooks!==undefined&&(!Array.isArray(remote.absentNotebooks)||remote.absentNotebooks.length>2000||remote.absentNotebooks.some(k=>!/^notebook\/[A-Za-z0-9_-]{1,64}$/.test(k))))throw Error('Invalid absent notebook inventory.');
  if(options.fastOnly&&remote.items.some(i=>i.key!=='comments'&&!/^source\/.*\.(tex|bib|md|txt)$/i.test(i.key)))throw Error('Remote exceeded the fast reading scope.');
+ // Optional capability: old peers keep their text/figure protocol unchanged.
+ // Small literal class/package dependencies arrive before the TeX using them.
+ if(options.fastOnly&&local.texSupport&&remote.texSupport){
+  if(!Array.isArray(remote.texSupport)||remote.texSupport.length>64)throw Error('Fast TeX support scope exceeds its limit.');
+  let size=0;for(const item of remote.texSupport){checkItem(item);if(!/^source\/.+\.(cls|sty|bst|clo|def)$/i.test(item.key)||item.bytes>512*1024||(size+=item.bytes)>2*1024**2)throw Error('Fast TeX support exceeds its byte limit.');}
+  local.items.push(...local.texSupport);remote.items.push(...remote.texSupport);
+ }
  // Optional side capability: old clients ignore it and keep their text lane.
  if(options.fastOnly&&local.figures&&remote.figures){
   if(!Array.isArray(remote.figures)||remote.figures.length>64)throw Error('Fast figure scope exceeds its limit.');
@@ -326,7 +352,7 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
  const left=new Map(local.items.map(i=>[i.key,i])),right=new Map(remote.items.map(i=>[i.key,i]));
  const allKeys=[...new Set([...left.keys(),...right.keys()])];
  if(new Set(allKeys.map(key=>key.toLowerCase())).size!==allKeys.length)throw Error('Reading paths differ only by letter case; review the names before syncing.');
- const deferred=[...new Set([...local.deferred,...remote.deferred])],held:string[]=[],copied:string[]=[],issues:Array<{key:string;reason:string}>=[];
+ const deferred=[...new Set([...local.deferred,...remote.deferred])],held:string[]=[],copied:string[]=[],retired:string[]=[],issues:Array<{key:string;reason:string}>=[];
  // A conversation that never had experiments is ordinary. Losing previously
  // synchronized evidence still needs review, even if absent on both copies.
  for(const key of new Set([...(local.absentNotebooks??[]),...(remote.absentNotebooks??[])]))if(base.files[key])held.push(key);
@@ -341,10 +367,15 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
    if(key==='slide-deck')base.slideDeck=l.digest;else if(key==='document-pins')base.documentPins=l.digest;else base.files[key]=l.digest;continue;
   }
   if(connectionLost){deferred.push(key);continue;}
+  if(b&&Boolean(l)!==Boolean(r)){
+   const remaining=l??r,proof=(l?remote.retiredSources:local.retiredSources)?.find(i=>i.key===key&&i.digest===b);
+   if(proof&&remaining?.digest===b&&!remaining.blocked){retired.push(key);continue;}
+  }
+
   // Fast inventories contain only selected-root figure dependencies. An absent
   // counterpart is not evidence of deletion; the ordinary reading pass checks
   // the complete source inventory and retains its deletion/conflict guards.
-  if(options.fastOnly&&b&&(!l||!r)&&/^source\/.+\.(pdf|png|jpe?g|svg|eps|webp|gif)$/i.test(key)){
+  if(options.fastOnly&&b&&(!l||!r)&&/^source\/.+\.(pdf|png|jpe?g|svg|eps|webp|gif|cls|sty|bst|clo|def)$/i.test(key)){
    // An unchanged known figure needs no fast-lane action. Keep its baseline and
    // let ordinary inventories discover changes outside the selected root.
    if((l??r)?.digest!==b)deferred.push(key);
@@ -466,5 +497,5 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
  const raw=Buffer.from(JSON.stringify(base));if(syncHash(raw)!==prior)await saveGuardedFile(path.dirname(file),path.basename(file),prior,raw,2*1024**2);
  let maintenance:any;
  if(held.length&&remote.maintenance===true)try{maintenance=(await send('reading-maintenance',{detail:'Held reading records: '+held.slice(0,12).join(', ')})).maintenance;}catch{maintenance={phase:'attention',detail:'Desktop maintenance could not be reached',updatedAt:new Date().toISOString()};}
- return {scope:'reading' as const,copied,held,deferred:[...new Set(deferred)],issues,checked:local.items.length,transferredBytes,wholeProjectAcknowledged:false,codeExecuted:false,approvalGranted:false,maintenance};
+ return {scope:'reading' as const,copied,retired,held,deferred:[...new Set(deferred)],issues,checked:local.items.length,transferredBytes,wholeProjectAcknowledged:false,codeExecuted:false,approvalGranted:false,maintenance};
 }

@@ -573,6 +573,21 @@ test('typing reuses packed history while every keystroke remains a complete inde
  assert.equal(createWindowStateCache(local,new MemoryStorage(),'reopened').read('paper'),JSON.stringify(next));
 });
 
+test('reload reuses identical compressed fields but preserves even a one-character correction',()=>{
+ const first={...state(),paragraphEdits:{p:'abc😀'.repeat(8000)}};
+ const before=createStateRecoveryPacker()(first);
+ const restored=new Map<string,{raw:string;packed:string}>();
+ const opened=JSON.parse(unpackBrowserRecovery(before,0,restored));
+ let count=0;
+ const save=createStateRecoveryPacker(raw=>{if(raw.length>4096)count++;return packBrowserRecovery(raw)},restored);
+ assert.equal(save(opened),before);
+ assert.equal(save(structuredClone(first)),before);
+ assert.equal(count,0);
+ const changed={...first,paragraphEdits:{p:first.paragraphEdits.p.replace('abc','ABC')}};
+ assert.equal(unpackBrowserRecovery(save(changed)),JSON.stringify(changed));
+ assert.equal(count,1);
+});
+
 test('field recoveries retain exact strings, omit removed fields, and reject malformed frames',()=>{
  const pack=createStateRecoveryPacker();
  const first={...state(),paragraphEdits:{p:'quotes " \\ newline\n 😀\u0000'},draftRevision:'r'};

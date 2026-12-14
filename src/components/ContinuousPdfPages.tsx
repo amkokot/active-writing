@@ -7,10 +7,11 @@ import type { parseReadingPosition, ReadingPosition } from "../readingPosition";
 import { PdfTextLayer } from "./PdfTextLayer";
 import { readingPaneVisible } from "../editorGeometry";
 import { pdfRasterSize } from "../paneZoom";
-import {initialPdfSizes,pdfPageLayout,pdfPageIndex,nearbyPdfPages,retainedPdfPages,pdfWorkQueue} from '../pdfViewport';
+import {initialPdfSizes,pdfPageLayout,pdfPageIndex,nearbyPdfPages,visiblePdfPages,retainedPdfPages,pdfWorkQueue,bindPdfScrollWork} from '../pdfViewport';
 import {useStableEvent} from '../useStableEvent';
 
 export type PdfScrollTo = (page: number, y?: number, x?: number) => void;
+export const pdfPaintDocuments = new WeakMap<PDFDocumentProxy, Document>();
 interface Props {
   document: PDFDocumentProxy; pages: number[]; scale: number; active: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -30,7 +31,11 @@ export function ContinuousPdfPages(props: Props) {
   const [sizes, setSizes] = useState<{ page: number; width: number; height: number }[]>([]);
   const [retained, setRetained] = useState<number[]>([]);
   const [readingPages,setReadingPages]=useState<Set<number>>(new Set());
+  const [firstPaint,setFirstPaint]=useState(false);
+  const visibleRef=useRef(new Set<number>());
+  const painted=useStableEvent(()=>setFirstPaint(true));
   const work=useMemo(()=>pdfWorkQueue(),[document]);
+  useEffect(()=>bindPdfScrollWork(window.document,()=>work.pause()),[work]);
   const [selectedPages, setSelectedPages] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const stackRef=useRef<HTMLDivElement>(null);
@@ -39,6 +44,7 @@ export function ContinuousPdfPages(props: Props) {
   const pending = useRef<{ page: number; y?: number; x?: number } | undefined>(undefined);
   const initialized = useRef(false);
   const anchor = useRef<{ page: number; y: number; x: number } | undefined>(undefined);
+  const anchorScale=useRef(scale);
   const position = () => {
     const pane = scrollRef.current; if (!active || !pane || !sizes.length || !readingPaneVisible(pane)) return;
     const origin=(stackRef.current?.getBoundingClientRect().top??0)-pane.getBoundingClientRect().top+pane.scrollTop;
@@ -77,7 +83,7 @@ export function ContinuousPdfPages(props: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    setSizes([]); setError(""); initialized.current = false;setRetained([]);
+    setSizes([]); setError(""); initialized.current = false;setRetained([]);setFirstPaint(false);
     void (async () => {
       const result=await initialPdfSizes(pages,live.current.resume?.page??live.current.initialPage,async number=>(await document.getPage(number)).getViewport({scale:1}));
       if (!cancelled) setSizes(result);
@@ -99,8 +105,11 @@ export function ContinuousPdfPages(props: Props) {
       const target = pending.current; pending.current = undefined; scrollTo(target.page, target.y, target.x);
     } else if (anchor.current) {
       scrollTo(anchor.current.page, anchor.current.y);
-      if (scrollRef.current) scrollRef.current.scrollLeft = anchor.current.x * scale;
+      // Loading a page's natural size must not reset a live horizontal pan.
+      // Only a zoom change needs conversion of the saved horizontal coordinate.
+      if (scrollRef.current && anchorScale.current!==scale) scrollRef.current.scrollLeft = anchor.current.x * scale;
     }
+    anchorScale.current=scale;
   }, [sizes, scale, active]);
 
   useEffect(() => {
@@ -114,11 +123,15 @@ export function ContinuousPdfPages(props: Props) {
         windowStateCache().writeSnapshot(live.current.recoveryKey, value, value);
       } catch { /* Reading position is optional, never an authority for drafts. */ }
     };
+    let visibleKey='';
     const update = () => {
       const at = position(); if (!at) return;
       const row=layout[at.index];
       const next=nearbyPdfPages(layout,(row?.top??0)+at.y*scale,pane.clientHeight);
-      setReadingPages(previous=>previous.size===next.size&&[...next].every(p=>previous.has(p))?previous:next);
+      const visible=visiblePdfPages(layout,(row?.top??0)+at.y*scale,pane.clientHeight);
+      visibleRef.current=visible;
+      visibleKey=[...visible].join(',');
+      setReadingPages(previous=>previous.size===visible.size&&[...visible].every(p=>previous.has(p))?previous:visible);
       setRetained(previous=>{const value=retainedPdfPages(previous,next,layout,scale,window.devicePixelRatio||1);return value.length===previous.length&&value.every((p,i)=>p===previous[i])?previous:value;});
       anchor.current = at;
       if (anchor.current) {
@@ -129,10 +142,11 @@ export function ContinuousPdfPages(props: Props) {
       clearTimeout(timer); timer = setTimeout(save, 300);
     };
     const scrolled = () => {
-      // No React updates, canvas mounting or text construction during scrolling.
-      // Retained pages remain visible; new pages fill after the gesture settles.
-      work.pause();clearTimeout(settled);settled=setTimeout(update,150);
-      if(!frame)frame=requestAnimationFrame(()=>{frame=0;const at=position();if(at)anchor.current=at;});
+      // Keep visible slots populated while moving. Waiting for total wheel
+      // silence leaves a fling showing an empty stack for several seconds.
+      clearTimeout(settled);settled=setTimeout(update,150);
+      if(anchor.current)anchor.current.x=pane.scrollLeft/scale;
+      if(!frame)frame=requestAnimationFrame(()=>{frame=0;const at=position();if(at){anchor.current=at;const row=layout[at.index],next=visiblePdfPages(layout,(row?.top??0)+at.y*scale,pane.clientHeight);if([...next].join(',')!==visibleKey)update();}});
     };
     const visibility = () => { if (window.document.visibilityState === "hidden") save(); };
     pane.addEventListener("scroll", scrolled, { passive: true }); window.addEventListener("pagehide", save); window.document.addEventListener("visibilitychange", visibility);
@@ -142,18 +156,20 @@ export function ContinuousPdfPages(props: Props) {
 
   const naturalSize=useStableEvent((page:number,width:number,height:number)=>setSizes(old=>{const current=old.find(s=>s.page===page);return !current||current.width===width&&current.height===height?old:old.map(s=>s.page===page?{page,width,height}:s);}));
   const destination=useStableEvent(props.onDestination),sourcePosition=useStableEvent((page:number,x:number,y:number)=>live.current.onSourcePosition?.(page,x,y));
-  const mounted=new Set([...retained,...selectedPages]);
+  // The first visible bitmap must not wait for an offscreen page or text layer.
+  const mounted=new Set([...(firstPaint?retained:readingPages),...selectedPages]);
+  const priority=useStableEvent((page:number)=>visibleRef.current.has(page)?10:0);
   return <div className="pdf-canvas-scroll pdf-continuous-scroll" ref={scrollRef} tabIndex={0} aria-label="PDF preview · continuous pages · Ctrl/⌘ scroll to zoom">
     {error ? <p role="alert">Unable to lay out PDF pages: {error}</p> : !sizes.length ? <p>Preparing PDF pages…</p> :
       <div className="pdf-page-stack pdf-virtual-stack" ref={stackRef} style={{height:layout.at(-1)?.bottom??0,width:Math.max(...sizes.map(s=>s.width*scale))}}>{layout.filter(size=>mounted.has(size.page)).map(size => <div key={size.page} data-pdf-page={size.page} className="pdf-page-surface pdf-page-slot"
         style={{ top:size.top,width: size.width * scale, height: size.height * scale }} aria-label={`PDF page ${size.page}`}>
-        {active && <ContinuousPdfCanvas document={document} pageNumber={size.page} scale={scale} work={work} textEnabled={readingPages.has(size.page)||selectedPages.has(size.page)}
+        {active && <ContinuousPdfCanvas document={document} pageNumber={size.page} scale={scale} work={work} priority={priority} onPaint={painted} textEnabled={readingPages.has(size.page)||selectedPages.has(size.page)}
           onNaturalSize={naturalSize} onDestination={destination} onSourcePosition={sourcePosition} />}
       </div>)}</div>}
   </div>;
 }
 
-const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ document, pageNumber, scale, onDestination, onSourcePosition,work,onNaturalSize,textEnabled }: Pick<Props, "document" | "scale" | "onDestination" | "onSourcePosition"> & { pageNumber: number;textEnabled:boolean;work:ReturnType<typeof pdfWorkQueue>;onNaturalSize:(page:number,width:number,height:number)=>void }) {
+const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ document, pageNumber, scale, onDestination, onSourcePosition,work,onNaturalSize,textEnabled,priority,onPaint }: Pick<Props, "document" | "scale" | "onDestination" | "onSourcePosition"> & { pageNumber: number;textEnabled:boolean;work:ReturnType<typeof pdfWorkQueue>;onNaturalSize:(page:number,width:number,height:number)=>void;priority:(page:number)=>number;onPaint:()=>void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [links, setLinks] = useState<{ id: string; url?: string; dest?: string | unknown[]; left: number; top: number; width: number; height: number }[]>([]);
   const [error, setError] = useState("");
@@ -161,7 +177,7 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ document, pageNumb
   const [textReady,setTextReady]=useState(false);
   useEffect(() => {
     let cancelled = false, task: RenderTask | undefined;
-    let cancelContinuation: (()=>void)|undefined,cancelText:(()=>void)|undefined;
+    let cancelText:(()=>void)|undefined;
     setLinks([]); setError(""); setTextReady(false);
     // Briefly defer new work so a trackpad fling does not paint every page it
     // passes. Existing completed canvases keep scrolling immediately.
@@ -171,16 +187,27 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ document, pageNumb
       const natural=page.getViewport({scale:1});onNaturalSize(pageNumber,natural.width,natural.height);
       await render.current?.promise.catch(()=>{});
       if(cancelled||!canvasRef.current)return;
-      const viewport = page.getViewport({ scale }), canvas = canvasRef.current, context = canvas.getContext("2d");
+      const viewport = page.getViewport({ scale }), surface = canvasRef.current;
+      const canvas = pdfPaintDocuments.get(document)?.createElement("canvas") ?? surface;
+      const context = canvas.getContext("2d");
       if (!context) return;
       const raster = pdfRasterSize(viewport.width, viewport.height, window.devicePixelRatio || 1), outputScale = raster.scale;
       canvas.width = raster.width; canvas.height = raster.height;
-      canvas.style.width = `${viewport.width}px`; canvas.style.height = `${viewport.height}px`;
+      // The slot scales the existing bitmap immediately during a pinch.
+      // Only replace the pixels when the new render has finished.
       task = page.render({ canvas, canvasContext: context, viewport, transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0] });
-      task.onContinue=(resume:()=>void)=>{cancelContinuation=work.schedule(()=>{if(!cancelled)resume();});};
+      // PDF.js yields canvas chunks via requestAnimationFrame. Throttle page
+      // starts only. A second gesture delay on every chunk stalls the one
+      // active page and blocks all newly visible pages behind it.
       render.current=task;
       await task.promise;
       if (cancelled) return;
+      if (canvas !== surface) {
+        surface.width = canvas.width; surface.height = canvas.height;
+        surface.getContext("2d")?.drawImage(canvas, 0, 0);
+        canvas.width = canvas.height = 0;
+      }
+      onPaint();
       cancelText=work.schedule(()=>{if(!cancelled)setTextReady(true);});
       const annotations = await page.getAnnotations();
       if (cancelled) return;
@@ -188,15 +215,15 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ document, pageNumb
         const a = viewport.convertToViewportPoint(item.rect[0], item.rect[1]), b = viewport.convertToViewportPoint(item.rect[2], item.rect[3]);
         return { id: item.id, url: safeLink(item.url), dest: item.dest, left: Math.min(a[0], b[0]), top: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]) };
       }));
-    } catch(reason) { if (!cancelled && (reason as {name?:string})?.name !== "RenderingCancelledException") setError(String(reason)); } });
-    return () => { cancelled = true;cancelStart();cancelContinuation?.();cancelText?.();task?.cancel(); };
-  }, [document, pageNumber, scale,work,onNaturalSize]);
+    } catch(reason) { if (!cancelled && (reason as {name?:string})?.name !== "RenderingCancelledException") {setError(String(reason));onPaint();} } },()=>priority(pageNumber));
+    return () => { cancelled = true;cancelStart();cancelText?.();task?.cancel(); };
+  }, [document, pageNumber, scale,work,onNaturalSize,priority,onPaint]);
   useEffect(()=>{const canvas=canvasRef.current;return()=>{const task=render.current;task?.cancel();if(canvas){canvas.width=0;canvas.height=0;}void task?.promise.catch(()=>{}).then(()=>document.getPage(pageNumber)).then(page=>page.cleanup()).catch(()=>{});};},[document,pageNumber]);
   return <>
     {error && <p role="alert">Page {pageNumber}: {error}</p>}
-    <canvas ref={canvasRef} aria-label={`Rendered PDF page ${pageNumber}`}
+    <canvas ref={canvasRef} style={{width:"100%",height:"100%"}} aria-label={`Rendered PDF page ${pageNumber}`}
       onDoubleClick={event => { const rect = event.currentTarget.getBoundingClientRect(); onSourcePosition?.(pageNumber, (event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale); }} />
-    {textReady&&textEnabled&&<PdfTextLayer document={document} pageNumber={pageNumber} scale={scale} onSourcePosition={onSourcePosition} />}
+    {textReady&&textEnabled&&<PdfTextLayer document={document} pageNumber={pageNumber} scale={scale} onSourcePosition={onSourcePosition} work={work} />}
     <div className="pdf-link-layer">{links.map(link => link.url
       ? <a key={link.id} href={link.url} target="_blank" rel="noopener noreferrer" style={link} aria-label={`PDF external link on page ${pageNumber}: ${link.url}`} />
       : <button key={link.id} style={link} title="Jump to referenced location" aria-label={`PDF reference on page ${pageNumber}`} onClick={() => onDestination(link.dest!)} />)}</div>

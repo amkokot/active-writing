@@ -14,13 +14,36 @@ import { useViewportRevision } from "../usePaneLayout";
 import { pdfFitScale, resizedPdfPosition, readingPaneVisible } from "../editorGeometry";
 import { compiledPdfResume, parseReadingPosition, readingPositionKey, type ReadingPosition } from "../readingPosition";
 import { windowStateCache } from "../windowCache";
-import { ContinuousPdfPages } from "./ContinuousPdfPages";
+import { ContinuousPdfPages, pdfPaintDocuments } from "./ContinuousPdfPages";
 import type { PdfScrollTo } from "./ContinuousPdfPages";
 import { PdfTextLayer } from "./PdfTextLayer";
 import { SectionPdfPool, sectionPageOwner, sectionPdfUrl, sectionReadingPosition } from "../sectionPdfDocument";
 import type { SectionPdfPart } from "../types";
 
 GlobalWorkerOptions.workerSrc = pdfWorker;
+
+// Start the parser while React lays out the source. It holds no project data
+// until a viewer claims it with its own validated URL.
+let standby: {worker: PDFWorker; timer: number} | undefined;
+export function warmPdfWorker() {
+  if (standby) return;
+  const worker = new PDFWorker();
+  const discard = () => {
+    if (standby?.worker !== worker) return;
+    clearTimeout(standby.timer);
+    standby = undefined;
+    worker.destroy();
+  };
+  standby = {worker, timer: window.setTimeout(discard, 6000)};
+  void worker.promise.catch(discard);
+}
+function claimPdfWorker() {
+  if (!standby) return;
+  const {worker, timer} = standby;
+  clearTimeout(timer);
+  standby = undefined;
+  return worker;
+}
 
 interface PdfViewerProps {
   continuous?: boolean;
@@ -103,7 +126,18 @@ function PdfViewerView({ continuous = false, active = true, darkDisplay = false,
       const worker = new PDFWorker();
       sectionPool.current = { worker, owner: sectionOwner, pool: new SectionPdfPool(partUrl => getDocument({ url: sectionPdfUrl(partUrl, url, window.location.origin), worker })) };
     }
-    const task = sectionParts ? { promise: sectionPool.current!.pool.load(sectionParts), destroy: async () => {} } : getDocument({ url });
+    // Loading embedded PDF fonts otherwise invalidates every editor paragraph.
+    // Give the continuous renderer a private, empty font set and canvas owner.
+    const frame = continuous && !sectionParts ? window.document.createElement("iframe") : undefined;
+    if (frame) {
+      frame.hidden = true;
+      frame.tabIndex = -1;
+      frame.setAttribute("aria-hidden", "true");
+      window.document.body.append(frame);
+    }
+    const ownerDocument = frame?.contentDocument ?? undefined;
+    const worker = continuous && !sectionParts ? claimPdfWorker() : undefined;
+    const task = sectionParts ? { promise: sectionPool.current!.pool.load(sectionParts), destroy: async () => {} } : getDocument({ url, ownerDocument, worker });
     liveDocument.current = null;
     drawnPage.current = undefined;
     positionedPage.current = undefined;
@@ -124,6 +158,7 @@ function PdfViewerView({ continuous = false, active = true, darkDisplay = false,
         if (!cancelled && epoch === sectionEpoch.current) {
           const page = Math.min(nextDocument.numPages, Math.max(1, firstPage));
           if (page !== firstPage && recoveryPosition.current) recoveryPosition.current = { ...recoveryPosition.current, page };
+          if (ownerDocument) pdfPaintDocuments.set(nextDocument, ownerDocument);
           liveDocument.current = nextDocument; setDocument(nextDocument); setPageNumber(page);
           if (renderProfiling) console.debug("[Active Writing PDF]", JSON.stringify({ event: "loaded", pages: nextDocument.numPages }));
         }
@@ -138,7 +173,7 @@ function PdfViewerView({ continuous = false, active = true, darkDisplay = false,
       cancelled = true;
       liveDocument.current = null;
       searchEpoch.current++;
-      void task.destroy();
+      void task.destroy().finally(() => { worker?.destroy(); frame?.remove(); });
     };
   }, [url, readingIdentity, loadRevision]);
 

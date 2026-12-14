@@ -46,7 +46,15 @@ export function SourceCommand({ nodeId, closing = false, command, editable, edit
   useEffect(() => {
     if (draft.current === original.current) { draft.current = command.text; original.current = command.text; setValue(command.text); }
   }, [command.text]);
-  useLayoutEffect(() => { const element = input.current; if (element) { element.style.height = "0"; element.style.height = `${element.scrollHeight}px`; } }, [value]);
+  useLayoutEffect(() => {
+    // Let the browser size all headings together, including after a pane resize.
+    if (globalThis.CSS?.supports?.("field-sizing", "content")) return;
+    const element = input.current;
+    if (element) {
+      element.style.height = "0";
+      element.style.height = `${element.scrollHeight}px`;
+    }
+  }, [value]);
   const comment = () => {
     const field = input.current; if (!field || !editing?.comment || saving) return;
     const start = field.selectionStart === field.selectionEnd ? 0 : field.selectionStart;

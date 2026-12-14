@@ -9,6 +9,26 @@ campus/VPN restriction and never accepts new host keys or enters passwords.
 
 ## Keeping laptop sync lightweight
 
+Notebook catch-up for a previously text-only shared scope is explicit:
+`node scripts/awSyncPoolScope.ts --workspace HOME --project ID --notebooks`.
+It upgrades that one registered pair, preserves other modes, and is adopted by
+its existing follower. Routine enrollment continues to preserve existing modes.
+Do not treat a fast text/comment success as notebook agreement. Missing legacy
+manuscript links in settled conversations can be filled from the paired exact
+entry/owner/creation identity and matching existing source hash. Established
+links are never retargeted by this repair; no task or approval state is imported.
+
+
+Fast reading includes a negotiated, bounded set of literal local TeX dependencies:
+document classes, packages, bibliography styles and included support definitions.
+It follows selected roots and literal includes without evaluating macros, sends
+small support files before the TeX using them, and preserves them as ordinary
+project files for Overleaf and other editors. Limits are 64 candidates, 512 KiB
+per support file and 2 MiB per pass. Larger or dynamically named dependencies
+still use the regular source lane. Old peers keep their text/figure protocol;
+sync never executes the received class/package code. Real package conflicts stay
+held, and omission from a focused fast inventory is not evidence of deletion.
+
 The installed journal supervisor and enrollment tool support up to 128 bounded
 project scopes in one process. Enrollment does not launch a watcher per project
 or scan its existing contents. Upgrade both the daemon script and enrollment
@@ -22,6 +42,14 @@ retains checked notebook baselines; an exact matching previous notebook can also
 recover an older baseline. Competing display choices, competing content changes,
 missing cells, ownership changes and output-provenance failures remain held.
 This does not execute cells, infer approval or resolve comments.
+
+Settled copied research-note versions can bring their conversation owner through
+reading sync. Import requires the exact shared parent notebook revision, matching
+local TeX root and verified saved evidence. Runs/notebook are prepared before the
+revision-guarded catalogue append. Identical interrupted preparations can finish;
+changed parents, unknown owners, pending tasks and protected/publication contexts
+stay held. This does not select a manuscript, execute work or acknowledge whole
+history. Both peers need this capability; older peers retain their safe hold.
 
 Conversation identity includes its linked manuscript root. If a conversation is
 retargeted on one device, inspect its exact owner and both current reading roles;
@@ -241,7 +269,7 @@ node scripts/awLinkReading.mjs --workspace CONTROL_HOME --packet BASELINE.json -
 Inspect its identities/coverage, then repeat with `--review HASH --commit`. This
 uses the existing guarded clone, peer, network gate, desktop-first policy, both
 installed journals, reading/comment coordinator, windowless Windows worker and
-project desktop shortcut.
+shared project-chooser registration.
 No human walkthrough of each subcommand is needed. The control home is the
 existing laptop Aw installation with its installed journal configuration; the
 destination is a NEW independent child data home under that control workspace.
@@ -255,13 +283,15 @@ the desktop reachable and the one-time journal installations present.
 
 Use `node scripts/readingWorkspaceLauncher.mjs --workspace NEW_HOME` to open the
 reading copy. It starts/reuses its separate loopback view without replacing the
-main Aw service. Windows setup installs a windowless one-click shortcut;
-`scripts/installReadingShortcut.ps1 -WorkspacePath NEW_HOME -Name NAME` can also
-install one explicitly. Retain that home for
+main Aw service. Use the single general Active Writing desktop shortcut, then
+choose the project in its folder menu. Reading-link setup does not create
+per-project desktop icons; the old installer is a harmless compatibility entry
+point for older workers. Retain that home for
 later versions: routine saved source, comments/replies, existing notebooks and
 figures flow through reading sync; do not make another first copy for each audit.
-New notebook owners, policy/version decisions and new archive evidence still
-need their existing guarded collection workflow.
+Other new notebook owners, policy/version decisions and new archive evidence
+still need their guarded collection workflow; settled copied versions are the
+narrow automatic exception above.
 
 Reading views use the same project chooser as the main app: a completed clone
 finds the ancestor catalogue that explicitly registers its exact home and project.
@@ -1435,6 +1465,32 @@ This is ordinary reading navigation, never permission to relabel publication
 text, approve wording or switch a user away from the document they are editing.
 
 ## Requested-only reading projects
+
+### Deliver reading material from the desktop
+
+Do not ask a laptop chat to link a new reading project or nominate a Scout report.
+On an enrolled desktop, use `node APP_CODE/scripts/awReadingLink.mjs request
+--workspace PROJECT_HOME --project ID` for a new project. For an existing linked
+project with a requested-only selection, save a small plan such as
+`{"version":1,"files":["overview.tex","notes.tex","overview.pdf","notes.pdf"],"roots":["overview.tex","notes.tex"]}`
+and run `node APP_CODE/scripts/awReadingLink.mjs promote --workspace PROJECT_HOME
+--project ID --file PLAN.json`. Use the installed producer config; don't invent
+another host or queue. Nominate only material the human wants locally or whose
+delivery they have delegated; scratch Scout exploration stays desktop-only.
+
+Promotion extends both current selections additively through the existing inbox.
+It preserves notebook owners, existing files/roots, comments and project pins.
+The laptop checks its exact enrolled host/home/device and enabled reading pair;
+paused or mismatched pairs remain held. Literal figure dependencies follow the
+retained roots. No new daemon, UI/server restart or separate laptop prompt is
+needed. The usual campus/VPN gate applies; offline requests persist.
+
+`queued` means the request is saved. `selected` means the laptop accepted the
+scope, not that every artifact has arrived. Read the queue's `completed.json` and
+verify requested file hashes through normal reading sync before claiming delivery.
+Changed existing files retain normal source/conflict guards. This command never
+imports the full Scout research notebook, executes content, publishes, selects a
+main manuscript or overwrites an unrelated reading selection.
 
 An optional project-local reading selection keeps unrequested reports/notebooks
 on the desktop. Other projects keep their existing scope. Saved comments remain

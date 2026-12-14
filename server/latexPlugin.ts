@@ -1,4 +1,5 @@
 import {setSlideDeck} from './slideDecks.ts';
+import {sendPdf} from './pdfResponse.ts';
 import {recentManuscript} from './recentManuscript.ts';
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -38,7 +39,7 @@ import { checkedBuildFile, prepareBuildFolders, projectBuildFolder } from "./pro
 import type { CompileResult, SectionPdfPart } from "../src/types.ts";
 import type { ParsedProject } from "./projects.ts";
 import { visiblePreviewNodes } from "../src/workspaceTools.ts";
-import { buildDependencies, dependenciesUnchanged, focusedJobName, seedFocusedBuild, compilationCommand, type BuildDependency } from "./buildCache.ts";
+import { compilationOutcome, buildDependencies, dependenciesUnchanged, focusedJobName, seedFocusedBuild, compilationCommand, type BuildDependency } from "./buildCache.ts";
 import { compiledSourceRanges, correspondingRange, correspondingOffset, pagesForSource, querySync, sourceLine, sourcePath, type CompiledSourceRange } from "./sourceSync.ts";
 import { cloneRepository, connectRemote, fullVerified, githubAccount, githubLoginStatus, githubRepositories, publishGithub, repoStatus, selectProject, startGithubLogin, syncRepository } from "./repositories.ts";
 import { focusedDocument, focusedSourceSnippets, writeFocusedSource } from "./focus.ts";
@@ -50,7 +51,8 @@ import { readExperimentMonitor } from "./experimentMonitor.ts";
 import {readCentralExperimentMonitor} from './centralExperimentMonitor.ts';
 import { readResearchCell } from "./researchCell.ts";
 import {desktopInboxStatus,startInboxTransfer,openInboxFolder} from './desktopInbox.ts';
-import { readWorkbench, writeWorkbench, WorkbenchConflict } from "./workbenchStore.ts";
+import {desktopGitState,startDesktopGit} from './desktopGit.ts';
+import { readWorkbench, writeWorkbench, WorkbenchConflict, workbenchByteLimit } from "./workbenchStore.ts";
 import { createHandoff, readHandoff, readHandoffTicket } from "./handoffs.ts";
 import { finishResearch } from "./researchFinish.ts";
 import { researchReadiness } from "./researchReadiness.ts";
@@ -297,7 +299,7 @@ async function compileSectionPdf(workspace: string, request: CompileRequest, par
   try {
     const r = JSON.parse(await readFile(path.join(build, "full-compile.json"), "utf8"));
     const folder = await projectBuildFolder(workspace, parsed.project.id, "full", undefined, false);
-    fullReferences = r.success && r.mainFile === parsed.project.mainFile && r.engine === parsed.project.engine
+    fullReferences = r.success && !r.recovered && r.mainFile === parsed.project.mainFile && r.engine === parsed.project.engine
       && (await stat(await checkedBuildFile(folder, path.basename(parsed.project.mainFile, ".tex") + ".aux"))).isFile();
   } catch { /* first build or removed reference artifacts */ }
   if (!fullReferences) {
@@ -307,23 +309,24 @@ async function compileSectionPdf(workspace: string, request: CompileRequest, par
       if (/^[a-f0-9]{16}$/.test(saved.artifactKey)) {
         const folder = await projectBuildFolder(workspace, parsed.project.id, "focus", saved.artifactKey, false);
         const record = JSON.parse(await readFile(path.join(folder, "compile.json"), "utf8"));
-        if (record.success && record.mainFile === parsed.project.mainFile && record.engine === parsed.project.engine && !record.sectionParts) {
+        if (record.success && !record.recovered && record.mainFile === parsed.project.mainFile && record.engine === parsed.project.engine && !record.sectionParts) {
           await stat(await checkedBuildFile(folder, `${focusedJobName(folder)}.aux`)); sectionReference = saved.artifactKey;
         }
       }
     } catch { /* create a baseline below */ }
     if (!sectionReference) {
       const baseline = await compileUnlocked(workspace, { projectId: parsed.project.id, mode: "focus", revision: parsed.revision }, parsed);
-      if (!baseline.success) return baseline;
+      if (!baseline.success || baseline.recovered) return baseline;
       sectionReference = baseline.artifactKey;
       await writeFile(pointer, JSON.stringify({ artifactKey: sectionReference }), "utf8");
     }
   }
-  const parts: SectionPdfPart[] = [], diagnostics: NonNullable<CompileResult["diagnostics"]> = []; let offset = 0;
+  const parts: SectionPdfPart[] = [], diagnostics: NonNullable<CompileResult["diagnostics"]> = []; let offset = 0, recovered = false;
   for (const group of groups) {
     const result = await compileUnlocked(workspace, { projectId: parsed.project.id, mode: "focus", revision: parsed.revision,
       lens: "paper", paragraphIds: group.paragraphIds, sectionPages: true, sectionReference, draft: request.draft, force: request.force }, parsed);
     if (!result.success || !result.artifactKey || !result.pdfUrl) return result;
+    recovered ||= Boolean(result.recovered);
     diagnostics.push(...(result.diagnostics ?? []).map(d => ({ ...d, id: `${group.nodeId}:${d.id}`, title: `${group.title}: ${d.title}` })));
     const output = await projectBuildFolder(workspace, parsed.project.id, "focus", result.artifactKey, false);
     const pageCount = await sectionPageCount(path.join(output, `${focusedJobName(output)}.synctex.gz`));
@@ -337,7 +340,7 @@ async function compileSectionPdf(workspace: string, request: CompileRequest, par
   let compiledAt = new Date().toISOString();
   try { const saved = JSON.parse(await readFile(recordFile, "utf8")); if (saved.success && saved.sectionParts) compiledAt = saved.compiledAt; } catch { /* first manifest */ }
   const reused = parts.filter(p => p.cacheHit).length;
-  const result: CompileResult = { mode: "focus", success: true, pdfUrl: `/api/paperfocus/section-pdf?projectId=${parsed.project.id}&build=${artifactKey}`, artifactKey,
+  const result: CompileResult = { mode: "focus", success: true, recovered, pdfUrl: `/api/paperfocus/section-pdf?projectId=${parsed.project.id}&build=${artifactKey}`, artifactKey,
     sectionParts: parts, mainFile: parsed.project.mainFile, engine: parsed.project.engine, sourceRevision: parsed.revision, compiledAt,
     durationMs: Math.round(performance.now() - started), cacheHit: reused === parts.length, draft: request.draft,
     requestedAt: new Date().toISOString(),
@@ -401,7 +404,7 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
       const record = JSON.parse(await readFile(path.join(buildRoot, "full-compile.json"), "utf8"));
       const full = await projectBuildFolder(workspaceRoot, project.id, "full", undefined, false);
       const aux = await checkedBuildFile(full, path.basename(project.mainFile, ".tex") + ".aux");
-      if (record.success && record.mainFile === project.mainFile && record.engine === project.engine && (await stat(aux)).isFile()) {
+      if (record.success && !record.recovered && record.mainFile === project.mainFile && record.engine === project.engine && (await stat(aux)).isFile()) {
         cachedAux = aux.replaceAll("\\", "/");
         cachedAuxFolder = full;
         if (record.sourceRevision === parsed.revision) {
@@ -478,7 +481,13 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
   try {
     // Cached main.aux may reference \include child auxiliaries. Search the full
     // build folder as well, never write them back into the manuscript checkout.
-    const env = cachedAuxFolder ? { TEXINPUTS: [".", cachedAuxFolder.replaceAll("\\", "/") + "/", process.env.TEXINPUTS ?? ""].join(path.delimiter) } : undefined;
+    // A versioned/nested root can use bare sibling inputs. Keep project-root
+    // paths available too, and retain TeX's default search via the empty tail.
+    const rootInputFolder = path.dirname(path.join(projectRoot, project.mainFile));
+    const env = { TEXINPUTS: [rootInputFolder.replaceAll("\\", "/") + "/", ".",
+      ...(cachedAuxFolder ? [cachedAuxFolder.replaceAll("\\", "/") + "/"] : []), process.env.TEXINPUTS ?? ""].join(path.delimiter) };
+    const pdfStamp = async () => { try { const s = await stat(path.join(engineOutput, `${jobName}.pdf`)); return `${s.size}:${s.mtimeMs}:${s.ctimeMs}`; } catch { return undefined; } };
+    const priorPdf = await pdfStamp();
     const result = await run(command.command, command.args, projectRoot, { env });
     const pdfName = `${jobName}.pdf`;
     const logName = `${jobName}.log`;
@@ -495,7 +504,7 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
     } catch {
       pdfExists = false;
     }
-    const success = result.code === 0 && pdfExists;
+    const { success, recovered } = compilationOutcome(result.code, pdfExists, (await pdfStamp()) !== priorPdf, engineLog);
     if (success && workingOutput) {
       // Publish snapshots only after TeX succeeds; subsequent local edits reuse
       // the private working database without changing these PDF/map bytes.
@@ -506,15 +515,24 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
       }
     }
     if (corpus && (await readCorpus(workspaceRoot, project.id))?.revision !== corpus.revision) throw new Error("The Show / hide selection changed. Compile again before sharing.");
+    const diagnostics = parseLatexDiagnostics(engineLog);
+    // TeX can wrap a long filename across lines, hiding a location from the
+    // parser. A recovered PDF must still carry an explicit error diagnostic.
+    if (recovered && !diagnostics.some(d => d.severity === "error")) diagnostics.unshift({
+      id: "latex-recovered-pdf", severity: "error", code: "latex_error",
+      title: "PDF produced with LaTeX errors", message: "LaTeX completed a PDF after recovering from an error. Check the compiler log; some content may be incorrect.",
+      suggestions: ["Inspect the first error in the compiler log and fix the source before sharing this PDF."],
+    });
     const compileResult: CompileResult = {
       corpusRevision: corpus?.revision,
       mode,
       success,
+      recovered,
       pdfUrl: success ? `/api/paperfocus/pdf/${mode}?projectId=${project.id}${artifactKey ? `&build=${artifactKey}` : ""}&v=${Date.now()}` : undefined,
       durationMs: Math.round(performance.now() - started),
       compiledAt: new Date().toISOString(),
       log: logTail(engineLog, 90) || (success ? "latexmk completed successfully." : "latexmk failed."),
-      diagnostics: [...focusedCacheDiagnostics(parseLatexDiagnostics(engineLog), mode === "focus" && cleanCurrentFullCache), ...(sourceSnippets.length ? [{ id: "focus-source-snippets", severity: "info" as const, code: "focus_source_snippets", title: `${sourceSnippets.length} snippets shown as source`, message: sourceSnippets.map(p => `${p.file}: ${p.renderIssue}`).join("\n"), suggestions: ["Only this temporary focused PDF uses placeholders. The snippets remain editable in the app and unchanged in the shared LaTeX source. The full build checks all source normally."] }] : [])],
+      diagnostics: [...focusedCacheDiagnostics(diagnostics, mode === "focus" && cleanCurrentFullCache), ...(sourceSnippets.length ? [{ id: "focus-source-snippets", severity: "info" as const, code: "focus_source_snippets", title: `${sourceSnippets.length} snippets shown as source`, message: sourceSnippets.map(p => `${p.file}: ${p.renderIssue}`).join("\n"), suggestions: ["Only this temporary focused PDF uses placeholders. The snippets remain editable in the app and unchanged in the shared LaTeX source. The full build checks all source normally."] }] : [])],
       unavailablePdfDestinations: missingPdfDestinations(engineLog),
       sourceRevision: parsed.revision,
       mainFile: project.mainFile,
@@ -523,7 +541,7 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
       draft,
       reusedAuxiliaries,
       scope: mode === "focus" ? { focusNodeId: request.focusNodeId, lens: request.lens, hiddenNodeIds: request.hiddenNodeIds ?? [], paragraphIds: request.paragraphIds } : undefined,
-      viewNote: [draft ? "One-pass draft: references, contents and bibliography may need Compile view or Full to settle." : "", reusedAuxiliaries ? "Reused auxiliary files from the previous view build." : "", mode === "focus" && request.paragraphIds ? `Block window PDF: ${request.paragraphIds.length} selected blocks. Statements and proofs may be excerpts, not complete arguments.` : "", sourceSnippets.length ? `${sourceSnippets.length} ${sourceSnippets.length === 1 ? "snippet has a placeholder" : "snippets have placeholders"}. See source in Quick reading; the shared paper is unchanged.` : "", cachedReferences ? "Reference numbers use the last full build. Omitted PDF targets cannot be followed here; use source links or Full. Recompile Full after changing labels or citations." : ""].filter(Boolean).join(" ") || undefined,
+      viewNote: [recovered ? "PDF with errors: LaTeX recovered automatically. Some text, formulas or references may be incorrect; inspect the diagnostics before sharing." : "", draft ? "One-pass draft: references, contents and bibliography may need Compile view or Full to settle." : "", reusedAuxiliaries ? "Reused auxiliary files from the previous view build." : "", mode === "focus" && request.paragraphIds ? `Block window PDF: ${request.paragraphIds.length} selected blocks. Statements and proofs may be excerpts, not complete arguments.` : "", sourceSnippets.length ? `${sourceSnippets.length} ${sourceSnippets.length === 1 ? "snippet has a placeholder" : "snippets have placeholders"}. See source in Quick reading; the shared paper is unchanged.` : "", cachedReferences ? "Reference numbers use the last full build. Omitted PDF targets cannot be followed here; use source links or Full. Recompile Full after changing labels or citations." : ""].filter(Boolean).join(" ") || undefined,
     };
     const sourceRanges = compiledSourceRanges(parsed, corpusSource ? undefined : shadow);
     let dependencies: BuildDependency[] | undefined;
@@ -542,7 +560,7 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
       "utf8",
     );
     await writeFile(recordFile, JSON.stringify(record, null, 2), "utf8");
-    if (success && warmRecord) await writeFile(warmRecord, JSON.stringify({ artifactKey }), "utf8");
+    if (success && !recovered && warmRecord) await writeFile(warmRecord, JSON.stringify({ artifactKey }), "utf8");
     return presentation;
   } catch (error) {
     const compileResult = {
@@ -560,6 +578,45 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
     );
     return compileResult;
   }
+}
+
+async function savedPdfStatus(workspaceRoot: string, parsed: Awaited<ReturnType<typeof editableProject>>) {
+  const { project } = parsed;
+  const buildRoot = await projectBuildFolder(workspaceRoot, project.id, undefined, undefined, false);
+  const status = JSON.parse(await readFile(path.join(buildRoot, "last-compile.json"), "utf8")) as {
+    mode: CompileMode;
+    success: boolean;
+    recovered?: boolean;
+    pdfUrl?: string;
+    compiledAt: string;
+    sourceRevision?: string;
+    mainFile?: string;
+    engine?: string;
+    artifactKey?: string;
+    sectionParts?: SectionPdfPart[];
+    dependencies?: unknown;
+    sourceRanges?: unknown;
+  };
+  let fullCompile: typeof status | undefined;
+  try {
+    fullCompile = JSON.parse(
+      await readFile(path.join(buildRoot, "full-compile.json"), "utf8"),
+    ) as typeof status;
+  } catch {
+    fullCompile = undefined;
+  }
+  const statusStale = status.sourceRevision !== parsed.revision || status.mainFile !== project.mainFile || status.engine !== project.engine;
+  if (status.success) status.pdfUrl = status.sectionParts ? `/api/paperfocus/section-pdf?projectId=${project.id}&build=${status.artifactKey}` : `/api/paperfocus/pdf/${status.mode}?projectId=${project.id}${status.artifactKey ? `&build=${status.artifactKey}` : ""}&v=${Date.parse(status.compiledAt)}`;
+  delete status.dependencies; delete status.sourceRanges;
+  if (fullCompile) { delete fullCompile.dependencies; delete fullCompile.sourceRanges; }
+  return {
+    ...status,
+    stale: statusStale,
+    fullVerified: Boolean(fullCompile?.success && !fullCompile.recovered && !parsed.structureIssue &&
+      !parsed.paragraphs.some(p => p.renderIssue) && fullCompile.sourceRevision === parsed.revision &&
+      fullCompile.mainFile === project.mainFile && fullCompile.engine === project.engine),
+    fullCompile,
+  };
 }
 
 export function latexMiddleware(workspaceRoot: string) {
@@ -901,7 +958,14 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
     }
     if (url.pathname === "/api/paperfocus/document") {
       try {
-        if (req.method === "GET") { const id=url.searchParams.get("projectId") ?? undefined,file=url.searchParams.get("sourceFile");json(res,200,file ? await readSourceFile(workspaceRoot,id,file) : publicDocument(await editableProject(workspaceRoot,id))); return; }
+        if (req.method === "GET") {
+          const id = url.searchParams.get("projectId") ?? undefined, file = url.searchParams.get("sourceFile");
+          if (file) { json(res, 200, await readSourceFile(workspaceRoot, id, file)); return; }
+          const parsed = await editableProject(workspaceRoot, id);
+          const startupStatus = url.searchParams.get("startup") === "1"
+            ? await savedPdfStatus(workspaceRoot, parsed).catch(() => null) : undefined;
+          json(res, 200, { ...publicDocument(parsed), startupStatus }); return;
+        }
         if (req.method === "POST") {
           const request = JSON.parse(await requestBody(req));
           if (request.environmentChange && (Object.keys(request.paragraphEdits ?? {}).length || request.sourceRanges !== undefined)) throw new Error("Save text edits before changing an environment type.");
@@ -914,7 +978,7 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       try {
         if (req.method === "GET") { conditionalStoreJson(req, res, await readWorkbench(workspaceRoot, url.searchParams.get("projectId") ?? "")); return; }
         if (req.method === "POST") {
-          const request = JSON.parse(await requestBody(req));
+          const request = JSON.parse(await requestBody(req, workbenchByteLimit + 64000));
           json(res, 200, await writeWorkbench(workspaceRoot, request.projectId, request.revision, request.data)); return;
         }
         json(res, 405, { error: "Use GET or POST for saved work." }); return;
@@ -1200,6 +1264,16 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       return;
     }
 
+    if(url.pathname==='/api/paperfocus/git/desktop'){
+      res.setHeader('Cache-Control','no-store');
+      try{
+        if(req.method==='GET'){json(res,200,await desktopGitState(workspaceRoot,url.searchParams.get('projectId')??''));return;}
+        if(req.method!=='POST'||req.headers.origin!==`http://${req.headers.host}`){json(res,403,{error:'Use the local Aw editor for desktop Git commands.'});return;}
+        const request=JSON.parse(await requestBody(req));
+        json(res,202,await startDesktopGit(workspaceRoot,request.projectId,request.action,request.remote??'origin',request.review,request.checkout,request.commit));
+      }catch(e){json(res,400,{error:(e as Error).message});}
+      return;
+    }
     if ((req.method === "GET" || req.method === "POST") && url.pathname === "/api/paperfocus/git") {
       try {
         if (req.method === "GET") {
@@ -1244,39 +1318,7 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
     if (req.method === "GET" && url.pathname === "/api/paperfocus/status") {
       try {
         const { project } = await getProject(workspaceRoot, url.searchParams.get("projectId") ?? undefined);
-        const buildRoot = await projectBuildFolder(workspaceRoot, project.id, undefined, undefined, false);
-        const status = JSON.parse(await readFile(path.join(buildRoot, "last-compile.json"), "utf8")) as {
-          mode: CompileMode;
-          success: boolean;
-          pdfUrl?: string;
-          compiledAt: string;
-          sourceRevision?: string;
-          mainFile?: string;
-          engine?: string;
-          artifactKey?: string;
-          sectionParts?: SectionPdfPart[];
-          dependencies?: unknown;
-          sourceRanges?: unknown;
-        };
-        let fullCompile: typeof status | undefined;
-        try {
-          fullCompile = JSON.parse(
-            await readFile(path.join(buildRoot, "full-compile.json"), "utf8"),
-          ) as typeof status;
-        } catch {
-          fullCompile = undefined;
-        }
-        const parsed = await editableProject(workspaceRoot, project.id);
-        const statusStale = status.sourceRevision !== parsed.revision || status.mainFile !== project.mainFile || status.engine !== project.engine;
-        if (status.success) status.pdfUrl = status.sectionParts ? `/api/paperfocus/section-pdf?projectId=${project.id}&build=${status.artifactKey}` : `/api/paperfocus/pdf/${status.mode}?projectId=${project.id}${status.artifactKey ? `&build=${status.artifactKey}` : ""}&v=${Date.parse(status.compiledAt)}`;
-        delete status.dependencies; delete status.sourceRanges;
-        if (fullCompile) { delete fullCompile.dependencies; delete fullCompile.sourceRanges; }
-        json(res, 200, {
-          ...status,
-          stale: statusStale,
-          fullVerified: await fullVerified(workspaceRoot, project.id),
-          fullCompile,
-        });
+        json(res, 200, await savedPdfStatus(workspaceRoot, await editableProject(workspaceRoot, project.id)));
       } catch {
         res.statusCode = 204;
         res.end();
@@ -1312,13 +1354,10 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
         }
         const filename = mode === "full" ? `${path.basename(project.mainFile, ".tex")}.pdf` : `${focusedJobName(output)}.pdf`;
         const pdfPath = await checkedBuildFile(output, filename);
-        const pdf = await readFile(pdfPath);
-        res.statusCode = 200;
-        res.setHeader("Content-Type", "application/pdf");
-        res.setHeader("Cache-Control", "no-store");
-        res.end(pdf);
+        await sendPdf(req, res, pdfPath);
       } catch {
-        json(res, 404, { error: "Compile this view before requesting its PDF." });
+        if (!res.headersSent) json(res, 404, { error: "Compile this view before requesting its PDF." });
+        else if (!res.destroyed) res.destroy();
       }
       return;
     }

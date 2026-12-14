@@ -61,6 +61,13 @@ export function sourceRefreshPlan(before: ProjectDocument, after: ProjectDocumen
     const original = stored ?? left.byId.get(id);
     const trusted = trustedDrafts || Boolean(stored && typeof stored.text === "string" && typeof stored.unique === "boolean");
     if (original && text === original.text && trusted) continue;
+    // A deleted standalone spacing marker may already have disappeared in the
+    // incoming source. Its positional ID can now belong to real prose/math.
+    // Acknowledge only that completed layout deletion; never blank the new ID.
+    if (trusted && original?.file && text === "" && /^\\(?:Needspace|needspace)\{[^{}\r\n]{1,200}\}$/.test(original.text.trim())
+      && (stored ? stored.unique : (left.byText.get(JSON.stringify([original.file, original.text]))?.length === 1))
+      && after.files.includes(original.file) && right.byFile.has(original.file)
+      && !right.byFile.get(original.file)!.some(p => p.text.includes(original.text.trim()))) continue;
     const recoveredMatches = stored ? right.byText.get(JSON.stringify([stored.file, stored.text])) ?? [] : [];
     const target = stored ? stored.unique && recoveredMatches.length === 1 ? recoveredMatches[0] : undefined : trustedDrafts ? mapping.get(id) : undefined;
     if (stored) { mapping.delete(id); if (target) mapping.set(id, target); }

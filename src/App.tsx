@@ -13,6 +13,7 @@ import { createHoverIntent } from "./hoverIntent";
 import { orderedNotebookEntries, moveNotebookEntry, fileNotebookEntry } from "./notebookCatalogue";
 import { useDismissibleLayer } from "./useDismissibleLayer";
 import { useMediaQuery } from "./useMediaQuery";
+import { PanePinch, DirectPan } from "./usePaneZoom";
 import { chromePreferencesKey, loadChromePreferences, saveChromePreferences } from "./chromePreferences";
 import { useStoredPaneZoom } from "./usePaneZoom";
 import { ToolbarDetails } from "./components/ToolbarDetails";
@@ -83,7 +84,7 @@ import type { ProjectQueueTask } from "./projectQueue";
 import { useIdleCompilation } from "./useIdleCompilation";
 import { ManuscriptBuildCache, manuscriptBuildIdentity, manuscriptBuildScope, matchingManuscriptBuild } from "./manuscriptBuildCache";
 import { restoreWorkbenchDraft, rewriteSourceMatches } from "./workbench";
-import { editReviewComment, makeCommandReviewComment, makeReviewComment, makeReviewCommentReply, makeReviewRequest, resolveReviewComment, resolveQueuedReviewComments, reviewSnapshot, reviewCommentTarget, reviewCommentLocation, reviewCommentJumpLocation, nextCommentAfterResolve, blockReviewComments } from "./review";
+import { editReviewComment, makeCommandReviewComment, makeReviewComment, makeReviewCommentReply, makeReviewRequest, resolveReviewComment, resolveQueuedReviewComments, reviewSnapshot, reviewCommentTarget, reviewCommentLocation, reviewCommentSourceJump, nextCommentAfterResolve, blockReviewComments } from "./review";
 import { acceptWritingParagraph, dropWritingParagraph, editWritingDraft, editWritingFeedback, makeWritingRequest, placeWritingDraft, reconcileWritingReviews, writingRoundTheme, writingSnapshot, writingLocks, writingDecisions, writingMarkers, unlockWritingParagraph } from "./writing";
 import { WorkbenchStatus } from "./components/WorkbenchStatus";
 import { checkTaskSource, taskSourceTarget } from "./taskSource";
@@ -172,6 +173,16 @@ function paragraphText(state: AppState, paragraphId: string, paragraphs: Paragra
     paragraphs.find((paragraph) => paragraph.id === paragraphId)?.text ??
     ""
   );
+}
+
+let openingRead: Promise<ProjectDocument> | undefined;
+export function beginOpeningPaper() {
+  let projectId = initialWindowRequest?.projectId;
+  try { projectId = startupProject(sessionStorage, localStorage, initialWindowRequest); } catch { /* URL/default project remains available. */ }
+  openingRead = loadDocument(`/api/paperfocus/document?startup=1${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ""}`);
+  // Recovery may still be opening. The mount effect reports the original error.
+  void openingRead.catch(() => undefined);
+  return openingRead;
 }
 
 export default function App() {
@@ -263,7 +274,7 @@ export default function App() {
   useReviewPackets(workbenchStorage.ready ? document?.project.id : undefined, state, setState);
   const [replyTaskId, setReplyTaskId] = useState<string>();
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [reviewEditing, setReviewEditing] = useState(false);
+  const [reviewEditing, setReviewEditing] = useState(true);
   const [reviewTaskId, setReviewTaskId] = useState<string>();
   const [reviewBlockId, setReviewBlockId] = useState<string>();
   const [unsavedComments, setUnsavedComments] = useState<AttentionTask[]>([]);
@@ -273,7 +284,7 @@ export default function App() {
   const [writingTaskId, setWritingTaskId] = useState<string>();
   useEffect(() => { setWritingOpen(false); setWritingTaskId(undefined); }, [document?.project.id]);
   useEffect(() => { if (document) setState(current => reconcileWritingReviews(current, document)); }, [document, state.paragraphEdits]);
-  useEffect(() => { setReviewOpen(false); setReviewTaskId(undefined); setReviewEditing(false); }, [document?.project.id]);
+  useEffect(() => { setReviewOpen(false); setReviewTaskId(undefined); setReviewEditing(true); }, [document?.project.id]);
   const [readyReturns, setReadyReturns] = useState<string[]>([]);
   const previousTasks = useRef<{ projectId?: string; tasks: AttentionTask[] }>({ tasks: [] });
   const latestProjectId = useRef(document?.project.id);
@@ -358,6 +369,7 @@ export default function App() {
   const [compileResult, setCompileResult] = useState<CompileResult>();
   const forwardSyncSequence = useRef(0);
   const [forwardSyncRequest, setForwardSyncRequest] = useState<{ identity: string; paragraphId: string; sequence: number }>();
+  const openingStatus = useRef<{identity: string; result: CompileStatus | null} | undefined>(undefined);
   const manuscriptBuildCache = useRef(new ManuscriptBuildCache());
   const pendingRootCompile = useRef<string | undefined>(undefined);
   const [rootCompileReady, setRootCompileReady] = useState<string>();
@@ -469,15 +481,17 @@ export default function App() {
   }, [document, state.paragraphEdits, savingPaper, autoSaveError, repositoryOpen, sourcePanelOpen, sourceRefreshing, sourceMonitor.changed, incomingSource, sourcePlan]);
   useEffect(() => {
     let cancelled = false;
-    let projectId = initialWindowRequest?.projectId;
-    try { projectId = startupProject(sessionStorage, localStorage, initialWindowRequest); } catch { /* URL/default project remains available. */ }
-    void loadDocument(`/api/paperfocus/document${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ""}`)
+    const request = openingRead ?? beginOpeningPaper();
+    void request
       .then((result) => { if (!cancelled) {
         const linked = initialWindowRequest?.projectId === result.project.id ? initialWindowRequest : undefined;
         phaseOpening.current = { projectId: result.project.id, entryId: linked?.panel === "notebook" ? linked.notebookId : undefined, recovery: Boolean(linked?.recoveryId), showNotebook: Boolean(linked?.panel === "notebook" && !hasSavedWindowState(result.project.id)) };
-        activateDocument(result);
+        const { startupStatus, ...paper } = result as ProjectDocument & { startupStatus?: CompileStatus | null };
+        if (startupStatus !== undefined) openingStatus.current = { identity: manuscriptBuildIdentity(paper), result: startupStatus };
+        activateDocument(paper);
       } })
-      .catch((error) => { if (!cancelled) setProjectError(error instanceof Error ? error.message : String(error)); });
+      .catch((error) => { if (!cancelled) setProjectError(error instanceof Error ? error.message : String(error)); })
+      .finally(() => { if (openingRead === request) openingRead = undefined; });
     return () => { cancelled = true; };
   }, []);
   const searchShortcut = useStableEvent((event: KeyboardEvent) => {
@@ -498,12 +512,15 @@ export default function App() {
     const identity = manuscriptBuildIdentity(document);
     const cached = manuscriptBuildCache.current.read(document);
     setCompileResult(cached); setLastFullCompile(undefined); setRootCompileReady(undefined);
-    void fetch(`/api/paperfocus/status?projectId=${document.project.id}`)
+    const opening = openingStatus.current;
+    openingStatus.current = undefined;
+    const statusRequest = opening?.identity === identity ? Promise.resolve(opening.result) : fetch(`/api/paperfocus/status?projectId=${document.project.id}`)
       .then(async (response) => {
         if (response.status === 204) return undefined;
         if (!response.ok) throw new Error("Compile status is unavailable.");
         return (await response.json()) as CompileStatus;
-      })
+      });
+    void statusRequest
       .then((result) => {
         if (cancelled || !result) return;
         // Never restore the project's last PDF into another manuscript.
@@ -513,7 +530,7 @@ export default function App() {
         manuscriptBuildCache.current.remember(document, result);
         if (result.fullVerified && result.fullCompile) setLastFullCompile(result.fullCompile);
         else if (result.mode === "full" && result.success && !result.stale) setLastFullCompile(result);
-        setCompileStale(Boolean(result.stale || !result.fullVerified));
+        setCompileStale(Boolean(result.stale || !result.fullVerified && !result.recovered));
       })
       .catch(() => undefined)
       .finally(() => { if (!cancelled) setRootCompileReady(identity); });
@@ -787,7 +804,10 @@ export default function App() {
       setPreambleEditing(false);setPlainFile(undefined);
     }
     if (!preserveState || rootChanged || openManuscript) {
-      setPreviewFormat(openManuscript ? "pdf" : seededWindow && initialWindowRequest ? initialWindowRequest.format : resume?.previewFormat ?? "reading");
+      const format = openManuscript ? "pdf" : seededWindow && initialWindowRequest ? initialWindowRequest.format : resume?.previewFormat ?? "reading";
+      if (!previous && format === "pdf" && loaded.previewMode !== "hidden" && loaded.destination === "manuscript" && openingStatus.current?.result?.pdfUrl)
+        void import("./components/PdfViewer").then(module => module.warmPdfWorker()).catch(() => undefined);
+      setPreviewFormat(format);
       setPlainFile(resume?.sourceFile && incoming.files.includes(resume.sourceFile) ? resume.sourceFile : undefined);
       setPreambleEditing(Boolean(resume?.rawEditor && (!resume.sourceFile || incoming.files.includes(resume.sourceFile))));
     }
@@ -2279,7 +2299,10 @@ export default function App() {
       return;
     }
     try {
-      const opened = owner.rootFile !== before.project.mainFile ? await switchManuscript(owner.rootFile) : before;
+      if (preambleEditing) await savePaper();
+      const current = latestDocument.current;
+      if (!current || current.project.id !== owner.projectId) return;
+      const opened = owner.rootFile !== current.project.mainFile ? await switchManuscript(owner.rootFile) : current;
       if (opened.project.id !== owner.projectId || opened.project.mainFile !== owner.rootFile) throw new Error("The manuscript changed while locating the comment. No location was guessed.");
       // Locate only after React has installed the owning document and view.
       setPendingCommentJump({ projectId: owner.projectId, rootFile: owner.rootFile, taskId: task.id });
@@ -2289,18 +2312,18 @@ export default function App() {
     const doc = latestDocument.current;
     if (!doc || task.review?.kind !== "comment") return;
     flushParagraph();
-    const target = reviewCommentJumpLocation(task, doc, latestState.current.paragraphEdits);
+    const target = reviewCommentSourceJump(task, doc, latestState.current.paragraphEdits);
     if (!target) { setToast("The original passage could not be located safely. The saved quote and comment are kept."); return; }
     // Keep the comment visible while locating its passage in source and preview.
     if (target.command) {
       const paragraphId = doc.nodes.find(n => n.id === target.nodeId)?.paragraphIds[0];
       setState(current => ({ ...locateSourcePassage(current, target.nodeId, paragraphId ?? "", manuscriptNodes), previewMode: "split" }));
-      setJumpTarget({ nodeId: target.nodeId, command: target.command, flash: true, sequence: ++sourceSyncSequence.current });
+      setJumpTarget({ nodeId: target.nodeId, command: target.command, sourceOffset: target.sourceOffset, paragraphOffset: target.paragraphOffset, flash: true, sequence: ++sourceSyncSequence.current });
       if (paragraphId) syncToPreview(paragraphId);
-    } else { syncToSource(target.paragraphId); syncToPreview(target.paragraphId); }
-    setPreambleEditing(false);
+    } else { syncToSource(target.paragraphId, target.paragraphOffset); syncToPreview(target.paragraphId); }
+    if (preambleEditing && target.file) setPlainFile(target.file);
     setState(current => ({ ...current, detachedPreview: false }));
-    setToast(target.approximate ? "Returned near the original comment. The text has changed; the saved quote is kept." : target.changedBlock ? "Returned to the edited block. The original quote is preserved." : "Comment's passage shown in source and preview. No comment was resolved.");
+    setToast("fileFallback" in target ? "Returned to the original source file. The old passage could not be matched; the saved quote is kept." : target.approximate ? "Returned near the original comment. The text has changed; the saved quote is kept." : target.changedBlock ? "Returned to the edited block. The original quote is preserved." : "Comment's passage shown in source and preview. No comment was resolved.");
   });
   useEffect(() => {
     if (!pendingCommentJump) return;
@@ -2845,7 +2868,7 @@ export default function App() {
         setCompileStale(Boolean(Object.keys(latestState.current.paragraphEdits).length));
         if (mode === "full") setLastFullCompile(result);
         if (!automatic) setToast(
-          `${result.draft ? "Quick PDF" : originalPages ? "Original pages" : mode === "full" ? "Full document" : "Focused view"} ${result.cacheHit ? "reused from cache" : "compiled"} in ${(result.durationMs / 1000).toFixed(1)}s.`,
+          `${result.recovered ? "PDF with errors" : result.draft ? "Quick PDF" : originalPages ? "Original pages" : mode === "full" ? "Full document" : "Focused view"} ${result.cacheHit ? "reused from cache" : "compiled"} in ${(result.durationMs / 1000).toFixed(1)}s.`,
         );
       } else {
         setToast("LaTeX found an error. Diagnostics are open in the preview.");
@@ -2980,7 +3003,7 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
-          {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
+          {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
             recent={recentDocument?.projectId===document.project.id?recentDocument.value:undefined} followRecent={followRecent} onFollowRecent={changeFollowRecent} onRefreshRecent={refreshRecentDocument}
             getSourceFile={() => {
               const position = sourcePositionReader.current?.();
@@ -3000,6 +3023,10 @@ export default function App() {
                 <label>Interface size<select aria-label="Interface size" value={chromePreferences.interfaceSize} onChange={event => setChromePreferences(current => ({ ...current, interfaceSize: event.target.value as typeof current.interfaceSize }))}><option value="auto">Automatic · larger on monitors</option><option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="large">Large</option></select></label>
                 <small>Sizes controls and menus, not the manuscript or PDF. Text panes keep their own zoom.</small>
                 <label>Editor text size<input aria-label="Editor text size" type="range" min="50" max="250" step="5" value={Math.round(editorTextZoom * 100)} onChange={event => setEditorTextZoom(Number(event.target.value) / 100)} /><output>{Math.round(editorTextZoom * 100)}%</output><button type="button" onClick={() => setEditorTextZoom(1)}>Reset</button></label>
+                <label><input type="checkbox" checked={!chromePreferences.browserPinch} onChange={event => setChromePreferences(current => ({ ...current, browserPinch: !event.target.checked }))} /> Pinch to zoom one pane</label>
+                <small>Turn off to pinch the entire window. Ctrl/⌘ + wheel always zooms one pane.</small>
+                <label><input type="checkbox" checked={!chromePreferences.nativePan} onChange={event => setChromePreferences(current => ({ ...current, nativePan: !event.target.checked }))} /> Direct trackpad scrolling</label>
+                <small>Follow both directions in one gesture. Turn off to use browser scrolling.</small>
                 <small>Also use Ctrl/⌘ + wheel or +/− inside the editor. Wraps visually; saved LaTeX line breaks are unchanged.</small>
                 <label><input type="checkbox" checked={chromePreferences.compactAwLinks} onChange={event => setChromePreferences(current => ({ ...current, compactAwLinks: event.target.checked }))} /> Fold long references</label>
                 <label><input type="checkbox" checked={chromePreferences.commentColumn} onChange={event => setChromePreferences(current => ({ ...current, commentColumn: event.target.checked }))} /> Keep preview beside comments</label>
@@ -3310,7 +3337,7 @@ export default function App() {
             onView={view => { flushParagraph(); setPhoneView(view); if(view !== "source")setPreviewFormat(view === "pdf" ? "pdf" : "reading"); switchDestination("manuscript"); }}
             onNotebook={() => switchDestination("notebook")} onComment={() => addReviewComment()} onReview={() => openReview()}
             onMore={() => setToolbarControlsOpen(open => !open)} context={phoneContext} onContext={()=>setPhoneContext(value=>!value)} contextSize={phoneContextSize} onContextSize={setPhoneContextSize} onCompile={()=>void compileCurrent()} compiling={compiling} zoom={phoneZoom} onZoom={setPhoneZoom} />}
-          <EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div className={`editor-stage preview-${effectivePreviewMode}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
+          <DirectPan.Provider value={!chromePreferences.nativePan}><PanePinch.Provider value={!chromePreferences.browserPinch}><EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div className={`editor-stage preview-${effectivePreviewMode}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
           {effectivePreviewMode !== "full" && (
           <section className="editing-surface">
           {state.destination === "notebook" && document ? <Suspense fallback={toolLoading}><ResearchNotebook key={document.project.id} entry={activeNotebook} entries={manuscriptNotebookEntries.some(e => e.id === activeNotebook?.id) || !activeNotebook ? manuscriptNotebookEntries : [...manuscriptNotebookEntries, activeNotebook]} collapsedIds={state.collapsedNotebookIds ?? []}
@@ -3525,6 +3552,7 @@ export default function App() {
                 jumpTarget={previewJumpTarget} onSyncToSource={syncToSource} onPdfSourcePosition={(page, x, y) => void syncPdf("inverse", { page, x, y })}
                 onReference={openReference} onNavigateNode={navigateNode}
                 darkPdf={chromePreferences.darkPdf}
+                checkingPdf={Boolean(document && rootCompileReady !== manuscriptBuildIdentity(document))}
                 format={previewFormat} controlsTarget={previewControlsTarget}
                 active={effectivePreviewMode !== "hidden"}
                 lens={state.lens}
@@ -3541,7 +3569,7 @@ export default function App() {
               />
             </div>
           )}
-          </div></EditorAssist>
+          </div></EditorAssist></PanePinch.Provider></DirectPan.Provider>
         </main>
 
         {(writingOpen || reviewOpen || activeRewrite || activeHandoff || latexAssistantOpen || referenceRequest || replyTask) && (

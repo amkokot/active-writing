@@ -50,7 +50,7 @@ export async function fullVerified(workspace: string, id?: string) {
     const build = await projectBuildFolder(workspace, id);
     const record = JSON.parse(await readFile(path.join(build, "full-compile.json"), "utf8"));
     const parsed = await parseProject(workspace, id);
-    return Boolean(record.success && record.sourceRevision === parsed.revision && record.mainFile === parsed.project.mainFile && record.engine === parsed.project.engine);
+    return Boolean(record.success && !record.recovered && record.sourceRevision === parsed.revision && record.mainFile === parsed.project.mainFile && record.engine === parsed.project.engine);
   } catch { return false; }
 }
 async function excludeLocalFiles(root: string) {

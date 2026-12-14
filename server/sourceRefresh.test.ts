@@ -20,6 +20,20 @@ import { finishNavigationDraft, manuscriptSourceFiles, navigationDraftCopy, navi
 function document(): ProjectDocument { return { project: { id: "paper", name: "Trial", folder: "paper", mainFile: "main.tex", createdAt: "now" }, files: ["main.tex", "sections/proof.tex"], rootFiles: ["main.tex"], revision: "before",
   nodes: [{ id: "intro", title: "Introduction", kind: "section", depth: 0, paragraphIds: ["p0", "p1"] }, { id: "proof", title: "Proof", kind: "proof", depth: 1, paragraphIds: ["proof-p"] }],
   paragraphs: [{ id: "p0", nodeId: "intro", file: "main.tex", text: "The result $x\\leq 1$." }, { id: "p1", nodeId: "intro", file: "main.tex", text: "Independent prose." }, { id: "proof-p", nodeId: "proof", file: "sections/proof.tex", text: "By the bound." }] }; }
+
+test('completed spacing-marker deletion does not erase the new paragraph at its old ID',()=>{
+ const before=document();before.paragraphs[0].text='\\Needspace{10\\baselineskip}';
+ const cached=cacheSourceDraft({...initialState(),draftRevision:before.revision,paragraphEdits:{p0:''}},before);
+ const after=structuredClone(before);after.revision='after';after.paragraphs[0].text='A new mathematical argument.';
+ const restored=restoreSourceDraft(cached,after);assert.deepEqual(restored.paragraphEdits,{});assert.equal(restored.draftRevision,undefined);assert.equal(after.paragraphs[0].text,'A new mathematical argument.');
+});
+test('spacing deletion recovery still holds unknown bases, missing files and prose edits',()=>{
+ const before=document();before.paragraphs[0].text='\\Needspace{10\\baselineskip}';const after=structuredClone(before);after.revision='after';after.paragraphs[0].text='Changed text.';
+ assert.equal(sourceRefreshPlan(after,after,{p0:''},'unknown').conflicts.length,1);
+ const recovery=cacheSourceDraft({...initialState(),draftRevision:before.revision,paragraphEdits:{p0:''}},before).draftBase;
+ const missing=structuredClone(after);missing.files=missing.files.filter(f=>f!=='main.tex');assert.equal(sourceRefreshPlan(after,missing,{p0:''},before.revision,recovery).conflicts.length,1);
+ const prose=document(),newer=structuredClone(prose);newer.revision='after';newer.paragraphs[0].text='Desktop rewrite.';assert.equal(sourceRefreshPlan(prose,newer,{p0:''},prose.revision).conflicts.length,1);
+});
 function initialState(): AppState { return { destination: "manuscript", notebookEntries: [], suggestions: { relation: "unrelated", minimized: true }, turbo: freshTurbo(), lens: "paper", displayMode: "editing", activeNodeId: "intro", hiddenNodeIds: [], progressByNode: {}, paragraphEdits: {}, rewriteSessions: [], attentionTasks: [], themeLenses: [], activeThemeId: "", previewMode: "hidden" }; }
 function inserted(before: ProjectDocument) { const after = structuredClone(before); after.revision = "after";
   after.paragraphs = [{ ...before.paragraphs[0], id: "p0", text: "Inserted new prose." }, { ...before.paragraphs[0], id: "p1" }, { ...before.paragraphs[1], id: "p2" }, before.paragraphs[2]];

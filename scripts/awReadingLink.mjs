@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {readdir,realpath} from 'node:fs/promises';
 import {getProject,registry} from '../server/projects.ts';
 import {projectStorage} from '../server/projectStorage.ts';
+import {extendReadingSelection,validateReadingPromotion} from '../server/syncReadingPromotion.ts';
 import {readingInventory} from '../server/syncReading.ts';
 import {readNotebook} from '../server/notebookStore.ts';
 import {initializeSyncDevice,syncStatus,readSyncBytes} from '../server/deviceSync.ts';
@@ -49,6 +50,44 @@ export async function requestLink(c,home,id,mainFile){
  const intent={version:1,id:key,home,projectId:id,name:project.name,...(mainFile?{mainFile}:{}),requestedAt:new Date().toISOString()};
  await saveImmutableSyncArtifact(target,bytes(intent),12000);
  return {id:key,status:'queued',alreadyRequested:false};
+}
+// A desktop can nominate a bounded report bundle for an already linked home.
+export async function requestPromotion(c,home,id,value){
+ validateConfig(c,'desktop');await containedHome(c,home);if(!safeSyncId(id))throw Error('Choose an exact project ID.');
+ const selection=validateReadingPromotion(value);await getProject(home,id);
+ const key=syncHash(canonical({home,projectId:id,selection}));
+ const intent={version:1,kind:'selection',id:key,home,projectId:id,selection,requestedAt:new Date().toISOString()};
+ const target=await queueFile(c,key,'request.json'),prior=await optional(target);
+ const desktop=await extendReadingSelection(home,id,selection,true);
+ if(!prior)await saveImmutableSyncArtifact(target,bytes(intent),12000);
+ return {id:key,status:await optional(await queueFile(c,key,'completed.json'))?'selected':'queued',alreadyRequested:!!prior,desktop,transferComplete:false};
+}
+export function validatePromotionOffer(c,key,offer){
+ if(offer?.version!==1||offer.kind!=='selection'||offer.id!==key||!safeSyncId(offer.projectId)||!safeSyncId(offer.desktopDeviceId)||!absolute(offer.home)||!offer.home.startsWith(c.projectsRoot+'/'))throw Error('Invalid reading promotion identity.');
+ const selection=validateReadingPromotion(offer.selection);
+ if(syncHash(canonical({home:offer.home,projectId:offer.projectId,selection}))!==key)throw Error('Reading promotion content changed.');
+ return selection;
+}
+export async function promotionOffer(c,key){
+ const intent=json(await readSyncBytes(await queueFile(c,key,'request.json'),12000));
+ await containedHome(c,intent.home);
+ const device=(await syncStatus(intent.home)).device;if(!device)throw Error('Pair the project before promoting reports.');
+ const offer={...intent,desktopDeviceId:device.id};validatePromotionOffer(c,key,offer);
+ // Reapply an interrupted producer extension against current bytes, additively.
+ await extendReadingSelection(intent.home,intent.projectId,intent.selection,true);
+ return offer;
+}
+export async function collectPromotion(c,key,offer){
+ const selection=validatePromotionOffer(c,key,offer),known=new Set((await registry(c.workspace)).projects.map(p=>p.id));
+ const linked=(await linkedWorkspaces(c.workspace)).find(p=>p.projectId===offer.projectId);
+ const home=known.has(offer.projectId)?c.workspace:linked?path.resolve(c.workspace,linked.folder):undefined;
+ if(!home)throw Error('Project is not linked yet. Queue its normal first-copy request first.');
+ const state=await autoSyncStatus(home,offer.projectId);
+ if(!state.config?.enabled||state.config.mode!=='safe'||!state.config.readingOnly)throw Error('Reading sync is paused or has a different mode; preserved.');
+ const peer=await readSshPeer(home,offer.projectId,state.config.peerId),device=(await syncStatus(home)).device;
+ if(!device||peer.options.host!==c.host||peer.options.workspace!==offer.home||peer.options.tool!==c.remoteTool.replace(/awReadingLink\.mjs$/,'awSync.ts')||peer.options.deviceId!==offer.desktopDeviceId)throw Error('Promotion belongs to another paired host/home/device.');
+ const change=await extendReadingSelection(home,offer.projectId,selection);
+ return {version:1,kind:'selection',id:key,projectId:offer.projectId,laptopDevice:device.id,peerId:peer.id,home,committed:true,change,transferComplete:false};
 }
 function policy(p){return {name:p.name,createdAt:p.createdAt,manuscriptPurposes:p.manuscriptPurposes??{},manuscriptVersions:p.manuscriptVersions??[],manuscriptOverviewTargets:p.manuscriptOverviewTargets??{},...(p.manuscriptPins?{manuscriptPins:p.manuscriptPins}:{}),...(p.slideDeck?{slideDeck:p.slideDeck}:{})};}
 export async function prepareLink(c,key){
@@ -97,11 +136,17 @@ export async function pendingLinks(c){
  const pending=[];
  for(const item of names){if(!item.isDirectory()||!hash.test(item.name))continue;
   if(await optional(await queueFile(c,item.name,'completed.json')))continue;
-  const raw=await optional(await queueFile(c,item.name,'request.json'));if(raw)pending.push({id:item.name,requestedAt:json(raw).requestedAt});
+  const raw=await optional(await queueFile(c,item.name,'request.json'));if(raw)pending.push({id:item.name,requestedAt:json(raw).requestedAt,...(json(raw).kind==='selection'?{kind:'selection'}:{})});
  }
  return pending.sort((a,b)=>a.requestedAt.localeCompare(b.requestedAt)).slice(0,64);
 }
 export async function acknowledgeLink(c,key,receipt){
+ const intent=json(await readSyncBytes(await queueFile(c,key,'request.json'),12000));
+ if(intent.kind==='selection'){
+  const offer=await promotionOffer(c,key);
+  if(receipt?.version!==1||receipt.kind!=='selection'||receipt.id!==key||receipt.projectId!==offer.projectId||receipt.committed!==true||!safeSyncId(receipt.laptopDevice)||receipt.laptopDevice===offer.desktopDeviceId||!hash.test(receipt.peerId))throw Error('Invalid selection receipt.');
+  await saveImmutableSyncArtifact(await queueFile(c,key,'completed.json'),bytes(receipt),20000);return {id:key,status:'selected',transferComplete:false};
+ }
  const bundle=await prepareLink(c,key);
  if(receipt?.version!==1||receipt.id!==key||receipt.projectId!==bundle.plan.projectId||receipt.snapshotId!==bundle.plan.snapshotId||receipt.committed!==true||!safeSyncId(receipt.laptopDevice)||receipt.laptopDevice===bundle.plan.desktopDeviceId||!hash.test(receipt.peerId))throw Error('Invalid laptop completion receipt.');
  await saveImmutableSyncArtifact(await queueFile(c,key,'completed.json'),bytes(receipt),20000);
@@ -143,7 +188,13 @@ export async function collectLinks(c,hooks={}){
   if(priorStatus.retryAt&&Date.parse(priorStatus.retryAt)>Date.now())continue;
   try{
    const completionFile=await guardedTarget(home,folder+'/completed.json'),completed=await optional(completionFile);
-   if(completed){await call('ack',entry.id,undefined,completed);summary.push({id:entry.id,status:'linked',alreadyComplete:true});continue;}
+   if(completed){await call('ack',entry.id,undefined,completed);summary.push({id:entry.id,status:json(completed).kind==='selection'?'selected':'linked',alreadyComplete:true});continue;}
+   if(entry.kind==='selection'){
+    const offer=json(await call('get',entry.id,'selection'));
+    const receipt=await collectPromotion(c,entry.id,offer);
+    await saveImmutableSyncArtifact(completionFile,bytes(receipt),20000);await call('ack',entry.id,undefined,bytes(receipt));
+    summary.push({id:entry.id,projectId:offer.projectId,status:'selected',transferComplete:false});continue;
+   }
    const planFile=await guardedTarget(home,folder+'/link-plan.json'),packetFile=await guardedTarget(home,folder+'/baseline.json');
    let planRaw=await optional(planFile),packet=await optional(packetFile,c.maxPacketBytes);
    if(!planRaw){planRaw=await call('get',entry.id,'plan');if(planRaw.length>20000)throw Error('Oversized link plan.');await saveImmutableSyncArtifact(planFile,planRaw,20000);}
@@ -181,18 +232,19 @@ export async function collectLinks(c,hooks={}){
   }catch(e){const s={id:entry.id,status:'pending',detail:e.message,retryAt:new Date(Date.now()+5*60000).toISOString()};await saveGuardedFile(home,folder+'/status.json',prior?syncHash(prior):'',bytes(s),20000);summary.push(s);}
   break; // One first copy per scheduled pass; existing sync keeps its slots.
  }
- return {checkedAt:new Date().toISOString(),pending:Math.max(0,entries.length-summary.filter(r=>r.status==='linked').length),results:summary};
+ return {checkedAt:new Date().toISOString(),pending:Math.max(0,entries.length-summary.filter(r=>r.status==='linked'||r.status==='selected').length),results:summary};
 }
-export function options(args){const command=args.shift(),o={};for(let i=0;i<args.length;i+=2){if(!['--workspace','--project','--main-file','--config','--action','--id','--part'].includes(args[i])||!args[i+1]||args[i+1].startsWith('--')||o[args[i].slice(2)])throw Error('Unknown/repeated/incomplete option.');o[args[i].slice(2)]=args[i+1];}return {command,...o};}
+export function options(args){const command=args.shift(),o={};for(let i=0;i<args.length;i+=2){if(!['--workspace','--project','--main-file','--config','--action','--id','--part','--file'].includes(args[i])||!args[i+1]||args[i+1].startsWith('--')||o[args[i].slice(2)])throw Error('Unknown/repeated/incomplete option.');o[args[i].slice(2)]=args[i+1];}return {command,...o};}
 async function main(args){
- if(args.includes('--help'))return console.log('Opt-in desktop → laptop reading inbox. No service, cloud or research execution.\nDesktop: request --workspace HOME --project ID [--main-file ROOT.tex] [--config PRODUCER.json]\nLaptop: once --config RECIPIENT.json | status --config RECIPIENT.json\nPrivate configs pin the approved SSH alias, installed tool, queue and project roots. Requests persist offline; use existing homes for later versions. See docs/DEVICE_SYNC.md.');
- const o=options(args),role=['request','serve'].includes(o.command)?'desktop':'laptop';
+ if(args.includes('--help'))return console.log('Opt-in desktop → laptop reading inbox. No service, cloud or research execution.\nDesktop: request --workspace HOME --project ID [--main-file ROOT.tex] [--config PRODUCER.json]\nDesktop report bundle: promote --workspace HOME --project ID --file FILES.json [--config PRODUCER.json] (additive files/roots only; existing notebook choices stay unchanged)\nLaptop: once --config RECIPIENT.json | status --config RECIPIENT.json\nPrivate configs pin the approved SSH alias, installed tool, queue and project roots. Requests persist offline; use existing homes for later versions. See docs/DEVICE_SYNC.md.');
+ const o=options(args),role=['request','promote','serve'].includes(o.command)?'desktop':'laptop';
  const file=o.config??path.join(code,'.paperfocus/device-sync/reading-producer.json'),c=await config(file,role);
  if(o.command==='request')return console.log(JSON.stringify(await requestLink(c,o.workspace,o.project,o['main-file'])));
+ if(o.command==='promote'){if(!o.file)throw Error('Provide --file with a small version-1 files/roots plan.');return console.log(JSON.stringify(await requestPromotion(c,o.workspace,o.project,json(await readSyncBytes(o.file,12000)))));}
  if(o.command==='serve'){
   if(o.action==='list')return console.log(JSON.stringify(await pendingLinks(c)));
   if(!hash.test(o.id))throw Error('Choose an exact inbox key.');
-  if(o.action==='get'){const b=await prepareLink(c,o.id);if(o.part==='plan')process.stdout.write(bytes(b.plan));else if(o.part==='packet')process.stdout.write(bytes(b.snapshot));else throw Error('Unknown part.');return;}
+  if(o.action==='get'){if(o.part==='selection'){process.stdout.write(bytes(await promotionOffer(c,o.id)));return;}const b=await prepareLink(c,o.id);if(o.part==='plan')process.stdout.write(bytes(b.plan));else if(o.part==='packet')process.stdout.write(bytes(b.snapshot));else throw Error('Unknown part.');return;}
   if(o.action==='ack'){let raw='';for await(const chunk of process.stdin){raw+=chunk;if(raw.length>20000)throw Error('Receipt too large.');}return console.log(JSON.stringify(await acknowledgeLink(c,o.id,JSON.parse(raw))));}
   throw Error('Unknown inbox action.');
  }
@@ -205,4 +257,7 @@ async function main(args){
   const target=await guardedTarget(c.workspace,statusName,true),old=await optional(target);await saveGuardedFile(c.workspace,statusName,old?syncHash(old):'',bytes(result),40000);console.log(JSON.stringify(result));
  }finally{await release();}
 }
-if(process.argv[1]&&path.resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase())main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1;});
+// Aalto's /u home alias resolves to /m/home. Compare actual script paths so a
+// valid CLI invocation cannot silently become an import-only no-op.
+const invoked=process.argv[1]?await realpath(process.argv[1]).catch(()=>undefined):undefined;
+if(invoked&&(await realpath(fileURLToPath(import.meta.url))).toLowerCase()===invoked.toLowerCase())main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1;});

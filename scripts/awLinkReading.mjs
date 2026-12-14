@@ -75,7 +75,7 @@ export async function linkReading(flags){
  const sync=await autoSyncCycle(home,plan.projectId,{checkNow:true});
  await registerLinkedWorkspace(control,home,plan.projectId);
  const code=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
- let scheduler='not-installed',shortcut;
+ let scheduler='not-installed';
  if(process.platform==='win32'){
   const r=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(code,'scripts/installSyncTask.ps1'),'-WorkspacePath',home,'-ProjectId',plan.projectId],{encoding:'utf8',windowsHide:true,timeout:30000});
   if(r.status!==0)throw Error('Copy/pair retained, but scheduler setup needs attention: '+(r.stderr||r.error?.message));
@@ -84,12 +84,9 @@ export async function linkReading(flags){
    const start=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',`Start-ScheduledTask -TaskName '${worker.task}'`],{encoding:'utf8',windowsHide:true,timeout:10000});
    if(start.status!==0)throw Error('Worker installed but immediate start failed; inspect scheduled task: '+worker.task);
   }
-  const installShortcut=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-File',path.join(code,'scripts/installReadingShortcut.ps1'),'-WorkspacePath',home,'-Name',clone.project.name.slice(0,75)],{encoding:'utf8',windowsHide:true,timeout:15000});
-  if(installShortcut.status!==0)throw Error('Reading link retained; shortcut installation needs attention: '+(installShortcut.stderr||installShortcut.error?.message));
-  shortcut=installShortcut.stdout.trim();
   scheduler=worker.shared?'shared':'installed';
  }
- return {...result,committed:true,peerId:peer.id,cloneReceipt:copied,journalsEnrolled:true,scheduler,shortcut,projectChooserRegistered:true,sync,note:'Reading scope only. No full-history acknowledgement or research execution. Open from the normal project chooser or shortcut; retain packet and receipts.'};
+ return {...result,committed:true,peerId:peer.id,cloneReceipt:copied,journalsEnrolled:true,scheduler,projectChooserRegistered:true,sync,note:'Reading scope only. No full-history acknowledgement or research execution. Open Active Writing and choose the project from the folder menu; retain packet and receipts.'};
 }
 if(process.argv[1]&&path.resolve(process.argv[1]).toLowerCase()===fileURLToPath(import.meta.url).toLowerCase()){
  if(process.argv.includes('--help'))console.log('Batch laptop first-copy setup for a staged desktop reading baseline. Preview, inspect, then repeat with --review HASH --commit. No service required.\nnode scripts/awLinkReading.mjs --workspace CONTROL_HOME --packet BASELINE.json --link-plan LINK-PLAN.json --destination NEW_HOME --host APPROVED_SSH_ALIAS\nOnly explicitly authorized host/data scopes. Copies existing gate, pins peer, enrolls existing journals, enables reading/comments, installs the Windows worker and checks saved sync. Does not fetch raw archives, execute code or replace an occupied home. Retry after inspecting partial receipts; never delete them.');

@@ -1,5 +1,9 @@
 # Research workflow for Active Writing
 
+This is a command reference. Start with `AGENTS.md` and its Research task module;
+read the quick start and relevant command sections here, not this entire manual
+or unrelated writing, storage and sync guides on every research turn.
+
 For an optional outside review, see [OUTSIDE_REVIEW.md](OUTSIDE_REVIEW.md).
 No external reviewer or permission to send research is configured by default.
 

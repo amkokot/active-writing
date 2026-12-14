@@ -42,6 +42,22 @@ export function deleteSourceText(text: string, start: number, end: number, direc
 export function editableCaret(root: HTMLElement): number | undefined {
   const selection = root.ownerDocument.defaultView?.getSelection();
   if (!selection?.isCollapsed || !selection.focusNode || !root.contains(selection.focusNode)) return undefined;
+  // Our source surface uses only inline spans, text and explicit BRs. Counting
+  // preceding siblings avoids cloning a long proof's DOM on every input event.
+  // Native DIV/P paste structures retain the original serialization fallback.
+  if (root.matches('.source-chunks') && !root.querySelector('div,p')) {
+    let node: Node = selection.focusNode;
+    let offset = node.nodeType === 3
+      ? Math.min(selection.focusOffset, node.textContent?.length ?? 0)
+      : editableText(node) === '' ? 0
+      : Array.from(node.childNodes).slice(0, selection.focusOffset).reduce((sum, child) => sum + editableText(child).length, 0);
+    while (node !== root) {
+      for (let sibling = node.previousSibling; sibling; sibling = sibling.previousSibling) offset += editableText(sibling).length;
+      if (!node.parentNode) return undefined;
+      node = node.parentNode;
+    }
+    return offset;
+  }
   const range = root.ownerDocument.createRange();
   range.selectNodeContents(root); range.setEnd(selection.focusNode, selection.focusOffset);
   return editableText(range.cloneContents()).length;
@@ -69,6 +85,24 @@ export function editableRangeAt(root: HTMLElement, offset: number) {
   else if (node) { if (remaining) range.setStartAfter(node); else range.setStartBefore(node); }
   else { range.selectNodeContents(root); range.collapse(false); }
   range.collapse(true); return range;
+}
+/** Map many offsets with one text walk, rather than rescanning the entire
+ * proof for every gutter line. Preserve editableRangeAt's boundary semantics. */
+export function editableRangesAt(root: HTMLElement, offsets: readonly number[]) {
+  const doc=root.ownerDocument,last=root.lastChild,total=editableText(root).length;
+  const walker=doc.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{acceptNode:node=>node.nodeType===3||(node as Element).tagName==='BR'?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP});
+  let node=walker.nextNode(),consumed=0,length=node?editableText(node).length:0;
+  const ranges:Range[]=new Array(offsets.length);
+  for(const item of offsets.map((offset,index)=>({offset:Math.max(0,offset),index})).sort((a,b)=>a.offset-b.offset)){
+    const range=doc.createRange();
+    if(item.offset>=total&&last instanceof Element&&last.matches('.source-chunk[data-empty=true]')){range.setStart(last,0);range.collapse(true);ranges[item.index]=range;continue;}
+    while(node&&!(item.offset-consumed<=length&&(node.nodeType===3||length>0))){consumed+=length;node=walker.nextNode();length=node?editableText(node).length:0;}
+    if(node?.nodeType===3)range.setStart(node,Math.min(item.offset-consumed,node.textContent?.length??0));
+    else if(node){if(item.offset>consumed)range.setStartAfter(node);else range.setStartBefore(node);}
+    else{range.selectNodeContents(root);range.collapse(false);}
+    range.collapse(true);ranges[item.index]=range;
+  }
+  return ranges;
 }
 export function restoreEditableCaret(root: HTMLElement, offset: number) {
   const range = editableRangeAt(root,offset), selection = root.ownerDocument.defaultView?.getSelection();

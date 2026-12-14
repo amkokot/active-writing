@@ -51,12 +51,12 @@ test('gutter layout waits for a typing pause, has a bounded deadline and cancels
 test('closing a hidden comment inspector restores the visible passage through zero-size layout and repeated reflow',()=>{
   const names=['window','document','ResizeObserver','requestAnimationFrame','cancelAnimationFrame'] as const;
   const previous=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
-  let resize=()=>{},serial=0,shown=true,width=600,documentY=380;
+  let resize=()=>{},serial=0,shown=true,width=600,documentY=380,scans=0;
   const frames=new Map<number,FrameRequestCallback>(),events=new Map<string,()=>void>();
   const rect=()=>({top:documentY-pane.scrollTop+50,bottom:documentY-pane.scrollTop+250});
   const element={getBoundingClientRect:rect,isConnected:true};
   const pane={scrollTop:400,get clientWidth(){return shown?width:0;},get clientHeight(){return shown?500:0;},getClientRects:()=>shown?[{}]:[],
-    getBoundingClientRect:()=>({top:50}),querySelectorAll:()=>[element],contains:(item:unknown)=>item===element,
+    getBoundingClientRect:()=>({top:50}),querySelectorAll:()=>{scans++;return[element]},contains:(item:unknown)=>item===element,
     addEventListener:(name:string,fn:()=>void)=>events.set(name,fn),removeEventListener:(name:string)=>events.delete(name)};
   const flush=()=>{while(frames.size){const batch=[...frames.values()];frames.clear();for(const fn of batch)fn(0);}};
   const surface={addEventListener(){},removeEventListener(){}};
@@ -70,6 +70,13 @@ test('closing a hidden comment inspector restores the visible passage through ze
     width=600;documentY=380;resize();flush();assert.equal(pane.scrollTop,400);
     pane.scrollTop=450;events.get('scroll')?.();flush();
     shown=false;pane.scrollTop=0;resize();flush();shown=true;resize();flush();assert.equal(pane.scrollTop,450,'A deliberate new reading position becomes the next return point');
+    const beforeScans=scans;
+    for(let i=0;i<30;i++){pane.scrollTop++;events.get('scroll')?.();flush();}
+    assert.equal(scans,beforeScans,'Native scroll frames must not rescan all paragraph rectangles');
+    // A real wheel gesture wins over concurrent reflow instead of being pulled back.
+    (events.get('wheel') as unknown as (e:Event)=>void)({type:'wheel'} as Event);
+    const userPosition=pane.scrollTop;width=950;documentY+=120;resize();flush();
+    assert.equal(pane.scrollTop,userPosition,'Resize anchoring must not fight active manual scrolling');
     close();assert.equal(events.size,0);assert.equal(frames.size,0);
   }finally{for(const name of names){const descriptor=previous.get(name);if(descriptor)Object.defineProperty(globalThis,name,descriptor);else Reflect.deleteProperty(globalThis,name);}}
 });

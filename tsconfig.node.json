@@ -1,5 +1,6 @@
 {
   "files": [
+    "src/previewUpdates.ts",
     "scripts/awSyncPoolScope.ts",
     "scripts/awSyncPool.ts",
     "scripts/awMonitor.ts",
@@ -89,6 +90,8 @@
     "src/paperAppearance.ts",
     "src/headingHierarchy.ts",
     "src/paneZoom.ts",
+    "src/directPan.ts",
+    "src/chromePreferences.ts",
     "src/editorGeometry.ts",
     "src/references.ts",
     "src/pdfLinks.ts",

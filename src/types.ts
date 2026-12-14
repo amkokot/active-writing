@@ -586,6 +586,8 @@ export interface CompileResult {
   corpusRevision?: string;
   mode: CompileMode;
   success: boolean;
+  /** Usable PDF produced despite recoverable LaTeX errors. */
+  recovered?: boolean;
   pdfUrl?: string;
   durationMs: number;
   compiledAt: string;

@@ -33,7 +33,9 @@ export function useReadingLayout(ref: RefObject<HTMLElement | null>) {
 
 /** One binding per mounted pane; exported for layout lifecycle regressions. */
 export function bindReadingLayout(pane: HTMLElement) {
-    let width = pane.clientWidth, height = pane.clientHeight, frame = 0, scrollFrame = 0;
+    let width = pane.clientWidth, height = pane.clientHeight, frame = 0;
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastScrollTop = pane.scrollTop, manualUntil = 0;
     let hidden = !readingPaneVisible(pane);
     let anchor: { element: HTMLElement; offset: number; scrolled: boolean } | undefined;
     const capture = () => {
@@ -42,9 +44,10 @@ export function bindReadingLayout(pane: HTMLElement) {
       const element = [...pane.querySelectorAll<HTMLElement>("[data-paragraph-id], [data-preview-paragraph], [data-notebook-entry]")]
         .find(item => item.getBoundingClientRect().bottom > top + 8 && item.getBoundingClientRect().top < top + pane.clientHeight);
       anchor = element ? { element, offset: element.getBoundingClientRect().top - top, scrolled: pane.scrollTop > 0 } : undefined;
+      lastScrollTop = pane.scrollTop;
     };
     const changed = () => {
-      cancelAnimationFrame(scrollFrame); scrollFrame = 0;
+      clearTimeout(scrollTimer);
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -52,7 +55,7 @@ export function bindReadingLayout(pane: HTMLElement) {
         if (!hidden && width === pane.clientWidth && height === pane.clientHeight) return;
         hidden = false;
         width = pane.clientWidth; height = pane.clientHeight;
-        if (anchor?.scrolled && anchor.element.isConnected && pane.contains(anchor.element)) {
+        if (performance.now() >= manualUntil && anchor?.scrolled && anchor.element.isConnected && pane.contains(anchor.element)) {
           const offset = anchor.element.getBoundingClientRect().top - pane.getBoundingClientRect().top;
           pane.scrollTop += readingAnchorAdjustment(anchor.offset, offset);
         }
@@ -63,16 +66,24 @@ export function bindReadingLayout(pane: HTMLElement) {
       if (!readingPaneVisible(pane)) { hidden = true; return; }
       // A resize-induced scroll must not replace the pre-resize anchor.
       if (hidden || width !== pane.clientWidth || height !== pane.clientHeight) changed();
-      else if (!scrollFrame) scrollFrame = requestAnimationFrame(() => {
-        scrollFrame = 0;
-        if (!readingPaneVisible(pane)) { hidden = true; return; }
-        if (hidden || width !== pane.clientWidth || height !== pane.clientHeight) changed();
-        else capture();
-      });
+      else {
+        // Native scrolling already moved the content. Update the old anchor by
+        // that exact delta without scanning/laying out the manuscript per frame.
+        if (anchor) { anchor.offset -= pane.scrollTop - lastScrollTop; anchor.scrolled = pane.scrollTop > 0; }
+        lastScrollTop = pane.scrollTop;
+        clearTimeout(scrollTimer); scrollTimer = setTimeout(capture, 100);
+      }
+    };
+    const manual = (event: Event) => {
+      // Only scrollbar dragging counts; clicking source text must still allow
+      // the normal hide/show restoration when a comment inspector opens.
+      if (event.type === "pointerdown" && event.target !== pane) return;
+      manualUntil = performance.now() + 250;
     };
     const observer = new ResizeObserver(changed);
     observer.observe(pane); capture();
     pane.addEventListener("scroll", scrolled, { passive: true });
+    for (const event of ["wheel", "touchmove", "pointerdown"]) pane.addEventListener(event, manual, { passive: true });
     window.addEventListener("resize", changed); document.addEventListener("fullscreenchange", changed);
-    return () => { cancelAnimationFrame(frame); cancelAnimationFrame(scrollFrame); observer.disconnect(); pane.removeEventListener("scroll", scrolled); window.removeEventListener("resize", changed); document.removeEventListener("fullscreenchange", changed); };
+    return () => { cancelAnimationFrame(frame); clearTimeout(scrollTimer); observer.disconnect(); pane.removeEventListener("scroll", scrolled); for (const event of ["wheel", "touchmove", "pointerdown"]) pane.removeEventListener(event, manual); window.removeEventListener("resize", changed); document.removeEventListener("fullscreenchange", changed); };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { settledLayoutSchedule } from "../editorGeometry";
-import { editableRangeAt } from "../editableText";
+import { editableRangesAt } from "../editableText";
 import { sourceLineStarts } from "../sourceLines";
 import { textareaLineTops } from "../textareaViewport";
 
@@ -14,28 +14,34 @@ export function SourceLineNumbers({ target, text, start }: { target: RefObject<H
   useEffect(() => {
     const root = target.current;
     if (!root || start === undefined) { setRows([]); return; }
-    let frame = 0, visible = true;
+    let frame = 0, visible = false;
     const pending = settledLayoutSchedule(() => {
       if (!visible) return;
       frame = requestAnimationFrame(() => {
+        if (!visible) return;
         const text = latestText.current;
         const bounds = root.getBoundingClientRect(), scale = root.offsetWidth ? bounds.width / root.offsetWidth : 1;
         if (root instanceof HTMLTextAreaElement) {
           setRows(textareaLineTops(root).map((top, index) => ({ number: start + index, top }))); return;
         }
-        setRows(sourceLineStarts(text).map((offset, index) => {
-          const range = editableRangeAt(root, Math.min(offset, Math.max(0, text.length - 1)));
-          const rect = range.getClientRects()[0];
-          return {number: start + index, top: root.offsetTop + (rect ? (rect.top - bounds.top) / (scale || 1) : index * (parseFloat(getComputedStyle(root).lineHeight) || 24))};
+        const starts=sourceLineStarts(text),ranges=editableRangesAt(root,starts.map(offset=>Math.min(offset,Math.max(0,text.length-1))));
+        const fallbackLine=parseFloat(getComputedStyle(root).lineHeight)||24,top=root.offsetTop;
+        setRows(starts.map((_offset, index) => {
+          const rect = ranges[index].getClientRects()[0];
+          return {number: start + index, top: top + (rect ? (rect.top - bounds.top) / (scale || 1) : index * fallbackLine)};
         }));
       });
     });
-    const measure = () => pending.request();
+    const measure = () => { if (visible) pending.request(); };
     schedule.current = measure;
     const observer = new ResizeObserver(measure), mutations = new MutationObserver(measure);
     const scrolled = () => setScroll(root instanceof HTMLTextAreaElement ? root.scrollTop : 0);
     root.addEventListener("scroll", scrolled); scrolled();
-    const visibility = new IntersectionObserver(entries => { visible = entries[0]?.isIntersecting ?? true; if (visible) measure(); });
+    const visibility = new IntersectionObserver(entries => {
+      visible = entries.at(-1)?.isIntersecting ?? false;
+      if (visible) measure();
+      else { pending.cancel(); cancelAnimationFrame(frame); }
+    });
     visibility.observe(root);
     // Caret/chunk data attributes change on every key; they don't alter line geometry.
     observer.observe(root); mutations.observe(root, {childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class", "style"]}); measure();

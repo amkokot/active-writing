@@ -43,3 +43,9 @@ test('removing several scopes signals all of them before waiting for the first s
  await pool.reconcile(scopes);const closing=pool.reconcile([]);await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(signalled,['one','two']);finishFirst();await closing;assert.equal(pool.status().length,0);
 });
+
+test("explicit notebook enrollment upgrades only the requested existing lane",()=>{
+ const original=[scope('a',true),scope('b',true)],next=updateReadingPool(original,scope('a'),false,true);
+ assert.deepEqual(next,[scope('a',false),scope('b',true)]);assert.equal(original[0].fastOnly,true);
+ assert.deepEqual(updateReadingPool(next,scope('a'),false,true),next);
+});

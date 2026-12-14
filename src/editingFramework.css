@@ -18,6 +18,11 @@
   min-width: 0;
 }
 .manuscript-scroll, .preview-canvas, .theme-workspace, .research-notebook { overflow-anchor: none; }
+/* Allow direction changes within one trackpad gesture on document panes.
+   Keep native momentum/zoom; unsupported browsers retain native scrolling. */
+.manuscript-scroll, .preview-canvas, .pdf-canvas-scroll {
+  scroll-axis-lock: none;
+}
 .manuscript-scroll, .preview-canvas { padding: var(--aw-pane-gutter) var(--aw-pane-gutter) 70px; }
 .preview-canvas { container: preview-reader / inline-size; }
 .preview-page {

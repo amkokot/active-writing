@@ -1,6 +1,7 @@
 // One private SSH stdio channel. No port, shell requests or notebook execution.
 import {spawnOwnedSsh} from './ownedProcess.ts';
 import {watch,type FSWatcher} from 'node:fs';
+import {stat} from 'node:fs/promises';
 import path from 'node:path';
 import type {Readable,Writable} from 'node:stream';
 import {getProject} from './projects.ts';
@@ -34,18 +35,22 @@ async function line(output:Writable,value:unknown){
 export async function watchReadingFiles(home:string,id:string,changed:()=>void,inventory?:Inventory){
  const root=(await getProject(home,id)).root,folders=new Set([root,projectDataPath(home,id)]);
  for(const item of (inventory??await readingInventory(home,id,true)).items)if(item.key.startsWith('source/'))folders.add(path.dirname(path.join(root,item.key.slice(7))));
- const handles:FSWatcher[]=[];let timer:ReturnType<typeof setTimeout>|undefined;
- const signal=()=>{if(timer)clearTimeout(timer);timer=setTimeout(()=>{timer=undefined;changed();},300);};
+ const handles:FSWatcher[]=[];let timer:ReturnType<typeof setTimeout>|undefined,closed=false,unknown=false;
+ const pending=new Set<string>(),gate=readingEventGate();
+ const signal=(file?:string)=>{if(closed)return;if(file)pending.add(file);else unknown=true;if(timer)clearTimeout(timer);timer=setTimeout(()=>{
+  timer=undefined;const files=[...pending];pending.clear();const force=unknown;unknown=false;
+  void (async()=>{let dirty=force;for(const file of files){let stamp:string;try{const s=await stat(file);stamp=[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':');}catch{stamp='missing';}if(gate(file,stamp))dirty=true;}if(dirty&&!closed)changed();})().catch(()=>{if(!closed)changed();});
+ },300);};
  for(const folder of folders)try{
   const assistance=folder===projectDataPath(home,id);
-  const handle=watch(folder,(_event,name)=>{if(name===null||(assistance?String(name)==='workbench.json':/\.(tex|bib|md|txt)$/i.test(String(name))))signal();});
+  const handle=watch(folder,(_event,name)=>{if(name===null)signal();else if(assistance?String(name)==='workbench.json':/\.(tex|bib|md|txt)$/i.test(String(name)))signal(path.join(folder,String(name)));});
   handle.on('error',()=>{handle.close();signal();});handles.push(handle);
  }catch{/* Missing directories/unsupported NFS notifications use the five-second fallback. */}
- return ()=>{if(timer)clearTimeout(timer);for(const handle of handles)handle.close();};
+ return ()=>{closed=true;if(timer)clearTimeout(timer);pending.clear();for(const handle of handles)handle.close();};
 }
 
 export async function serveReadingStream(home:string,id:string,input:Readable,output:Writable,notifications=true){
- let closeWatch:(()=>void)|undefined;
+ let closeWatch:(()=>void)|undefined,watchKey:string|undefined,watchRefresh=0;
  try{for await(const envelope of readingFrames(input)){
   if(!envelope||Object.keys(envelope).some(k=>!['id','request'].includes(k))||!Number.isSafeInteger(envelope.id)||envelope.id<1)throw Error('Invalid reading stream envelope.');
   try{
@@ -53,7 +58,8 @@ export async function serveReadingStream(home:string,id:string,input:Readable,ou
    const reply=await handleReadingMessage(home,id,envelope.request);
    await line(output,{id:envelope.id,reply});
    if(notifications&&envelope.request.action==='reading-inventory'){
-    closeWatch?.();closeWatch=await watchReadingFiles(home,id,()=>{void line(output,{event:'changed'}).catch(()=>input.destroy());},envelope.request.fastOnly?reply.inventory:undefined);
+    const key=readingWatchKey(reply.inventory);
+    if(key!==watchKey||Date.now()>=watchRefresh){closeWatch?.();closeWatch=await watchReadingFiles(home,id,()=>{void line(output,{event:'changed'}).catch(()=>input.destroy());},reply.inventory);watchKey=key;watchRefresh=Date.now()+60000;}
    }
   }catch(error){await line(output,{id:envelope.id,error:(error as Error).message.slice(0,2000)});}
  }}finally{closeWatch?.();}
@@ -95,3 +101,8 @@ export async function openReadingStream(home:string,id:string,peerId:string,chan
  };
  return {...channel,runner};
 }
+
+/** Same folder set needs no watcher teardown after each inventory. */
+export function readingWatchKey(inventory:Inventory){return [...new Set(inventory.items.filter(i=>i.key.startsWith('source/')).map(i=>path.posix.dirname(i.key)))].sort().join('\n');}
+/** Duplicate filesystem notifications must not become full sync passes. */
+export function readingEventGate(){const seen=new Map<string,string>();return (file:string,stamp:string)=>{if(seen.has(file)&&seen.get(file)===stamp)return false;if(seen.size>=4096&&!seen.has(file))seen.delete(seen.keys().next().value!);seen.set(file,stamp);return true;};}

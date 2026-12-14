@@ -21,7 +21,7 @@ export async function seedFocusedBuild(previous: string, output: string) {
 }
 
 export function compilationCommand(engine: string | undefined, input: string, output: string, draft = false, force = false) {
-  const common = ["-file-line-error", "-interaction=nonstopmode", "-halt-on-error", "-synctex=1", "-recorder"];
+  const common = ["-file-line-error", "-interaction=nonstopmode", "-synctex=1", "-recorder"];
   return draft
     ? { command: engine === "xelatex" ? "xelatex" : engine === "lualatex" ? "lualatex" : "pdflatex", args: ["-no-shell-escape", ...common, `-output-directory=${output}`, input] }
     : { command: "latexmk", args: ["-norc", engine === "xelatex" ? "-xelatex" : engine === "lualatex" ? "-lualatex" : "-pdf", "-latexoption=-no-shell-escape", ...common, ...(force ? ["-g"] : []), `-outdir=${output}`, input] };
@@ -86,4 +86,14 @@ export async function dependenciesUnchanged(dependencies: BuildDependency[] | un
     checked.forEach((item, index) => Object.assign(dependencies[index], item));
     return true;
   } catch { return false; }
+}
+
+/** A failed command may still finish a new, usable PDF. Never promote an old
+ * artifact or one left by a fatal/incomplete TeX run into a recovered build. */
+export function compilationOutcome(code: number, pdfExists: boolean, freshPdf: boolean, log: string) {
+  const fatal = /Emergency stop|Fatal error occurred|no output PDF file produced|TeX capacity exceeded/i.test(log);
+  const completed = /Output written on [\s\S]*?\(\d+ pages?[,)]/i.test(log);
+  const errors = /^! |^.*?:\d+: (?!LaTeX Warning|Package .*? Warning).*|(?:LaTeX|Package [^\n]+) Error:/m.test(log);
+  const recovered = pdfExists && freshPdf && completed && !fatal && (code !== 0 || errors);
+  return { success: pdfExists && !fatal && (code === 0 && !errors || recovered), recovered };
 }

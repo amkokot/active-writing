@@ -1,13 +1,16 @@
+import {hasWriteupList,parseWriteups,writeupReadingPair,type WriteupList} from '../currentWriteups';
+import {cellText,type ExperimentCell} from '../experiments';
 import {FileLocationButton} from './FileLocationButton';
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, FileText, Link, Plus, Presentation } from "lucide-react";
 import { useDismissibleLayer } from "../useDismissibleLayer";
 import { isPersonalNote, manuscriptDisplayLabel, manuscriptPurpose, manuscriptVersionLabel, nextManuscriptVersion, manuscriptRoles, manuscriptPurposeLabels, pinnedManuscripts, manuscriptLink, type ManuscriptKind } from "../manuscripts";
-import type { ManuscriptNode, ManuscriptPurpose, ProjectDocument } from "../types";
+import type { ManuscriptNode, ManuscriptPurpose, ProjectDocument, NotebookEntry } from "../types";
 import type {RecentManuscript} from '../recentManuscript';
 
-export function ManuscriptSwitcher({ document, disabled, getSourceFile, onSelect, onCreate, onVersion, onPurpose, onPin, onPinSlides, section, onSectionFile, recent, followRecent, onFollowRecent, onRefreshRecent }: {
+export function ManuscriptSwitcher({ document, entries = [], disabled, getSourceFile, onSelect, onCreate, onVersion, onPurpose, onPin, onPinSlides, section, onSectionFile, recent, followRecent, onFollowRecent, onRefreshRecent }: {
   recent?:RecentManuscript;followRecent?:boolean;onFollowRecent?:(value:boolean)=>void;onRefreshRecent?:()=>Promise<unknown>;
+  entries?: NotebookEntry[];
   document: ProjectDocument; disabled: boolean; onSelect: (file: string) => Promise<unknown>;
   getSourceFile?: () => string;
   onCreate: (file: string, title: string, kind: ManuscriptKind) => Promise<unknown>;
@@ -34,7 +37,23 @@ export function ManuscriptSwitcher({ document, disabled, getSourceFile, onSelect
     try { await action(); if (close) { setOpen(false); setCreating(false); setSectionForm(false); setVersioning(false); } }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
   }
-  const pins = pinnedManuscripts(document.project, roots);
+  const owners=entries.filter(hasWriteupList),owner=owners.length===1?owners[0]:undefined;
+  const ownerKey=owner?`${document.project.id}:${owner.id}:${owner.experimentNotebookId??owner.id}:${owner.readingListCellId??"aw-current-writeups"}`:"";
+  const [reading,setReading]=useState<{key:string;list:WriteupList}>();
+  useEffect(()=>{
+    if(!open||!owner)return;
+    const controller=new AbortController();
+    const query=new URLSearchParams({projectId:document.project.id,entryId:owner.id,owner:owner.experimentNotebookId??owner.id,cellId:owner.readingListCellId??"aw-current-writeups"});
+    void fetch('/api/paperfocus/research/cell?'+query,{signal:controller.signal}).then(async response=>{
+      const value=await response.json();if(!response.ok)throw Error(value.error||"Reading links could not be loaded.");
+      const list=parseWriteups(cellText(value.cell as ExperimentCell));if(!controller.signal.aborted)setReading({key:ownerKey,list});
+    }).catch(reason=>{if(!controller.signal.aborted)setError((reason as Error).message);});
+    return()=>controller.abort();
+  },[open,ownerKey]);
+  const pair=reading?.key===ownerKey?writeupReadingPair(reading.list,document.project.mainFile,roots):undefined;
+  const projectPins=pinnedManuscripts(document.project,roots);
+  // While a report's list loads, don't offer a stale project-wide overview.
+  const pins:Partial<Record<ManuscriptPurpose,string>>=pair?{overview:pair.overview,notes:pair.notes}:owner&&reading?.key!==ownerKey?{}:projectPins;
   const personalNotes = roots.filter(file => isPersonalNote(document.project, file));
   const decks=(document.slideFiles??[]).filter(file=>roots.includes(file));
   const currentDeck=decks.includes(document.project.slideDeck??'')?document.project.slideDeck:decks.length===1?decks[0]:undefined;
@@ -77,6 +96,7 @@ export function ManuscriptSwitcher({ document, disabled, getSourceFile, onSelect
             <small>Open a deck, then use New version below to make an iteration.</small>
           </div></details>
         </div>}
+        {pair&&<small>For this report · {pair.title}</small>}
         {manuscriptRoles.filter(role => pins[role]).map(role => <div className="manuscript-pin-actions" key={role}>
           <button className="manuscript-pin-document" disabled={disabled} aria-pressed={pins[role] === document.project.mainFile} title={pins[role]} onClick={() => void perform(() => onSelect(pins[role]!))}><span><strong>{manuscriptPurposeLabels[role]}</strong><small>{pins[role]}</small></span>{pins[role] === document.project.mainFile && <Check size={14} />}</button>
           <button className="manuscript-copy-link" disabled={disabled} title="Copy local Aw link (not a public sharing link)" aria-label={`Copy ${manuscriptPurposeLabels[role]} Aw link`} onClick={() => { void navigator.clipboard.writeText(manuscriptLink(window.location.href, document.project.id, pins[role]!, document.revision)).then(() => setCopied(role)).catch(() => setError("Could not copy the link.")); }}>{copied === role ? <Check size={14} /> : <Link size={14} />}</button>

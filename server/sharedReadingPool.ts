@@ -21,10 +21,10 @@ export async function readReadingPool(file: string) {
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 100_000) throw new Error("Choose ordinary bounded reading pool settings.");
   return validateReadingPool(JSON.parse(await readFile(file, "utf8")));
 }
-export function updateReadingPool(scopes: ReadingPoolScope[], wanted: ReadingPoolScope, remove = false) {
+export function updateReadingPool(scopes: ReadingPoolScope[], wanted: ReadingPoolScope, remove = false, setMode = false) {
   validateReadingPool({ version: 1, scopes }); validateReadingPool({ version: 1, scopes: [wanted] });
   const key = readingPoolKey(wanted), exists = scopes.some(scope => readingPoolKey(scope) === key);
-  const next = remove ? scopes.filter(scope => readingPoolKey(scope) !== key) : exists ? scopes : [...scopes, wanted];
+  const next = remove ? scopes.filter(scope => readingPoolKey(scope) !== key) : exists ? setMode ? scopes.map(scope => readingPoolKey(scope) === key ? wanted : scope) : scopes : [...scopes, wanted];
   validateReadingPool({ version: 1, scopes: next }); return next;
 }
 /** One JS runtime, existing per-home/per-project save guards and SSH channels.

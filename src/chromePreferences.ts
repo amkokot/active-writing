@@ -7,6 +7,8 @@ export interface ChromePreferences {
   automaticCompilation: boolean;
   sectionPdf: boolean;
   interfaceSize: "auto" | "compact" | "comfortable" | "large";
+  browserPinch?: boolean;
+  nativePan?: boolean;
   compactAwLinks: boolean;
   commentColumn: boolean;
   spelling: boolean;
@@ -14,7 +16,7 @@ export interface ChromePreferences {
 }
 
 export const chromePreferencesKey = "active-writing.chrome.v1";
-export const defaultChromePreferences: ChromePreferences = { autoHideTopbar: false, hideTopbarByDefault: false, sidebarPinned: false, theme: "light", darkPdf: false, automaticCompilation: false, sectionPdf: false, interfaceSize: "auto", compactAwLinks: true, commentColumn: true, spelling:true, latexCompletion:true };
+export const defaultChromePreferences: ChromePreferences = { autoHideTopbar: false, hideTopbarByDefault: false, sidebarPinned: false, theme: "light", darkPdf: false, automaticCompilation: false, sectionPdf: false, interfaceSize: "auto", browserPinch: false, nativePan: false, compactAwLinks: true, commentColumn: true, spelling:true, latexCompletion:true };
 
 // These are app-wide appearance choices, not part of a paper or its saved work.
 export function loadChromePreferences(storage?: Pick<Storage, "getItem">): ChromePreferences {
@@ -26,7 +28,7 @@ export function loadChromePreferences(storage?: Pick<Storage, "getItem">): Chrom
       theme: saved?.theme === "dark" ? "dark" : "light", darkPdf: saved?.darkPdf === true, automaticCompilation: saved?.automaticCompilation === true,
       // Retired: separate TeX jobs per section were slower on long papers.
       // Keep the field for old saved settings, but always use continuous PDFs.
-      sectionPdf: false, commentColumn: saved?.commentColumn !== false, spelling:saved?.spelling!==false, latexCompletion:saved?.latexCompletion!==false,
+      sectionPdf: false, browserPinch: saved?.browserPinch === true, nativePan: saved?.nativePan === true, commentColumn: saved?.commentColumn !== false, spelling:saved?.spelling!==false, latexCompletion:saved?.latexCompletion!==false,
       interfaceSize: ["compact", "comfortable", "large"].includes(saved?.interfaceSize) ? saved.interfaceSize : "auto", compactAwLinks: saved?.compactAwLinks !== false };
   } catch { return { ...defaultChromePreferences }; }
 }

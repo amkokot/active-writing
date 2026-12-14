@@ -124,6 +124,9 @@ async function inventory(root: string) {
   }
   for (const name of rootFiles) await add(name);
   await add('AGENTS.md','distribution/AGENTS.md');
+  for (const task of ['RESEARCH','WRITING','EXPERIMENTS','SYNC','STORAGE','MAINTENANCE','DEVELOPMENT']) {
+    await add(`docs/agent-guidance/${task}.md`,`distribution/agent-guidance/${task}.md`);
+  }
   await add('CLAUDE.md','distribution/CLAUDE.md');
   await add('docs/ASSISTANT_SETUP.md','distribution/ASSISTANT_SETUP.md');
   for (const name of guides) await add(`docs/${name}`,publicGuides.has(name)?`distribution/${name}`:`docs/${name}`);

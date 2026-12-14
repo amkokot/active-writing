@@ -7,7 +7,7 @@ import type { AppState, AttentionTask, RewriteSession, WorkbenchData, WorkbenchS
 import { emptyWorkbench, receiveWorkbench, reconcileWorkbench, restoreWorkbenchDraft, rewriteSourceMatches, workbenchData, workbenchSync } from "../src/workbench.ts";
 import { freshTurbo } from "../src/turbo.ts";
 import { registerProject } from "./projects.ts";
-import { readWorkbench, validateWorkbench, writeWorkbench, WorkbenchConflict } from "./workbenchStore.ts";
+import { readWorkbench, validateWorkbench, writeWorkbench, WorkbenchConflict, workbenchByteLimit } from "./workbenchStore.ts";
 import { latexPlugin } from "./latexPlugin.ts";
 import { reopenAttentionTask } from "../src/attention.ts";
 
@@ -166,8 +166,8 @@ test("invalid, duplicate and corrupt saved work is refused without overwriting r
     (d: WorkbenchData) => { d.rewriteSessions[0].selectedCandidateId = "missing"; }, (d: WorkbenchData) => { d.attentionTasks[0].reply = "x".repeat(100_001); }]) {
     const invalid = data(); change(invalid); assert.throws(() => validateWorkbench(invalid));
   }
-  const oversized = data(); oversized.attentionTasks = Array.from({ length: 48 }, (_, index) => ({ ...task, id: `large-${index}`, reply: "x".repeat(90_000) }));
-  assert.throws(() => validateWorkbench(oversized), /4 MB/);
+  const oversized = data(); oversized.attentionTasks = Array.from({ length: Math.ceil(workbenchByteLimit / 90_000) }, (_, index) => ({ ...task, id: `large-${index}`, reply: "x".repeat(90_000) }));
+  assert.throws(() => validateWorkbench(oversized), new RegExp(`${workbenchByteLimit / 1_000_000} MB`));
   const { workspace, folder, project } = await fixture(); await writeWorkbench(workspace, project.id, 0, data());
   const target = path.join(workspace, ".paperfocus/project-data", project.id, "workbench.json"); const broken = "{incomplete disk content";
   await writeFile(target, broken); await assert.rejects(readWorkbench(workspace, project.id)); await assert.rejects(writeWorkbench(workspace, project.id, 1, data()));

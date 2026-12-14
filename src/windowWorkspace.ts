@@ -50,8 +50,9 @@ const recoveryFieldsPrefix = "\u0001AWFIELDS1:";
 
 /** Immutable top-level fields let typing reuse packed notebook/comment history.
  * Each saved value is still a complete, synchronous, self-contained recovery. */
-export function createStateRecoveryPacker(pack = packBrowserRecovery) {
-  const fields = new Map<string, {value: unknown; packed?: string}>();
+type RecoveryFields = Map<string, {raw: string; packed: string}>;
+export function createStateRecoveryPacker(pack = packBrowserRecovery, restored: RecoveryFields = new Map()) {
+  const fields = new Map<string, {value: unknown; packed?: string; raw?: string}>();
   return (state: AppState) => {
     const header: Array<[string, number]> = [], payload: string[] = [];
     for (const key of Object.keys(state)) {
@@ -60,12 +61,18 @@ export function createStateRecoveryPacker(pack = packBrowserRecovery) {
       if (!saved || saved.value !== value) {
         // Preserve native omission and toJSON's property-key argument.
         const raw = JSON.stringify({[key]: value});
-        saved = {value, packed: raw === "{}" ? undefined : pack(raw.slice(JSON.stringify(key).length + 2, -1))};
+        const json = raw === "{}" ? undefined : raw.slice(JSON.stringify(key).length + 2, -1);
+        // A refresh or a disk reconciliation rebuilds arrays. Match every
+        // byte before reusing a compressed field, even at the same revision.
+        const prior = saved ?? restored.get(key);
+        const packed = json === undefined ? undefined : prior?.raw === json ? prior.packed : pack(json);
+        saved = {value, packed, raw: json && json.length >= 4096 ? json : undefined};
         fields.set(key, saved);
       }
       if (saved.packed !== undefined) { header.push([key, saved.packed.length]); payload.push(saved.packed); }
     }
     for (const key of fields.keys()) if (!Object.hasOwn(state, key)) fields.delete(key);
+    restored.clear();
     return recoveryFieldsPrefix + JSON.stringify(header) + "\n" + payload.join("");
   };
 }
@@ -75,27 +82,38 @@ export function createStateRecoveryPacker(pack = packBrowserRecovery) {
  * stay in their legacy format; only this writer's recovery copies are packed. */
 export function packBrowserRecovery(raw: string): string {
   if (raw.length < 4096 || raw.length > recoveryDecodedLimit) return raw;
-  const dictionary = new Map<string, number>(), parts: string[] = [];
-  let next = 65536, word = raw[0];
-  const emit = (value: string) => {
-    const code = value.length === 1 ? value.charCodeAt(0) : dictionary.get(value)!;
-    parts.push(String.fromCharCode(code >>> 16, code & 65535));
+  // A phrase is uniquely identified by its previous code and next UTF-16
+  // unit. Avoid creating and hashing a new string for each input character.
+  // Codes may be 17 bits, so retain the full 33-bit key for collision checks.
+  const capacity = 2 ** Math.ceil(Math.log2(2 * Math.min(raw.length, recoveryDictionaryLimit - 65536)));
+  const keys = new Float64Array(capacity), codes = new Uint32Array(capacity);
+  const mask = capacity - 1, chunk = new Uint16Array(8192), parts: string[] = [];
+  let next = 65536, word = raw.charCodeAt(0), used = 0, emitted = 0;
+  const emit = (code: number) => {
+    chunk[used++] = code >>> 16;
+    chunk[used++] = code & 65535;
+    emitted += 2;
+    if (used === chunk.length) { parts.push(String.fromCharCode(...chunk)); used = 0; }
   };
   for (let i = 1; i < raw.length; i++) {
-    const letter = raw[i], joined = word + letter;
-    if (dictionary.has(joined)) word = joined;
+    const letter = raw.charCodeAt(i), joined = word * 65536 + letter;
+    let slot = (Math.imul(word, 0x9e3779b1) ^ Math.imul(letter, 0x85ebca6b)) & mask;
+    while (codes[slot] && keys[slot] !== joined) slot = (slot + 1) & mask;
+    if (codes[slot]) word = codes[slot];
     else {
       emit(word);
-      if (next < recoveryDictionaryLimit) dictionary.set(joined, next++);
+      if (emitted + recoveryPrefix.length + 32 >= raw.length) return raw;
+      if (next < recoveryDictionaryLimit) { keys[slot] = joined; codes[slot] = next++; }
       word = letter;
     }
   }
   emit(word);
+  if (used) parts.push(String.fromCharCode(...chunk.subarray(0, used)));
   const packed = recoveryPrefix + parts.join("");
   return packed.length + 32 < raw.length ? packed : raw;
 }
 
-export function unpackBrowserRecovery(raw: string, nesting = 0): string {
+export function unpackBrowserRecovery(raw: string, nesting = 0, restored?: RecoveryFields): string {
   if (nesting > 4) throw new Error("Invalid nested browser recovery.");
   if (raw.startsWith(recoveryFieldsPrefix)) {
     const split = raw.indexOf("\n", recoveryFieldsPrefix.length);
@@ -109,6 +127,7 @@ export function unpackBrowserRecovery(raw: string, nesting = 0): string {
       // Field values use raw JSON or the old bounded LZW format, never nesting.
       if (field.startsWith(recoveryFieldsPrefix)) throw new Error("Invalid nested browser recovery.");
       const decoded = unpackBrowserRecovery(field, nesting + 1); JSON.parse(decoded);
+      if (decoded.length >= 4096) restored?.set(item[0], {raw: decoded, packed: field});
       total += decoded.length; if (total > recoveryDecodedLimit) throw new Error("Browser recovery exceeds its decoded size limit.");
       parts.push(JSON.stringify(item[0]) + ":" + decoded);
     }
@@ -118,27 +137,38 @@ export function unpackBrowserRecovery(raw: string, nesting = 0): string {
   if (!raw.startsWith(recoveryPrefix)) return raw; // Existing browser records.
   const payload = raw.slice(recoveryPrefix.length);
   if (!payload.length || payload.length % 2) throw new Error("Invalid browser recovery encoding.");
-  const dictionary = new Map<number, string>(), parts: string[] = [];
-  let next = 65536, previous = "", length = 0;
+  // Each dictionary word is a contiguous range in the decoded output.
+  // Store offsets instead of allocating hundreds of thousands of strings.
+  const offsets = new Uint32Array(Math.min(payload.length / 2, 65536));
+  const lengths = new Uint32Array(offsets.length);
+  let output = new Uint16Array(Math.min(recoveryDecodedLimit, payload.length * 3));
+  let next = 65536, previous = 0, length = 0;
   for (let i = 0; i < payload.length; i += 2) {
     const code = payload.charCodeAt(i) * 65536 + payload.charCodeAt(i + 1);
-    const word = code < 65536 ? String.fromCharCode(code) : dictionary.get(code)
-      ?? (previous && code === next && next < recoveryDictionaryLimit ? previous + previous[0] : undefined);
-    if (word === undefined || code >= recoveryDictionaryLimit) throw new Error("Invalid browser recovery encoding.");
-    length += word.length;
-    if (length > recoveryDecodedLimit) throw new Error("Browser recovery exceeds its decoded size limit.");
-    parts.push(word);
-    if (previous && next < recoveryDictionaryLimit) dictionary.set(next++, previous + word[0]);
-    previous = word;
+    if (code > next || code >= recoveryDictionaryLimit || (!previous && code === next)) throw new Error("Invalid browser recovery encoding.");
+    if (previous && next < recoveryDictionaryLimit) {
+      offsets[next - 65536] = length - previous;
+      lengths[next++ - 65536] = previous + 1;
+    }
+    const size = code < 65536 ? 1 : lengths[code - 65536];
+    if (length + size > recoveryDecodedLimit) throw new Error("Browser recovery exceeds its decoded size limit.");
+    if (length + size > output.length) {
+      const larger = new Uint16Array(Math.min(recoveryDecodedLimit, Math.max(length + size, output.length * 2)));
+      larger.set(output); output = larger;
+    }
+    if (code < 65536) output[length] = code;
+    else {
+      const start = offsets[code - 65536];
+      // Forward copy also handles the LZW self-reference (previous + first).
+      for (let j = 0; j < size; j++) output[length + j] = output[start + j];
+    }
+    length += size; previous = size;
   }
+  const parts: string[] = [];
+  for (let i = 0; i < length; i += 8192) parts.push(Reflect.apply(String.fromCharCode, null, output.subarray(i, Math.min(i + 8192, length))));
   const decoded = parts.join("");
   // An older open client may compact an unfamiliar field recovery as LZW.
   return decoded.startsWith(recoveryFieldsPrefix) ? unpackBrowserRecovery(decoded, nesting + 1) : decoded;
-}
-
-function readRecovery(storage: CacheStorage, key: string) {
-  const raw = storage.getItem(key);
-  return raw === null ? null : unpackBrowserRecovery(raw);
 }
 
 function writeRecovery(storage: CacheStorage, key: string, value: string, area: "local" | "session") {
@@ -219,7 +249,15 @@ export function experimentRecoverySnapshot(base: unknown, notebook: unknown, ser
 }
 /** Window-local recovery first; the shared checkpoint never lends another live window's draft. */
 export function createWindowStateCache(local: CacheStorage, session: CacheStorage, windowId: string, now = () => Date.now()) {
-  const packState = createStateRecoveryPacker();
+  const restored: RecoveryFields = new Map();
+  const packState = createStateRecoveryPacker(packBrowserRecovery, restored);
+  function readRecovery(storage: CacheStorage, key: string) {
+    const raw = storage.getItem(key);
+    if (raw === null) return null;
+    if (!raw.startsWith(recoveryFieldsPrefix)) return unpackBrowserRecovery(raw);
+    restored.clear();
+    return unpackBrowserRecovery(raw, 0, restored);
+  }
   const leaseKey = `active-writing.window.${windowId}.alive`;
   let departed = false;
   const touch = () => { departed = false; writeRecovery(local, leaseKey, String(now()), "local"); };

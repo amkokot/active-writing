@@ -160,7 +160,7 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
     setBusy("Compiling the full paper…");
     const result = await request<CompileResult>("/compile", { projectId: saved.project.id, mode: "full", revision: saved.revision });
     onCompiled(result);
-    if (!result.success) throw new Error("The full paper did not compile. Open the LaTeX assistant, correct the error, then retry.");
+    if (!result.success || result.recovered) throw new Error("The full paper did not compile cleanly. Open the LaTeX assistant, correct the error, then retry.");
     return saved;
   }
 
