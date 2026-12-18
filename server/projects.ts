@@ -83,7 +83,7 @@ export async function projectFiles(root: string, relative = "", readerPaths?: Se
 }
 export async function projectRevision(root: string, files: string[]) {
   const digest = createHash("sha256");
-  for (const file of [...files].sort()) { digest.update(`${file}\0`); digest.update(await readFile(path.join(root, file))); }
+  for (const file of files.filter(file=>!file.startsWith("aw/comments/")).sort()) { digest.update(`${file}\0`); digest.update(await readFile(path.join(root, file))); }
   return digest.digest("hex");
 }
 function maskComments(source: string) {

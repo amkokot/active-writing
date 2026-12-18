@@ -16,6 +16,7 @@ import { readingLabelNumbers } from "../latexReading";
 import { useSectionEdges, type SectionNavigation } from "../useSectionEdges";
 import {useStableEvent} from '../useStableEvent';
 import {samePreviewContent} from '../previewUpdates';
+import {ReadingComments} from "./PreviewComments";
 
 const PdfViewer = lazy(() =>
   import("./PdfViewer").then((module) => ({ default: module.PdfViewer })),
@@ -228,6 +229,7 @@ const PreviewContent = memo(function PreviewContent({
             </details>
           )}
           <article className="preview-page pane-zoom-content" style={{ zoom }}>
+            <ReadingComments pane={scrollRef} layout={lens === "themes" ? theme : previewNodes} />
             {sectionNavigation?.previous && <button className="section-edge-link" disabled={sectionNavigation.blocked} title="Pause at the top, then scroll farther upward" onClick={() => sectionNavigation.onMove(-1)}>↑ {sectionNavigation.previous}</button>}
             {lens === "themes" && theme ? (
               <>
@@ -238,7 +240,7 @@ const PreviewContent = memo(function PreviewContent({
               previewNodes.map((node) => {
                 const Heading = manuscriptHeadingTag(node);
                 return <section key={paragraphIds ? node.paragraphIds[0] : "renderKey" in node ? node.renderKey as string : node.id} className={proofKinds.has(node.kind) ? "preview-proof" : ""} data-heading-level={sectionHeadingLevel(node)}>
-                  {!(figureProject?.project.researchCorpus && node.id==='document') && !("continued" in node && node.continued) && <Heading className="preview-heading">{node.number ? `${node.number} ` : ""}{focusedNodeId && node.proofFor?.includes(focusedNodeId) ? linkedProofTitle(node, nodes) : node.title}</Heading>}
+                  {!(figureProject?.project.researchCorpus && node.id==='document') && !("continued" in node && node.continued) && <Heading data-preview-heading={node.id} className="preview-heading">{node.number ? `${node.number} ` : ""}{focusedNodeId && node.proofFor?.includes(focusedNodeId) ? linkedProofTitle(node, nodes) : node.title}</Heading>}
                   {focusedNodeId && node.proofFor?.includes(focusedNodeId) && <small className="source-file-badge">Linked proof · {paragraphMap.get(node.paragraphIds[0])?.file ?? node.sourceInsertion?.file}</small>}
                   {node.paragraphIds.map((paragraphId) => {
                     const paragraph = paragraphMap.get(paragraphId);

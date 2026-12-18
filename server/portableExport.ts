@@ -11,11 +11,13 @@ const guides = ["REMOTE_REVIEW.md", "DESKTOP_ASSISTANCE.md", "RESEARCH_VISUALS.m
 guides.push('WRITING_PREFERENCES.md','RESEARCH_CORPUS.md','OUTSIDE_REVIEW.md','MAINTENANCE.md','MODULES.md');
 guides.push('UPDATING.md', 'PHONE_REVIEW.md');
 guides.push('EXPERIMENT_MONITOR.md','STORAGE_WORKER.md','SSH_ROUTES.md');
+guides.push('COMMENT_SHARING.md');
 const publicGuides=new Set(['DESKTOP_ASSISTANCE.md','REMOTE_RESEARCH.md','OUTSIDE_REVIEW.md','MAINTENANCE.md','MODULES.md','UPDATING.md']);
 const tools = ["awVisualImport.ts", "examples/research_visuals.py", "awResearch.ts", "awOffline.ts", "awVersions.ts", "awWriting.ts", "awAgentState.ts", "awSync.ts", "awShare.ts", "awShareTypeset.ts", "awSharePdf.py", "syncAgentTrial.mjs", "desktopLauncher.mjs", "desktopServer.mjs", "desktopBuild.mjs", "installDesktopShortcut.ps1", "research-requirements.txt", "scientificSmoke.py", "checkChanges.mjs", "checkPlan.mjs", "shareReaderServer.mjs", "exportAw.mjs", "portableSetup.mjs", "seedWelcome.mjs", "preparePublicAw.mjs", "portableAwTrial.mjs", "uiTrialServer.mjs", "sharingPdfTrial.ts"];
 tools.push("awRemoteBootstrap.py", "awRemoteSession.py", "remotePersistenceProbe.py", "awSyncWatch.ts", "installSyncTask.ps1", "runSyncHidden.vbs", "awPair.ts", "awSyncBlob.ts", "awStore.ts");
 tools.push("awDelegate.ts", "awDelegate.py", "awDelegateChecks.py", "awLocalRuntime.py");
 tools.push("awReview.ts");
+tools.push("awComments.ts","awDraftRecovery.ts");
 tools.push('awSshRoutes.mjs','requestSshSignIn.ps1','sshRouteSignIn.ps1');
 tools.push('awMonitor.ts','awWatch.py','awSyncPoolScope.ts','installSharedReadingPool.ps1');
 tools.push("OwnedProcessHost.cs");

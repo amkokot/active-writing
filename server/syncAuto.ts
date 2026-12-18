@@ -145,7 +145,9 @@ export async function autoSyncCycle(workspace: string, projectId: string, runtim
         networkContacted=true;
         const result=await syncReadingRecords(workspace,projectId,config.peerId,runtime.runner,{fastOnly:runtime.fastOnly,timeoutMs:(config.timeoutSeconds??30)*1000,mayWrite:async()=>{const current=await readConfig(target.config);return !!current?.enabled&&current.readingOnly===true&&current.mode==='safe'&&current.generation===config.generation;}});
         state.maintenance=result.maintenance;state.scope='reading';state.status=result.held.length?'held':result.deferred.length?'following':result.copied.length?'synced':'aligned';
-        state.detail=(`${runtime.fastOnly?'Fast TeX/comments':'Reading'} sync: ${result.copied.length} updated, ${result.checked} checked. Whole-project history and raw experiments are not acknowledged by this lane.`+(result.held.length?` Needs review: ${result.held.slice(0,6).join(', ')}.`:'')+(result.deferred.length?` Still changing or busy: ${result.deferred.slice(0,6).join(', ')}; later passes follow them.`:'')+result.issues.slice(0,2).map(issue=>` ${issue.key}: ${issue.reason}`).join('')).slice(0,3000);
+        const held=[...result.held].sort((a,b)=>Number(a.startsWith('source/'))-Number(b.startsWith('source/')));
+        const more=held.length>10?` and ${held.length-10} more`:'';
+        state.detail=(`${runtime.fastOnly?'Fast TeX/comments':'Reading'} sync: ${result.copied.length} updated, ${result.checked} checked. Whole-project history and raw experiments are not acknowledged by this lane.`+(held.length?` Needs review: ${held.slice(0,10).join(', ')}${more}.`:'')+(result.deferred.length?` Still changing or busy: ${result.deferred.slice(0,6).join(', ')}; later passes follow them.`:'')+result.issues.slice(0,2).map(issue=>` ${issue.key}: ${issue.reason}`).join('')).slice(0,3000);
       } else {
         networkContacted = true;
         const preview = await previewPairedSync(workspace, projectId, config.peerId, { runner: runtime.runner, timeoutMs: (config.timeoutSeconds ?? 30) * 1000, maxBytes: 16 * 1024 * 1024 });

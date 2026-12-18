@@ -7,6 +7,7 @@ import {exportMonitorSnapshot,receiveMonitorSnapshot} from './experimentMonitor.
 // Small, independent reading records. This deliberately does not acknowledge a
 // whole-project head, transfer raw experiments, run code or resolve conflicts.
 import path from 'node:path';
+import {readdir} from 'node:fs/promises';
 import {getProject} from './projects.ts';
 import {projectDataPath} from './projectStorage.ts';
 import {sourceInventory} from './sourceZip.ts';
@@ -28,6 +29,14 @@ import {mergeLiteralText,textMergeLimits} from './syncText.ts';
 import {readingPins,validateReadingPins,mergeReadingPins,applyReadingPins} from './syncDocumentPins.ts';
 import {mergeableReadingSource,sourceText,rememberReadingSource,readingSourceBase,hasReadingSourceBase,saveReadingSourceReview,readingSourceChoice,clearReadingSourceReview} from './syncReadingSource.ts';
 const hashPattern=/^[a-f0-9]{64}$/,ownerPattern=/^[A-Za-z0-9_-]{1,64}$/;
+// Directory names are hints only. Never read or authorize a write from a
+// listing. A matching pointer or a needed ancestor still uses its guarded path.
+async function readingIndex(home:string,id:string,folder:string){
+ try{
+  const entries=await readdir(await privateSyncPath(home,`reading/${id}/${folder}`),{withFileTypes:true});
+  return new Set(entries.filter(e=>e.isFile()).map(e=>e.name));
+ }catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return new Set<string>();throw e;}
+}
 const limit=16*1024**2;
 // Project-local TeX support is part of a usable reading copy. Keep it in the
 // bounded full lane; receiving a package never executes it or merges its code.
@@ -205,6 +214,11 @@ export async function readingPacket(home:string,id:string,item:Item,budget=limit
  return result;
 }
 export async function applyReadingPacket(home:string,id:string,incoming:Packet,expected:Item|undefined){
+ return applyPacket(home,id,incoming,expected,false);
+}
+// Only the collector with an unchanged shared baseline can follow a
+// rollover. No field on an incoming reading-put grants permission.
+async function applyPacket(home:string,id:string,incoming:Packet,expected:Item|undefined,archiveFull:boolean){
  if(!selectedReadingKey(await effectiveReadingSelection(home,id),incoming.item.key))throw Error('This report is desktop-only until requested.');
  const data=bytes(incoming),type=kind(incoming.item.key);if(expected){checkItem(expected);if(expected.key!==incoming.item.key)throw Error('Reading target differs.');}
  if(incoming.commentUnion!==undefined&&(incoming.commentUnion!==true||type!=='comments'))throw Error('Invalid comment-only union flag.');
@@ -247,13 +261,35 @@ export async function applyReadingPacket(home:string,id:string,incoming:Packet,e
   if(!previous)throw Error('A notebook must already belong to this conversation on both devices.');
   const owner=incoming.item.key.slice(9),nb=JSON.parse(data.toString()),old=JSON.parse(Buffer.from(previous.data,'base64').toString());validateExperimentNotebook(nb);
   const cells=new Map(nb.cells.map(c=>[c.id,c]));
-  for(const c of old.cells){const next=cells.get(c.id);if(!next||next.cell_type!==c.cell_type||['filed','deleted'].some(flag=>c.metadata?.paperfocus?.[flag]&&!next.metadata?.paperfocus?.[flag]))throw Error('Notebook deletion, type change or resurrection needs review.');}
+  validateExperimentNotebook(old);
+  const rotation=old.cells.some(c=>!cells.has(c.id));
+  if(rotation&&(!archiveFull||old.cells.length!==200||nb.cells.length!==200||p.publication||p.locks.unknown||p.locks.files.size||
+    !old.cells.some(c=>cells.has(c.id)&&canonical(c)===canonical(cells.get(c.id)))||
+    old.cells.some(c=>!cells.has(c.id)&&(c.metadata.paperfocus?.pinned||c.metadata.paperfocus?.highlighted))))throw Error('Notebook deletion, type change or resurrection needs review.');
+  for(const c of old.cells){
+   const next=cells.get(c.id);
+   if(!next)continue;
+   if(next.cell_type!==c.cell_type||['filed','deleted'].some(flag=>c.metadata?.paperfocus?.[flag]&&!next.metadata?.paperfocus?.[flag]))throw Error('Notebook deletion, type change or resurrection needs review.');
+  }
   if(incoming.runs!==undefined&&(!Array.isArray(incoming.runs)||incoming.runs.length>200))throw Error('Notebook run bundle exceeds its record limit.');
   const runs=new Map<string,Buffer>();let total=data.length;
   for(const run of incoming.runs??[]){if(!/^[A-Za-z0-9_-]{1,64}\.json$/.test(run.name)||!hashPattern.test(run.sha256)||runs.has(run.name))throw Error('Invalid notebook run bundle.');const raw=Buffer.from(run.data,'base64');if(raw.toString('base64')!==run.data||syncHash(raw)!==run.sha256||(total+=raw.length)>limit)throw Error('Changed or oversized notebook run.');const saved=JSON.parse(raw.toString());validateSyncJson(saved);if(saved.id+'.json'!==run.name||['working','queued'].includes(saved.status)||typeof saved.cellId!=='string')throw Error('Unsettled notebook run.');runs.set(run.name,raw);}
   for(const cell of nb.cells){const run=cell.metadata.paperfocus?.runId;if(run&&run!==old.cells.find((c:any)=>c.id===cell.id)?.metadata.paperfocus?.runId){const raw=runs.get(run+'.json');if(!raw||JSON.parse(raw.toString()).cellId!==cell.id)throw Error('New output is missing its exact saved run provenance.');}}
   const folder=path.join(projectDataPath(home,id),'experiments',owner);
   await withRecordLock(path.join(folder,'python-run'),async()=>{
+   if(rotation){
+    const saved=await readingPacket(home,id,previous!.item);
+    const prefix=`reading/${id}/notebook-archives/${owner}/${saved.item.digest}`;
+    const keep=async(name:string,raw:Buffer)=>saveImmutableSyncArtifact(await privateSyncPath(home,prefix+'/'+name,true),raw,limit);
+    await keep('notebook.ipynb',bytes(saved));
+    const evidence=[];
+    for(const run of saved.runs??[]){
+     const raw=Buffer.from(run.data,'base64');
+     if(syncHash(raw)!==run.sha256)throw Error('Old run evidence changed.');
+     await keep('runs/'+run.name,raw);evidence.push({name:run.name,sha256:run.sha256});
+    }
+    await keep('manifest.json',Buffer.from(canonical({version:1,projectId:id,owner,previous:saved.item,runs:evidence})));
+   }
    for(const [name,raw] of runs)await saveImmutableSyncArtifact(await guardedTarget(folder,'runs/'+name,true),raw,limit);
    const current=await readExperiments(home,id,owner);if(syncHash(canonical(current.notebook))!==previous!.item.digest)throw Error('Notebook changed during collection; run evidence retained.');
    await writeExperiments(home,id,owner,current.revision,nb);
@@ -357,12 +393,27 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
  // synchronized evidence still needs review, even if absent on both copies.
  for(const key of new Set([...(local.absentNotebooks??[]),...(remote.absentNotebooks??[])]))if(base.files[key])held.push(key);
  let transferredBytes=0,connectionLost=false,seededBytes=0,seededFiles=0;
+ const reviews=await readingIndex(home,id,'source-reviews/current');
+ const sources=await readingIndex(home,id,'source-bases');
+ const notebooks=options.fastOnly?new Set<string>():await readingIndex(home,id,'notebook-bases');
+ let notebookSeedBytes=0;
  for(const key of [...new Set([...left.keys(),...right.keys()])].sort((a,b)=>readingTransferPriority(a)-readingTransferPriority(b)||a.localeCompare(b))){
   if(deferred.includes(key)||key.startsWith('source/')&&deferred.includes('source/'))continue;const l=left.get(key),r=right.get(key),b=key==='slide-deck'?base.slideDeck:key==='document-pins'?base.documentPins:base.files[key];
   if(l&&r&&l.digest===r.digest){
    if(mergeableReadingSource(key)||key==='document-pins'||key==='slide-deck'||key.startsWith('notebook/'))try{
-    if(l.bytes<=textMergeLimits.bytes&&seededFiles<16&&seededBytes+l.bytes<=1024**2&&!await hasReadingSourceBase(home,id,l.digest)){await cacheSourcePacket(home,id,await readingPacket(home,id,l));seededFiles++;seededBytes+=l.bytes;}
-    await clearReadingSourceReview(home,id,key);
+    if(key.startsWith('notebook/')){
+     // Full notebooks have a separate cache and size budget. A first equal
+     // pair must retain a merge ancestor even above the text merge limit.
+     if(!notebooks.has(l.digest+'.json')&&notebookSeedBytes+l.bytes<=5_000_000){
+      const value=await packet(home,id,key);
+      if(value.item.digest!==l.digest||value.item.binding!==l.binding)throw Error('Notebook moved during baseline capture.');
+      await cacheSourcePacket(home,id,value);
+      notebooks.add(l.digest+'.json');notebookSeedBytes+=l.bytes;
+     }
+    }else if(l.bytes<=textMergeLimits.bytes&&seededFiles<16&&seededBytes+l.bytes<=1024**2&&!sources.has(l.digest+'.txt')&&!await hasReadingSourceBase(home,id,l.digest)){
+     await cacheSourcePacket(home,id,await readingPacket(home,id,l));sources.add(l.digest+'.txt');seededFiles++;seededBytes+=l.bytes;
+    }
+    if(reviews.has(syncHash(key)+'.json'))await clearReadingSourceReview(home,id,key);
    }catch(error){issues.push({key,reason:(error as Error).message.slice(0,500)});deferred.push(key);continue;}
    if(key==='slide-deck')base.slideDeck=l.digest;else if(key==='document-pins')base.documentPins=l.digest;else base.files[key]=l.digest;continue;
   }
@@ -370,6 +421,18 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
   if(b&&Boolean(l)!==Boolean(r)){
    const remaining=l??r,proof=(l?remote.retiredSources:local.retiredSources)?.find(i=>i.key===key&&i.digest===b);
    if(proof&&remaining?.digest===b&&!remaining.blocked){retired.push(key);continue;}
+   // An archived .tex can be renamed .tex.txt to keep it out of the
+   // manuscript chooser. Only accept the exact same saved bytes still
+   // present on BOTH peers, or an unchanged empty scratch marker. Do not
+   // delete anything or forget the old baseline. A later edit must hold.
+   if(remaining&&remaining.digest===b&&remaining.raw===b&&!remaining.blocked){
+    const alias=key+'.txt',a=left.get(alias),z=right.get(alias);
+    const duplicate=/^source\/(?:[^/]+\/)*archive\/.+\.tex$/i.test(key)&&
+     a&&z&&a.digest===b&&z.digest===b&&a.raw===b&&z.raw===b&&
+     !a.blocked&&!z.blocked&&a.binding===remaining.binding&&z.binding===remaining.binding;
+    const empty=/^source\/.+\.tmp\.(md|txt)$/i.test(key)&&remaining.bytes===0&&b===syncHash('');
+    if(duplicate||empty){retired.push(key);continue;}
+   }
   }
 
   // Fast inventories contain only selected-root figure dependencies. An absent
@@ -453,7 +516,7 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
   }
   if(key.startsWith('notebook/')&&b&&l&&r&&l.digest!==b&&r.digest!==b){
    try{
-    const ancestor=await readingNotebookBase(home,id,key.slice(9),b);if(!ancestor){held.push(key);continue;}
+    const ancestor=await readingNotebookBase(home,id,key.slice(9),b);if(!ancestor){held.push(key);issues.push({key,reason:'Notebook versions differ and the common copy is unavailable. Both versions are preserved.'});continue;}
     const lp=await readingPacket(home,id,l),rp:Packet=(await send('reading-get',{item:r,budget:limit})).packet;
     if(rp.item.key!==key||rp.item.raw!==r.raw||rp.item.digest!==r.digest||rp.item.binding!==r.binding)throw Error('Notebook changed during comparison.');
     const merged=mergeNotebookPresentation(ancestor,JSON.parse(bytes(lp).toString()),JSON.parse(bytes(rp).toString()));
@@ -480,7 +543,7 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
    if(r&&(!l||l.digest===b)){
     const value:Packet=(await send('reading-get',{item:r,budget})).packet;if(value.item.key!==key||value.item.digest!==r.digest||value.item.raw!==r.raw||value.item.binding!==r.binding)throw Error('Reading source moved.');
     if(options.mayWrite&&!await options.mayWrite())throw Error('Sync settings changed; no new reading write started.');
-    await applyReadingPacket(home,id,value,l);await cacheSourcePacket(home,id,value);await clearReadingSourceReview(home,id,key);base.files[key]=r.digest;copied.push(key);
+    await applyPacket(home,id,value,l,!!(b&&l?.digest===b&&key.startsWith('notebook/')));await cacheSourcePacket(home,id,value);await clearReadingSourceReview(home,id,key);base.files[key]=r.digest;copied.push(key);
     transferredBytes+=value.item.bytes+(value.runs??[]).reduce((n,run)=>n+Buffer.from(run.data,'base64').length,0);
    }else if(l&&(!r||r.digest===b)){
     const value=await readingPacket(home,id,l,budget);if(options.mayWrite&&!await options.mayWrite())throw Error('Sync settings changed; no new reading write started.');await send('reading-put',{packet:value,...(r?{expected:r}:{})});await cacheSourcePacket(home,id,value);await clearReadingSourceReview(home,id,key);base.files[key]=l.digest;copied.push(key);

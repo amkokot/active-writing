@@ -104,7 +104,13 @@ export async function cloneRepository(workspace: string, input: string, name?: s
   await remoteCommand(workspace, remote, ["clone", "--origin", remote.name, "--", url, target], token);
   await excludeLocalFiles(target);
   const project = await registerProject(workspace, folder, name);
-  return selectProject(workspace, project.id);
+  const document=await selectProject(workspace, project.id);
+  try{
+    const shared=await (await import("./commentSharing.ts")).importRepositoryComments(workspace,project.id);
+    return {...document,...(shared.added?{commentSharingNotice:shared.added+" shared comments and replies imported into Aw."}:{})};
+  }catch(error){
+    return {...document,commentSharingNotice:"Paper cloned. Shared comments could not be imported: "+(error as Error).message};
+  }
 }
 export async function connectRemote(workspace: string, id: string, input: string) {
   const url = normalizeRemote(input);
@@ -129,9 +135,15 @@ export async function syncRepository(workspace: string, id: string, action: stri
     if (status.changes.length) throw new Error("Save and commit your local changes before pulling. They remain available in this checkout.");
     const branch = remote.provider === "overleaf" ? "master" : status.branch!;
     await remoteCommand(root, remote, ["pull", "--ff-only", remote.name, branch], token);
+    await (await import("./commentSharing.ts")).importRepositoryComments(workspace,id);
   } else if (action === "push") {
     if (!status.fullVerified) throw new Error("Save your edits and compile the full paper before pushing.");
-    if (status.changes.length) {
+    const sharing=await import("./commentSharing.ts");
+    if((await sharing.commentSharingSettings(workspace,id)).enabled){
+      const doc=await parseProject(workspace,id,true),plan=await sharing.saveCommentsToRepository(workspace,id,doc.project.mainFile);
+      await sharing.saveCommentsToRepository(workspace,id,doc.project.mainFile,plan.review);
+    }
+    if ((await repoStatus(workspace,id)).changes.length) {
       if (!message?.trim()) throw new Error("Add a commit message for your changes.");
       const tracked = await checked("git", ["ls-files", "--", ".paperfocus"], root);
       if (tracked) throw new Error("The repository tracks generated .paperfocus files. Remove them from version control before publishing.");
@@ -154,7 +166,7 @@ export async function githubAccount(workspace: string): Promise<RepositoryAccoun
 export async function githubRepositories(workspace: string) {
   return JSON.parse(await checked("gh", ["repo", "list", "--limit", "100", "--json", "nameWithOwner,url,isPrivate,description"], workspace));
 }
-export async function publishGithub(workspace: string, id: string, name: string, visibility: string, message: string) {
+export async function publishGithub(workspace: string, id: string, name: string, visibility: string, message: string, shareComments=false) {
   if (!/^(?:[\w.][\w.-]*\/)?[\w.][\w.-]*$/.test(name)) throw new Error("Use a repository name or owner/name (not a command-line option).");
   if (!["private", "public"].includes(visibility)) throw new Error("Choose private or public visibility.");
   if (!(await githubAccount(workspace)).authenticated) throw new Error("Sign in to GitHub before creating the repository.");
@@ -167,6 +179,12 @@ export async function publishGithub(workspace: string, id: string, name: string,
   await excludeLocalFiles(root);
   if (status.conflicts.length) throw new Error("Resolve merge conflicts before publishing.");
   if (await checked("git", ["ls-files", "--", ".paperfocus"], root)) throw new Error("Generated .paperfocus files are tracked. Remove them from version control first.");
+  if(shareComments){
+    const sharing=await import("./commentSharing.ts");
+    await sharing.commentSharingSettings(workspace,id,true);
+    const doc=await parseProject(workspace,id,true),plan=await sharing.saveCommentsToRepository(workspace,id,doc.project.mainFile);
+    await sharing.saveCommentsToRepository(workspace,id,doc.project.mainFile,plan.review);
+  }
   await checked("git", ["add", "-A", "--", "."], root);
   const staged = await run("git", ["diff", "--cached", "--quiet"], root);
   if (staged.code !== 0) await checked("git", ["commit", "-m", message?.trim() || "Publish LaTeX manuscript"], root);

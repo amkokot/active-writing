@@ -1,6 +1,7 @@
 import { memo,useEffect, useRef, useState } from "react";
 import { TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import type {pdfWorkQueue} from '../pdfViewport';
+import {usePdfComments} from './PreviewComments';
 
 /** Native, selectable text aligned with the same CSS-pixel viewport as the canvas. */
 export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, scale, onSourcePosition, work }: {
@@ -10,6 +11,8 @@ export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, sca
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState(false);
+  const [ready,setReady] = useState<{document:PDFDocumentProxy;pageNumber:number;scale:number}>();
+  usePdfComments(containerRef,pageNumber,scale,ready?.document===document && ready.pageNumber===pageNumber && ready.scale===scale);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -22,6 +25,7 @@ export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, sca
       container.style.setProperty("--total-scale-factor", String(viewport.scale * viewport.userUnit));
       layer = new TextLayer({ container, viewport, textContentSource: page.streamTextContent() });
       await layer.render();
+      if (!cancelled) setReady({document,pageNumber,scale});
     } catch(reason) { if (!cancelled && (reason as {name?:string})?.name !== "AbortException") setError(true); } };
     // Text construction can be as expensive as the bitmap. Share its queue
     // rather than mounting several text layers in parallel after each scroll.

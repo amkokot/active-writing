@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Share open comments and replies as portable files in a paper's Git repository.
+  Import previews preserve competing edits and existing resolution decisions.
+  Offline agent commands support the same workflow.
+- Internal draft recovery preserves blocked drafts and can acknowledge text
+  already saved on disk without screen control.
+- PDF and reading previews highlight comments and link back to their threads.
+
 - Trackpad scrolling changes direction within one gesture. Source and PDF panes
   retain independent pinch zoom; advanced settings offer native scrolling.
 - Startup loads the paper alongside recovery storage and prepares the PDF worker

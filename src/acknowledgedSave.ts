@@ -4,6 +4,18 @@ import { anchorSavedNotes } from "./sourceAnchors.ts";
 export interface SaveCaret { paragraphId: string; offset: number }
 export interface SavedCaret extends SaveCaret { nodeId: string }
 
+/** A continuation without further wording edits still needs a settling save.
+ * Its document was created by a checked save acknowledgement. Never lend its
+ * revision to unknown edits or a different source snapshot. */
+export function sourceDraftRevision(state: AppState, source: ProjectDocument) {
+  if (state.draftRevision) return state.draftRevision;
+  const saved = state.sourceSaveContinuation?.document;
+  if (!Object.keys(state.paragraphEdits).length && saved &&
+    saved.project.id === source.project.id && saved.project.mainFile === source.project.mainFile &&
+    saved.project.engine === source.project.engine && saved.revision === source.revision)
+    return source.revision;
+}
+
 function textChange(before: string, after: string) {
   let start = 0, tail = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start++;

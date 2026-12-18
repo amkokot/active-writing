@@ -62,6 +62,8 @@ import { PlainSourceEditor } from "./components/PlainSourceEditor";
 import { Outline } from "./components/Outline";
 import { defaultHandoff, initialCollapsed } from "./workspaceTools";
 import { Preview } from "./components/Preview";
+import { PreviewComments } from "./components/PreviewComments";
+import { previewComments } from "./previewComments";
 import { ThemeWorkspace } from "./components/ThemeWorkspace";
 import { TurboBar } from "./components/TurboBar";
 import { PriorityQueue } from "./components/PriorityQueue";
@@ -96,7 +98,7 @@ import { editableCaret, editableText, restoreEditableCaret } from "./editableTex
 import { hasTrailingLineBreak } from "./sourceChunks";
 import type { ChunkAction, ParagraphJoinUndo } from "./sourceChunks";
 import { emptyChunkHasContext } from "./sourceAnchors";
-import { reconcileEditorSave } from "./acknowledgedSave";
+import { reconcileEditorSave, sourceDraftRevision } from "./acknowledgedSave";
 import { preserveEnvironmentMarks, wrapSourceBlock, validateEnvironmentFields } from "./environmentEditing";
 import type { EnvironmentFields } from "./environmentEditing";
 import type { BlockTypes } from "./environmentEditing";
@@ -114,6 +116,7 @@ import { selectedRewriteEdits, selectionPassages, verifySelection } from "./sele
 import { rankRelevantParagraphs, themeNameFromSelection } from "./similarity";
 import { hasSavedWindowState, loadState, saveState } from "./state";
 import { saveBrowserRecovery } from "./browserRecovery";
+import {useDraftRecovery} from "./useDraftRecovery";
 import { applyWindowRequest, automaticLinkedManuscript, listWindowRecoveries, resetCompanionSession, windowWorkspaceUrl } from "./windowWorkspace";
 import type { WindowPanel } from "./windowWorkspace";
 import { initialWindowRequest, sharedRecoveryStorage } from "./windowCache";
@@ -368,7 +371,7 @@ export default function App() {
   const [compiling, setCompiling] = useState(false);
   const [compileResult, setCompileResult] = useState<CompileResult>();
   const forwardSyncSequence = useRef(0);
-  const [forwardSyncRequest, setForwardSyncRequest] = useState<{ identity: string; paragraphId: string; sequence: number }>();
+  const [forwardSyncRequest, setForwardSyncRequest] = useState<{ identity: string; paragraphId: string; sequence: number; commentId?: string }>();
   const openingStatus = useRef<{identity: string; result: CompileStatus | null} | undefined>(undefined);
   const manuscriptBuildCache = useRef(new ManuscriptBuildCache());
   const pendingRootCompile = useRef<string | undefined>(undefined);
@@ -673,7 +676,7 @@ export default function App() {
     const { identity, paragraphId, sequence } = forwardSyncRequest;
     if (previewFormat !== "pdf") { setPreviewJumpTarget({ paragraphId, sequence: ++sourceSyncSequence.current }); return; }
     const show = (build?: CompileResult) => {
-      if (build?.success && sequence === forwardSyncSequence.current && latestDocument.current && manuscriptBuildIdentity(latestDocument.current) === identity) void syncPdf("forward", { paragraphId }, build);
+      if (build?.success && sequence === forwardSyncSequence.current && latestDocument.current && manuscriptBuildIdentity(latestDocument.current) === identity) void syncPdf("forward", { paragraphId }, build, forwardSyncRequest?.commentId);
     };
     if (compileResult?.success && compileResult.mainFile === document.project.mainFile && compileResult.engine === document.project.engine) show(compileResult);
     else setToast("Compile once to create a PDF. Later edits won't prevent source links.");
@@ -719,6 +722,24 @@ export default function App() {
     const task = unsavedComments.find(task => task.id === reviewTaskId) ?? state.attentionTasks.find(task => task.id === reviewTaskId);
     return task ? reviewCommentTarget(task, document, state.paragraphEdits) : undefined;
   }, [reviewOpen, reviewTaskId, document, state.destination, state.attentionTasks, state.paragraphEdits, unsavedComments]);
+  // The saved PDF needs only the captured quotes. In particular, do not pass
+  // live prose, edits or the source block map through its annotation context.
+  const readingBlocks = previewFormat === "pdf" && compileResult?.success && compileResult.pdfUrl ? undefined : blockComments;
+  const previewMarks = useMemo(() => previewComments(state.attentionTasks, unsavedComments, document?.project.id ?? "",
+    document?.project.mainFile ?? "", reviewOpen ? reviewTaskId : undefined, readingBlocks),
+    [state.attentionTasks, unsavedComments, document?.project.id, document?.project.mainFile, reviewOpen, reviewTaskId, readingBlocks]);
+  const openPreviewComment = useStableEvent((id:string) => {
+    if (unsavedComments.length || window.document.querySelector('.review-panel [data-comment-dirty="true"]')) {
+      setToast("Save or close your current comment before opening another.");
+      return;
+    }
+    const task = latestState.current.attentionTasks.find(item=>item.id === id);
+    if (task?.review?.kind === "comment" && task.status !== "reviewed" &&
+      task.sourceSnapshot?.rootFile === latestDocument.current?.project.mainFile &&
+      task.sourceSnapshot?.projectId === latestDocument.current?.project.id) openReview(task);
+  });
+  const commentDisplay = useMemo(()=>({marks:previewMarks,jump:previewJumpTarget,open:openPreviewComment}),
+    [previewMarks,previewJumpTarget,openPreviewComment]);
   const currentQueueTask = openTasks.find(task => task.id === replyTaskId || writingOpen && task.id === writingTaskId || reviewOpen && task.id === reviewTaskId)
     ?? (manuscriptPromptOpen ? openTasks.find(task => task.notebookId === state.manuscriptPromptId && task.studyTurnId === state.notebookEntries.find(entry => entry.id === state.manuscriptPromptId)?.study?.activeTurnId) : undefined)
     ?? (state.destination === "manuscript" && document ? openTasks.find(task => projectQueueId(document.project.id, task.id) === queueCursor && notebookQueuePassage(task, document, state)?.id === handoffParagraphId) : undefined)
@@ -868,13 +889,14 @@ export default function App() {
     if (!source) throw new Error("Open a paper first.");
     if (!Object.keys(currentDraft.paragraphEdits).length && !currentDraft.sourceSaveContinuation) return source;
     if (currentDraft.draftMainFile && currentDraft.draftMainFile !== source.project.mainFile) throw new Error("This draft belongs to a different main file. It will be kept separately when you open a paper.");
-    if (!currentDraft.draftRevision) throw new Error("The saved version of this draft is unknown. Keep a draft copy before saving.");
+    const draftRevision = sourceDraftRevision(currentDraft, source);
+    if (!draftRevision) throw new SourceSaveConflict("The saved version of this draft is unknown. Keep a draft copy before saving.");
     const submittedEdits = { ...currentDraft.paragraphEdits };
     let retry = false;
     setSavingPaper(true);
     const operation = (async () => {
       const response = await fetch("/api/paperfocus/document", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId: source.project.id, mainFile: source.project.mainFile, revision: currentDraft.draftRevision, paragraphEdits: submittedEdits, sourceRanges: currentDraft.sourceSaveContinuation?.ranges }) });
+        body: JSON.stringify({ projectId: source.project.id, mainFile: source.project.mainFile, revision: draftRevision, paragraphEdits: submittedEdits, sourceRanges: currentDraft.sourceSaveContinuation?.ranges }) });
       const result = await response.json();
       if (!response.ok) {
         if (response.status === 409 && retries < 2 && latestProjectId.current === source.project.id && latestDocument.current?.revision === source.revision) {
@@ -1291,6 +1313,30 @@ export default function App() {
     catch(reason){setToast((reason as Error).message);}
   }
 
+  const [switchingSource, setSwitchingSource] = useState(false);
+  async function togglePlainSource() {
+    if (switchingSource) return;
+    setSwitchingSource(true);
+    try {
+      if (preambleEditing) {
+        await savePaper();
+        setPreambleEditing(false);
+        const paragraph = latestDocument.current?.paragraphs.find(p => p.id === latestState.current.activeParagraphId);
+        if (paragraph) setJumpTarget({nodeId: paragraph.nodeId, paragraphId: paragraph.id, sequence: Date.now()});
+      } else {
+        const position = sourcePositionReader.current?.();
+        const id = position?.paragraphId ?? latestState.current.activeParagraphId;
+        const file = latestDocument.current?.paragraphs.find(p => p.id === id)?.file;
+        flushParagraph();
+        if (await openPlainSource(file)) {
+          const paragraph = latestDocument.current?.paragraphs.find(p => p.id === latestState.current.activeParagraphId);
+          if (paragraph) setJumpTarget({nodeId: paragraph.nodeId, paragraphId: paragraph.id, sequence: Date.now()});
+        }
+      }
+    } catch (reason) { setToast((reason as Error).message); }
+    finally { setSwitchingSource(false); }
+  }
+
   async function openSourceFile(file: string, raw = false) {
     if (!document) return;
     const target = sourceFileTarget(document, file);
@@ -1387,7 +1433,26 @@ export default function App() {
     finally { sourceRefreshBusy.current = false; setSourceRefreshing(false); }
   }
 
-  async function refreshSourceFiles() {
+  useDraftRecovery(document && sourcePlan?.conflicts.length ? {
+    version:1,projectId:document.project.id,rootFile:document.project.mainFile,
+    baseRevision:state.draftRevision??document.revision,
+    incomingRevision:incomingSource?.revision??document.revision,drafts:sourcePlan.conflicts
+  }:undefined,async(copy,revision)=>{
+    const doc=latestDocument.current,current=latestState.current;
+    if(!doc||doc.project.id!==copy.projectId||doc.project.mainFile!==copy.rootFile||sourceRefreshBusy.current||saveInFlight.current)return false;
+    const incoming=await readCurrentSource(copy.projectId);
+    if(incoming.revision!==revision||latestDocument.current!==doc||latestState.current!==current)return false;
+    const plan=sourceRefreshPlan(doc,incoming,current.paragraphEdits,current.draftRevision,current.draftBase);
+    if(JSON.stringify(plan.conflicts)!==JSON.stringify(copy.drafts))return false;
+    await refreshSourceFiles({drafts:JSON.stringify(copy.drafts),revision});
+    if(!Object.keys(latestState.current.paragraphEdits).length) {
+      setSourcePanelOpen(false);
+      setToast("Draft preserved. Its text was already saved; editing resumed.");
+      return true;
+    }
+    return false;
+  });
+  async function refreshSourceFiles(identicalOnly?:{drafts:string;revision:string}) {
     if (!document || sourceRefreshBusy.current) return;
     const projectId = document.project.id;
     sourceRefreshBusy.current = true; setSourceRefreshing(true); setSourceRefreshError(undefined);
@@ -1399,6 +1464,11 @@ export default function App() {
       if (incoming.project.mainFile !== before.project.mainFile) throw new Error("The main LaTeX file changed in another window. Reopen this paper from Paper & files; unfinished drafts are kept.");
       const current = latestState.current;
       const plan = sourceRefreshPlan(before, incoming, current.paragraphEdits, current.draftRevision, current.draftBase);
+      if(identicalOnly && (incoming.revision!==identicalOnly.revision || JSON.stringify(plan.conflicts)!==identicalOnly.drafts ||
+        !plan.conflicts.every(d=>!!d.draftText.trim() &&
+          incoming.paragraphs.filter(p=>(!d.file || p.file===d.file) && p.text===d.draftText).length===1))) {
+        throw Error("Source or draft changed during recovery. Both versions are kept.");
+      }
       const draftKey = JSON.stringify([current.paragraphEdits, current.draftRevision]);
       let copy: SourceDraftCopy | undefined;
       if (plan.conflicts.length) {
@@ -1974,7 +2044,7 @@ export default function App() {
       return {
         ...current,
         paragraphEdits: edits,
-        draftRevision: Object.keys(edits).length ? current.draftRevision ?? latestDocument.current?.revision : undefined,
+        draftRevision: Object.keys(edits).length || current.sourceSaveContinuation ? current.draftRevision ?? latestDocument.current?.revision : undefined,
         rewriteSessions: current.rewriteSessions.some(session => (session.selectionSpans ?? [{ paragraphId: session.paragraphId }]).some(span => span.paragraphId === paragraphId) && !["applied", "stale"].includes(session.status)) ? current.rewriteSessions.map((session) => {
           if (!(session.selectionSpans ?? [{ paragraphId: session.paragraphId }]).some(span => span.paragraphId === paragraphId) || session.status === "applied") return session;
           return rewriteSourceMatches(session, nextText, id => id === paragraphId ? nextText : paragraphs.some(p => p.id === id) ? paragraphText(current, id, paragraphs) : undefined)
@@ -2319,8 +2389,8 @@ export default function App() {
       const paragraphId = doc.nodes.find(n => n.id === target.nodeId)?.paragraphIds[0];
       setState(current => ({ ...locateSourcePassage(current, target.nodeId, paragraphId ?? "", manuscriptNodes), previewMode: "split" }));
       setJumpTarget({ nodeId: target.nodeId, command: target.command, sourceOffset: target.sourceOffset, paragraphOffset: target.paragraphOffset, flash: true, sequence: ++sourceSyncSequence.current });
-      if (paragraphId) syncToPreview(paragraphId);
-    } else { syncToSource(target.paragraphId, target.paragraphOffset); syncToPreview(target.paragraphId); }
+      if (paragraphId) syncToPreview(paragraphId, task.id);
+    } else { syncToSource(target.paragraphId, target.paragraphOffset); syncToPreview(target.paragraphId, task.id); }
     if (preambleEditing && target.file) setPlainFile(target.file);
     setState(current => ({ ...current, detachedPreview: false }));
     setToast("fileFallback" in target ? "Returned to the original source file. The old passage could not be matched; the saved quote is kept." : target.approximate ? "Returned near the original comment. The text has changed; the saved quote is kept." : target.changedBlock ? "Returned to the edited block. The original quote is preserved." : "Comment's passage shown in source and preview. No comment was resolved.");
@@ -2329,7 +2399,8 @@ export default function App() {
     if (!pendingCommentJump) return;
     setPendingCommentJump(undefined);
     if (document?.project.id !== pendingCommentJump.projectId || document.project.mainFile !== pendingCommentJump.rootFile) return;
-    const task = latestState.current.attentionTasks.find(task => task.id === pendingCommentJump.taskId);
+    const task = latestState.current.attentionTasks.find(task => task.id === pendingCommentJump.taskId)
+      ?? unsavedComments.find(task => task.id === pendingCommentJump.taskId);
     if (task) revealCommentPassage(task);
   }, [pendingCommentJump, document?.project.id, document?.project.mainFile, revealCommentPassage]);
   function resolveProjectComments(ids: string[]) {
@@ -2780,7 +2851,7 @@ export default function App() {
     setJumpTarget({ nodeId: paragraph.nodeId, paragraphId, paragraphOffset: Number.isFinite(paragraphOffset) ? paragraphOffset : undefined, flash: true, sequence: ++sourceSyncSequence.current });
   }
 
-  async function syncPdf(direction: "forward" | "inverse", position: { paragraphId?: string; page?: number; x?: number; y?: number }, build = compileResult) {
+  async function syncPdf(direction: "forward" | "inverse", position: { paragraphId?: string; page?: number; x?: number; y?: number }, build = compileResult, commentId?: string) {
     const document = latestDocument.current;
     const compileResult = build;
     if (!document || !compileResult?.success) return;
@@ -2800,15 +2871,15 @@ export default function App() {
       if (direction === "inverse") syncToSource(target.paragraphId, target.paragraphOffset);
       else {
         if (compileResult.originalPages && !compileResult.originalPages.includes(target.page)) setCompileResult(current => current ? { ...current, originalPages: undefined, viewNote: "Opened the full PDF to show this passage outside the selected pages." } : current);
-        setPreviewJumpTarget({ ...target, sequence });
+        setPreviewJumpTarget({ ...target, sequence, commentId });
       }
     } catch (error) { if (latestProjectId.current === projectId && sequence === sourceSyncSequence.current) setToast(error instanceof Error ? error.message : String(error)); }
   }
 
-  function syncToPreview(paragraphId: string) {
+  function syncToPreview(paragraphId: string, commentId?:string) {
     const doc = latestDocument.current; if (!doc) return;
     setState(current => ({ ...current, previewMode: "split" }));
-    if (previewFormat === "pdf") setForwardSyncRequest({ identity: manuscriptBuildIdentity(doc), paragraphId, sequence: ++forwardSyncSequence.current });
+    if (previewFormat === "pdf") setForwardSyncRequest({ identity: manuscriptBuildIdentity(doc), paragraphId, sequence: ++forwardSyncSequence.current, commentId });
     else setPreviewJumpTarget({ paragraphId, sequence: ++sourceSyncSequence.current });
   }
 
@@ -3223,6 +3294,7 @@ export default function App() {
             </select>}
             {state.destination === "manuscript" && (state.focusedNodeId || state.blockWindow || state.turbo.enabled || state.lens === "themes" || preambleEditing) && <button className="theme-toggle exit-focus-button" disabled={!document || scopeChanging} aria-label="Exit focus · Show all sections" title="Exit focus · Show all sections" onClick={() => void changeManuscriptScope("all")}><Maximize2 size={14} aria-hidden="true" /></button>}
             {state.destination === "manuscript" && <div className="view-controls">
+              <button className="reference-toolbar-button plain-tex-toggle" aria-label="Plain LaTeX" aria-pressed={preambleEditing} title={preambleEditing ? "Return to manuscript editing" : "Edit the complete literal LaTeX source"} disabled={!document || switchingSource || savingPaper || manuscriptBusy} onClick={() => void togglePlainSource()}>Plain TeX</button>
               <button className="reference-toolbar-button manuscript-ask-button" aria-expanded={manuscriptPromptOpen} disabled={!document || savingHandoff} onClick={() => manuscriptPromptOpen ? setManuscriptPromptOpen(false) : askInManuscript()}><MessageSquareText size={14} /> Ask</button>
               <button className="reference-toolbar-button source-preview-button" aria-label="Show source in preview" title="Show the current source passage in the PDF or rendered text" disabled={!document || !state.activeParagraphId || compiling} onClick={() => {
                 const paragraphId = pendingSelection?.paragraphId ?? sourcePositionReader.current?.()?.paragraphId ?? state.activeParagraphId;
@@ -3545,7 +3617,7 @@ export default function App() {
               const text = window.getSelection()?.toString() ?? "", source = state.paragraphEdits[paragraph.id] ?? paragraph.text, start = text ? source.indexOf(text) : -1;
               setPendingSelection(start >= 0 && source.indexOf(text, start + 1) < 0 ? { paragraphId: paragraph.id, nodeId: paragraph.nodeId, start, end: start + text.length, text, x: event.clientX, y: event.clientY } : undefined);
             }}>
-              <Preview
+              <PreviewComments.Provider value={commentDisplay}><Preview
                 figureProject={document}
                 sectionNavigation={sectionNavigation}
                 recoveryIdentity={document ? { key: `preview:${document.project.id}:${document.project.mainFile}:${state.lens}:${state.focusedNodeId ?? "all"}`, revision: document.revision } : undefined}
@@ -3566,7 +3638,7 @@ export default function App() {
                 theme={activeTheme}
                 compileResult={compileResult ? { ...compileResult, stale: Boolean(compileResult.stale || Object.keys(state.paragraphEdits).length || (compileResult.sourceRevision && compileResult.sourceRevision !== document?.revision)) } : undefined}
                 compiling={compiling}
-              />
+              /></PreviewComments.Provider>
             </div>
           )}
           </div></EditorAssist></PanePinch.Provider></DirectPan.Provider>

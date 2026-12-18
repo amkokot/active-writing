@@ -610,7 +610,7 @@ export interface CompileResult {
   sectionParts?: SectionPdfPart[];
 }
 
-export interface PreviewLocation { paragraphId?: string; page?: number; x?: number; y?: number; sequence: number; edge?: "start" | "end" }
+export interface PreviewLocation { paragraphId?: string; page?: number; x?: number; y?: number; sequence: number; edge?: "start" | "end"; commentId?: string }
 
 export interface CompileStatus extends CompileResult {
   fullVerified?: boolean;

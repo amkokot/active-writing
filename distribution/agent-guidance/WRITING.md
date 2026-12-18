@@ -1,5 +1,9 @@
 # Writing tasks
 
+For optional comment sharing through a paper repository, read
+[Comment sharing](../COMMENT_SHARING.md). Use portable comment bundles and guarded
+offline commands. Never copy a complete workbench or notebook into Git.
+
 Read only relevant command sections in linked references, not every linked guide. Module instructions do not enlarge the user's permission.
 
 Read [writing guidance](../PRESENTATION_REVISION_NOTES.md) for reader-facing

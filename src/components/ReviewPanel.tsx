@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, MessageSquareText, X } from "lucid
 import { useEffect, useMemo, useRef, useState } from "react";
 import { commentShortcut, isCloseCommentShortcut } from "../commentKeyboard";
 import { CommentField } from "./CommentField";
+import {CommentSharing} from "./CommentSharing";
 import type { AttentionTask, ProjectDocument, HandoffDraft, ReviewComment } from "../types";
 import { reviewComments, reviewCommentQueue, reviewCommentTitle, defaultReviewInstructions, reviewCommentTarget, reviewCommentJumpLocation, adjacentReviewComment, nextCommentOutsideBlock } from "../review";
 import { checkTaskSource } from "../taskSource";
@@ -141,6 +142,7 @@ export function ReviewPanel({ unsaved, onReply, blockComments, onAllComments, on
       <details><summary>Annotated source text</summary><textarea aria-label="Saved review packet" readOnly rows={8} value={request.packet ?? ""} /></details>
       {request.status !== "reviewed" && <button onClick={() => onArchive(request.id)}>{request.status === "ready" ? "Keep packet in history · leave comments open" : "Finish request without importing · leave comments open"}</button>}
     </LazyDisclosure>}
+    <CommentSharing key={document.project.id+document.project.mainFile} projectId={document.project.id} rootFile={document.project.mainFile}/>
     {notice && <p role="status">{notice}</p>}
     {!open.length && <p className="review-small">{blockComments ? outsideComment ? "This block is finished. Use Next comment outside this block to continue." : "This block is finished. No other open comments remain." : "No open comments. Select text and choose Comment or Later to queue a passage."}</p>}
     {!!resolved.length && <LazyDisclosure summary={`Resolved comments (${resolved.length})`}>{rows(resolved)}</LazyDisclosure>}

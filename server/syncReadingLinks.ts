@@ -20,9 +20,15 @@ export async function readingLinks(home:string,id:string){
  validateReadingLinks(links);return links;
 }
 export async function adoptMissingReadingLinks(home:string,id:string,links:ReadingLink[]){
- validateReadingLinks(links);const{root,project}=await getProject(home,id);
+ validateReadingLinks(links);if(!links.length)return false;
+ const{root,project}=await getProject(home,id);
  if(Object.values(project.manuscriptPurposes??{}).includes('publication'))return false;
- const catalogue=await guardedTarget(projectDataPath(home,id),'notebook.json'),before=syncHash(await readSyncBytes(catalogue,16*1024**2)),store=await readNotebook(home,id);
+ // A project with no local conversations has nothing to relink. Absent
+ // experiment evidence is still checked separately against reading history.
+ let catalogue:string,before:string;
+ try{catalogue=await guardedTarget(projectDataPath(home,id),'notebook.json');before=syncHash(await readSyncBytes(catalogue,16*1024**2));}
+ catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return false;throw error;}
+ const store=await readNotebook(home,id);
  if(syncHash(await readSyncBytes(catalogue,16*1024**2))!==before)throw Error('Notebook catalogue changed; defer link repair.');
  let changed=false;const expected:Array<ReadingLink>=[];
  const entries=await Promise.all(store.entries.map(async e=>{

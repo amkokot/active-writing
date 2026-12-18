@@ -64,6 +64,8 @@ import { exportReview, annotateCompletedReview } from "./reviewExport.ts";
 import { createSourceMonitor } from "./sourceMonitor.ts";
 import { workspaceFolders, openWorkspaceFolder, projectFileLocation, revealProjectFile } from "./workspaceFolders.ts";
 import { readSourceDraftCopies, saveSourceDraftCopy } from "./sourceDrafts.ts";
+import {exchangeDraftRecovery} from "./internalDraftRecovery.ts";
+import {exportComments,importComments,saveCommentsToRepository,commentSharingSettings,importRepositoryComments} from "./commentSharing.ts";
 import { localModels, localDiagnostic, queueLocalRewrite, queueLocalStudy, readLocalJob, unloadLocalModels, cancelLocalJob } from "./localModels.ts";
 
 type CompileMode = "focus" | "full";
@@ -948,6 +950,24 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       catch (error) { json(res, 400, { error: error instanceof Error ? error.message : String(error) }); }
       return;
     }
+    if(url.pathname==="/api/paperfocus/shared-comments" && req.method==="POST"){
+      try{
+        const r=JSON.parse(await requestBody(req,8_000_000));
+        if(typeof r.projectId!=="string"||typeof r.rootFile!=="string")throw Error("Choose a manuscript.");
+        if(r.action==="settings")json(res,200,await commentSharingSettings(workspaceRoot,r.projectId,typeof r.enabled==="boolean"?r.enabled:undefined));
+        else if(r.action==="read-repository")json(res,200,await importRepositoryComments(workspaceRoot,r.projectId));
+        else if(r.action==="export")json(res,200,await exportComments(workspaceRoot,r.projectId,r.rootFile));
+        else if(r.action==="import")json(res,200,await importComments(workspaceRoot,r.projectId,r.bundle,r.commit===true,r.review));
+        else if(r.action==="save-repository")json(res,200,await saveCommentsToRepository(workspaceRoot,r.projectId,r.rootFile,r.review));
+        else throw Error("Choose Export, Import or Save to Git folder.");
+      }catch(error){json(res,400,{error:(error as Error).message});}
+      return;
+    }
+    if (url.pathname === "/api/paperfocus/internal-draft-recovery" && req.method==="POST") {
+      try { json(res,200,await exchangeDraftRecovery(workspaceRoot,JSON.parse(await requestBody(req,1_000_000)))); }
+      catch(error){json(res,400,{error:(error as Error).message});}
+      return;
+    }
     if (url.pathname === "/api/paperfocus/source-drafts") {
       try {
         if (req.method === "GET") { json(res, 200, await readSourceDraftCopies(workspaceRoot, url.searchParams.get("projectId") ?? "")); return; }
@@ -1064,7 +1084,7 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
         if (req.method === "POST" && url.pathname.endsWith("/login")) { json(res, 200, startGithubLogin(workspaceRoot)); return; }
         if (req.method === "POST" && url.pathname.endsWith("/publish")) {
           const request = JSON.parse(await requestBody(req));
-          const status = await serialize(() => publishGithub(workspaceRoot, request.projectId, request.name, request.visibility, request.message));
+          const status = await serialize(() => publishGithub(workspaceRoot, request.projectId, request.name, request.visibility, request.message, request.shareComments===true));
           json(res, 200, { success: true, status }); return;
         }
       } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : String(error) }); return; }

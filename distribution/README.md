@@ -7,6 +7,11 @@ they explain. Ordinary `.tex` files stay usable in Overleaf and other editors.
 This is an early, Windows-first release. Back up work you care about. The included
 walkthrough is a disposable example, not a research project.
 
+Comments can optionally travel with a paper's GitHub repository. Enable **Share
+Aw comments** when creating the repository, or use **Comments → Share comments**
+later. See [comment sharing](docs/COMMENT_SHARING.md) for the controls and offline
+agent commands. It is off by default.
+
 ## Install
 
 **Using Codex or Claude Code?** Point it at this repository and say:

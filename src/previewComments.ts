@@ -1,0 +1,136 @@
+import type { AttentionTask } from "./types.ts";
+
+// Visual hints only. These matches must never become edit or save locations.
+export interface PreviewComment {
+  id: string; paragraphId: string; heading?: string; active: boolean;
+  quote: string; before: string; after: string; typeset: boolean;
+  pieces?: string[];
+  punctuation?: string;
+}
+
+const letters = /[\p{L}\p{N}]/u;
+export function compactText(text: string, offsets?: number[]) {
+  let value = "", offset = 0;
+  for (const char of text) {
+    const folded = char.normalize("NFKD").toLowerCase();
+    for (const unit of folded) if (letters.test(unit)) {
+      value += unit;
+      if (offsets) for (let i = 0; i < unit.length; i++) offsets.push(offset);
+    }
+    offset += char.length;
+  }
+  return value;
+}
+
+const greek = new Map("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega"
+  .split(" ").map((name,i)=>[name,"αβγδεζηθικλμνξοπρστυφχψω"[i]]));
+function visibleText(text: string) {
+  return compactText(text.replace(/\\(?:label|index|urlstyle)\s*\{[^{}]*\}|\\href\s*\{[^{}]*\}/g, "")
+    .replace(/\\(?:begin|end)\s*\{[^{}]*\}/g, "")
+    .replace(/\\([a-zA-Z@]+)\*?/g, (_,command:string)=>greek.get(command.toLowerCase().replace(/^var/,"")) ?? ""));
+}
+
+// Generated numbers and citations replace the source key, sometimes right
+// next to the selection. Don't count those keys as surrounding prose either.
+const reference = /\\(?:[cC]ite\w*|[aA]utoref|[cC]ref|[eE]qref|[pP]ageref|ref)\*?(?:\s*\[[^\]]*\]){0,2}\s*\{[^{}]*\}/g;
+
+export function previewComments(tasks: AttentionTask[], drafts: AttentionTask[], project: string,
+  root: string, selected?: string, blocks?: Record<string, AttentionTask[]>) {
+  const locations = new Map<string,string>();
+  if (blocks) for (const [id, comments] of Object.entries(blocks)) {
+    for (const task of comments) locations.set(task.id, id);
+  }
+  const result: PreviewComment[] = [];
+  const selectedReview = selected ? tasks.find(t => t.id === selected)?.review : undefined;
+  const activeId = selectedReview?.kind === "comment" ? selectedReview.replyTo ?? selected : selected;
+  for (const task of [...tasks,...drafts]) {
+    const review = task.review, snapshot = task.sourceSnapshot;
+    if (review?.kind !== "comment" || review.replyTo || task.status === "reviewed" ||
+      !snapshot || snapshot.projectId !== project || snapshot.rootFile !== root || snapshot.locationUnverified) continue;
+    const original = snapshot.paragraphs.find(p => p.id === snapshot.focusParagraphId) ?? snapshot.paragraphs[0];
+    if (!original || original.locationUnverified) continue;
+    const draft = drafts.includes(task);
+    const paragraphId = blocks && !draft ? locations.get(task.id) : original.id;
+    if (!paragraphId) continue;
+    const anchored = original.text.slice(review.start,review.end) === review.quote;
+    const pieces = review.quote.split(reference).map(visibleText);
+    result.push({ id: task.id, paragraphId, heading: original.command ? original.nodeId : undefined,
+      active: draft || task.id === activeId, quote: visibleText(review.quote), typeset: /[\\$]/.test(review.quote),
+      pieces: pieces.length > 1 ? pieces : undefined,
+      punctuation: review.quote.trimEnd().match(/[.,;:!?]+$/)?.[0],
+      before: anchored ? visibleText(original.text.slice(Math.max(0, review.start - 110), review.start).split(reference).at(-1)!).slice(-32) : "",
+      after: anchored ? visibleText(original.text.slice(review.end, review.end + 110).split(reference)[0]).slice(0,32) : "" });
+  }
+  return result;
+}
+
+function referenceMatch(text:string, parts:string[], before:string, after:string) {
+  // Match literal islands in order, never run a backtracking expression
+  // assembled from manuscript text. Require unique, bounded bookends.
+  const prefix=before.slice(-16), suffix=after.slice(0,16);
+  const first=prefix+parts[0], last=parts.at(-1)!+suffix;
+  if (first.length < 5 || last.length < 5 || first.length+last.length < 16) return;
+  const a=text.indexOf(first), b=text.indexOf(last);
+  if (a<0 || b<a+first.length || a!==text.lastIndexOf(first) || b!==text.lastIndexOf(last)) return;
+  let cursor=a+first.length;
+  for (const piece of parts.slice(1,-1)) {
+    const index=text.indexOf(piece,cursor);
+    if(index<cursor || index-cursor>80 || index+piece.length>b) return;
+    cursor=index+piece.length;
+  }
+  const start=a+prefix.length, end=b+last.length-suffix.length;
+  if(b-cursor<=80 && end>start) return {start,end};
+}
+
+// PDF.js splits words across spans and lines. Ignore spacing, discretionary
+// hyphens and ligatures, then use neighboring words to distinguish short quotes.
+export function commentMatch(text: string, mark: PreviewComment, scoped: boolean) {
+  const {quote, before, after} = mark;
+  if(mark.pieces) {
+    const found=referenceMatch(text,mark.pieces,before,after);
+    if(found) return found;
+  }
+  let start = -1, best = -1, tied = false;
+  if (quote) {
+    for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+      let left = 0, right = 0;
+      while (left < before.length && before[before.length - 1 - left] === text[at - 1 - left]) left++;
+      while (right < after.length && after[right] === text[at + quote.length + right]) right++;
+      const score = left + right;
+      if (score > best) { start = at; best = score; tied = false; }
+      else if (score === best) tied = true;
+    }
+  }
+  // Equations, citations and reference commands can yield different glyphs.
+  // Only bridge a bounded gap with unique matching prose on both sides.
+  const left = before.slice(-14), right = after.slice(0,14);
+  if (mark.typeset && left.length >= 10 && right.length >= 10) {
+    const a = text.indexOf(left), b = text.indexOf(right);
+    if (a >= 0 && b > a + left.length && b - a - left.length <= quote.length + 64 &&
+      a === text.lastIndexOf(left) && b === text.lastIndexOf(right)) return {start:a+left.length,end:b};
+  }
+  if (start >= 0 && !tied && (scoped || quote.length + best >= 16 || (quote.length>=4 && best>=6))) {
+    return {start, end: start + quote.length};
+  }
+  // A long block can contain several equations. Anchor its two ends instead
+  // of painting every occurrence of a few unrelated words.
+  if (quote.length >= 48 && !tied) {
+    const head = quote.slice(0,22), tail = quote.slice(-22);
+    const a = text.indexOf(head), b = text.indexOf(tail);
+    if (a >= 0 && b >= a + 22 && b-a <= quote.length * 1.4 + 30 &&
+      a === text.lastIndexOf(head) && b === text.lastIndexOf(tail)) return {start:a,end:b+22};
+    // At a page break either end may be on a different, unmounted page.
+    // Extend only contiguous matches, keeping running heads and folios out.
+    if (!scoped && a >= 0 && b < 0 && a === text.lastIndexOf(head)) {
+      let n = 22;
+      while (n < quote.length && text[a+n] === quote[n]) n++;
+      if (text.length-a-n <= 32) return {start:a,end:a+n};
+    }
+    if (!scoped && b >= 0 && a < 0 && b === text.lastIndexOf(tail)) {
+      let n = 22;
+      while (n < quote.length && text[b+21-n] === quote[quote.length-1-n]) n++;
+      if (b+22-n <= 96) return {start:b+22-n,end:b+22};
+    }
+  }
+  return undefined;
+}

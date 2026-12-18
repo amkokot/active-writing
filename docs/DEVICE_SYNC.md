@@ -9,6 +9,20 @@ campus/VPN restriction and never accepts new host keys or enters passwords.
 
 ## Keeping laptop sync lightweight
 
+Use the shared reader for both lanes of an enrolled reading pair. It queues
+notebook checks separately so a busy notebook in one project does not take
+another project's text slot. Do not also schedule a standalone once task for
+the same work. Check both lane timestamps before diagnosing a stale flag.
+
+When both notebooks are at capacity and the receiving copy matches the common
+revision, the reader can preserve the previous notebook and follow a rotation.
+It requires the same owner, unchanged overlapping content, and no loss of
+pinned or highlighted cells. The receiver writes the notebook, saved runs and
+manifest under `.paperfocus/device-sync/reading/PROJECT_ID/notebook-archives/OWNER/DIGEST/`
+before replacing the active copy. Missing run evidence, unrelated replacements,
+protected contexts and competing edits retain the normal review checks.
+An incoming upload cannot enable this behavior.
+
 Notebook catch-up for a previously text-only shared scope is explicit:
 `node scripts/awSyncPoolScope.ts --workspace HOME --project ID --notebooks`.
 It upgrades that one registered pair, preserves other modes, and is adopted by

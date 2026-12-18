@@ -588,6 +588,59 @@ async function retiredFixture(){
  const v={version:1 as const,projectId:f.id,archives:[{file:'retirement-evidence/old.tar.gz',sha256:syncHash(archive),index:'retirement-evidence/members.json',indexSha256:syncHash(index)}],files:[{key:'source/'+name,digest:syncHash(text),archive:0,member}]};
  await (await import('./syncReadingRetirement.ts')).saveReadingRetirements(f.desktop,f.id,v,'');return {...f,name,text,folder,v};
 }
+test('archive twins and empty scratch omissions stay quiet only while unchanged',async()=>{
+ const f=await fixture(),file='notes/archive/progress.tex',scratch='session.tmp.md';
+ await mkdir(path.join(f.root,'notes/archive'),{recursive:true});
+ for(const name of [file,file+'.txt',scratch,'ordinary.md'])await writeFile(path.join(f.root,name),name.endsWith('.md')?'':'exact');
+ const sync=(fastOnly=false)=>syncReadingRecords(f.home,f.id,f.peer.id,f.runner,{fastOnly});
+ assert.deepEqual((await sync()).held,[]);
+ const {unlink}=await import('node:fs/promises');
+ await unlink(path.join(f.root,file));await unlink(path.join(f.remoteRoot,scratch));await unlink(path.join(f.remoteRoot,'ordinary.md'));
+ for(const fast of [true,false]){
+  const result=await sync(fast);
+  assert.deepEqual(result.held,['source/ordinary.md']);
+  assert.deepEqual(result.retired.sort(),['source/'+file,'source/'+scratch]);
+  await assert.rejects(readFile(path.join(f.root,file)),{code:'ENOENT'});
+ }
+ await writeFile(path.join(f.remoteRoot,file),'new prose');await writeFile(path.join(f.root,scratch),'valuable');
+ const changed=await sync();assert.ok(changed.held.includes('source/'+file));assert.ok(changed.held.includes('source/'+scratch));
+ await writeFile(path.join(f.remoteRoot,file),'exact');await writeFile(path.join(f.root,file+'.txt'),'changed twin');
+ assert.ok((await sync()).held.includes('source/'+file));
+});
+test('empty notebook catalogue does not block ordinary source delivery',async()=>{
+ const f=await fixture();
+ const {unlink}=await import('node:fs/promises');
+ const target=path.join(projectDataPath(f.home,f.id),'notebook.json');
+ await unlink(target);
+ await writeFile(path.join(f.remoteRoot,'main.tex'),'next version');
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ assert.ok(result.copied.includes('source/main.tex'));assert.ok(result.held.includes('notebook/question'));
+ await assert.rejects(readFile(target),{code:'ENOENT'});
+});
+test('full notebook rotation archives before adoption and refuses unreviewed forks',async()=>{
+ const f=await fixture(),key='notebook/question';
+ async function fill(home:string,prefix:string){
+  const n=await readExperiments(home,f.id,'question');
+  n.notebook.cells=Array.from({length:200},(_,i)=>({id:prefix+i,cell_type:'markdown',metadata:{},source:'a'.repeat(3000)}));
+  await writeExperiments(home,f.id,'question',n.revision,n.notebook);
+ }
+ const sync=()=>syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
+ const item=async(home:string)=>(await readingInventory(home,f.id)).items.find(i=>i.key===key)!;
+ await fill(f.home,'old');await fill(f.desktop,'old');await sync();
+ const common=await item(f.home);
+ const folder=`reading/${f.id}/`;
+ assert.ok((await stat(await privateSyncPath(f.home,folder+'notebook-bases/'+common.digest+'.json'))).size>524288);
+ await fill(f.desktop,'new');assert.ok((await sync()).held.includes(key),'wholesale replacement stays held');
+ const next=await readExperiments(f.desktop,f.id,'question');
+ next.notebook.cells[0]=(await readExperiments(f.home,f.id,'question')).notebook.cells[0];
+ await writeExperiments(f.desktop,f.id,'question',next.revision,next.notebook);
+ assert.deepEqual((await sync()).held,[]);
+ const archived=await privateSyncPath(f.home,folder+'notebook-archives/question/'+common.digest+'/notebook.ipynb');
+ assert.equal(syncHash(await readFile(archived)),common.raw);
+ assert.equal((await item(f.home)).digest,(await item(f.desktop)).digest);
+ await fill(f.home,'human');await fill(f.desktop,'another');
+ const human=await item(f.home);assert.ok((await sync()).held.includes(key));assert.equal((await item(f.home)).digest,human.digest);
+});
 test('archived reading sources stop blocking sync while exact laptop bytes and baseline remain',async()=>{
  const f=await retiredFixture();const r=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);
  assert.deepEqual(r.held,[]);assert.ok(r.retired.includes('source/'+f.name));assert.equal(await readFile(path.join(f.root,f.name),'utf8'),f.text);

@@ -2316,6 +2316,8 @@ section.manuscript-node[data-heading-level="4"] .manuscript-heading-row > .manus
 @keyframes aw-source-flash { 0%, 35% { background-color: #f8dfa0; box-shadow: 0 0 0 3px #e7c263; } 100% { background-color: transparent; box-shadow: 0 0 0 3px transparent; } }
 @media (prefers-reduced-motion: reduce) { [data-source-flash="true"] { animation: none; background: #f8dfa0; outline: 2px solid #e7c263; } }
 .source-preview-button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.plain-tex-toggle { white-space: nowrap; }
+.plain-tex-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .inline-source-command { position: relative; }
 .paragraph-wrap.has-block-comments { position: relative; padding-right: 44px; }
 .block-comments-indicator { position: absolute; right: 0; top: 3px; display: inline-flex; gap: 3px; align-items: center; padding: 4px 6px; color: var(--accent); border: 1px solid var(--line-soft); border-radius: 7px; font-size: .75em; z-index: 2; }
@@ -4498,6 +4500,21 @@ article.theme-card > p[contenteditable="true"]:focus { background: light-dark(#f
 .selected-block-actions small { padding: 0 4px; font-size: calc(10px * var(--aw-interface-scale, 1)); color: var(--muted); white-space: nowrap; }
 ::highlight(aw-selection) { background: #b5c9f2; color: #172845; }
 ::highlight(aw-review-comment) { background: #f8dfa0; color: #302813; }
+/* Translucent ink over the PDF bitmap. Keep PDF.js glyphs transparent. */
+::highlight(aw-preview-comment) { background-color: rgb(243 183 32 / 25%); }
+::highlight(aw-preview-active) { background-color: rgb(255 161 16 / 48%); }
+.preview-page [data-comment-nearby] { box-shadow: -3px 0 rgb(222 158 24 / 50%); }
+.preview-page [data-comment-nearby="active"] { box-shadow: -4px 0 #e69714; }
+.pdf-text-layer[data-comment-nearby]::after {
+  content: ""; position: absolute; pointer-events: none; left: 2%; width: 5px;
+  top: clamp(0px, calc(var(--comment-y) - 13px), calc(100% - 24px));
+  height: 24px; border-radius: 4px; background: #e69714;
+}
+@media print {
+  ::highlight(aw-preview-comment), ::highlight(aw-preview-active) { background-color: transparent; }
+  .preview-page [data-comment-nearby] { box-shadow: none; }
+  .pdf-text-layer[data-comment-nearby]::after { display: none; }
+}
 .source-chunks[data-review-comment-highlight="block"] { background: #f8dfa0; color: #302813; }
 .source-editor-shell:has(> .source-chunks[data-has-text-selection="true"]) > .chunk-controls { visibility: hidden; pointer-events: none; }
 .rewrite-block-count { font-size: 11px; color: var(--muted); margin: 5px 0 8px; }

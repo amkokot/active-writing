@@ -6,7 +6,7 @@ import { latexPlugin } from "./latexPlugin.ts";
 import { focusedDocument, focusedSourceSnippets } from "./focus.ts";
 import path from "node:path";
 import { automaticSourceRefresh, cacheSourceDraft, restoreSourceDraft, locateSavedPassage, refreshSourceState, sourceRefreshPlan } from "../src/sourceRefresh.ts";
-import { acknowledgeSave, reconcileEditorSave } from "../src/acknowledgedSave.ts";
+import { acknowledgeSave, reconcileEditorSave, sourceDraftRevision } from "../src/acknowledgedSave.ts";
 import type { SourceDraftCopy } from "../src/sourceRefresh.ts";
 import type { AppState, ProjectDocument } from "../src/types.ts";
 import { freshTurbo } from "../src/turbo.ts";
@@ -20,6 +20,23 @@ import { finishNavigationDraft, manuscriptSourceFiles, navigationDraftCopy, navi
 function document(): ProjectDocument { return { project: { id: "paper", name: "Trial", folder: "paper", mainFile: "main.tex", createdAt: "now" }, files: ["main.tex", "sections/proof.tex"], rootFiles: ["main.tex"], revision: "before",
   nodes: [{ id: "intro", title: "Introduction", kind: "section", depth: 0, paragraphIds: ["p0", "p1"] }, { id: "proof", title: "Proof", kind: "proof", depth: 1, paragraphIds: ["proof-p"] }],
   paragraphs: [{ id: "p0", nodeId: "intro", file: "main.tex", text: "The result $x\\leq 1$." }, { id: "p1", nodeId: "intro", file: "main.tex", text: "Independent prose." }, { id: "proof-p", nodeId: "proof", file: "sections/proof.tex", text: "By the bound." }] }; }
+
+test('a settled continuation retains its exact revision without lending it to unknown drafts',()=>{
+ const source=document(),state={...initialState(),paragraphEdits:{},draftRevision:undefined,
+   sourceSaveContinuation:{document:structuredClone(source),ranges:[]}};
+ assert.equal(sourceDraftRevision(state,source),source.revision);
+ assert.equal(sourceDraftRevision({...state,paragraphEdits:{p0:'Unknown draft'}},source),undefined);
+ assert.equal(sourceDraftRevision({...state,sourceSaveContinuation:undefined},source),undefined);
+ for(const change of [
+   (s:ProjectDocument)=>{s.revision='other'},
+   (s:ProjectDocument)=>{s.project.id='other'},
+   (s:ProjectDocument)=>{s.project.mainFile='other.tex'},
+   (s:ProjectDocument)=>{s.project.engine='xelatex'},
+ ]){
+   const other=structuredClone(source);change(other);
+   assert.equal(sourceDraftRevision(state,other),undefined);
+ }
+});
 
 test('completed spacing-marker deletion does not erase the new paragraph at its old ID',()=>{
  const before=document();before.paragraphs[0].text='\\Needspace{10\\baselineskip}';

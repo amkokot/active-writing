@@ -1,15 +1,15 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-14T22:59:28.164Z",
+  "createdAt": "2026-12-18T12:49:57.663Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
   "files": [
     {
       "path": ".github/workflows/check.yml",
-      "size": 1556,
-      "sha256": "38c6149a6f730a40a1b9382907db304449193aa3446d31d4b2e633dd923b08d7"
+      "size": 1767,
+      "sha256": "0d04a97cd3a5fe32b49a9c69a34a4466f6d2fa9a618c328d5c6e170f52cb65ea"
     },
     {
       "path": "AGENTS.md",
@@ -93,8 +93,8 @@
     },
     {
       "path": "distribution/agent-guidance/MAINTENANCE.md",
-      "size": 516,
-      "sha256": "0637309c3b0d640d4e1640ce3d6d0aaf061add1b51c9e3a95178ff0ace126edf"
+      "size": 915,
+      "sha256": "d0069d94ad81abb6d5c36d51104c00407d9e785b33572e1ef6866b71baa02c7a"
     },
     {
       "path": "distribution/agent-guidance/RESEARCH.md",
@@ -113,8 +113,8 @@
     },
     {
       "path": "distribution/agent-guidance/WRITING.md",
-      "size": 2289,
-      "sha256": "dc8710e18ef48d411e87271a5963e90520c0c085516e4216bc82b75beb2a091f"
+      "size": 2507,
+      "sha256": "f2f1dee64889f0422f719e1172fd0acc11fa966bbd1d2ce108d788aec0c4d308"
     },
     {
       "path": "distribution/AGENTS.md",
@@ -128,13 +128,13 @@
     },
     {
       "path": "distribution/CHANGELOG.md",
-      "size": 7782,
-      "sha256": "14d6b069dd7b7fdd46d228e2761b2d90a4b357ee749ff12e16475b48cbea82fe"
+      "size": 8196,
+      "sha256": "f54b44e273cbd44a2c7d8b272a815062c3d6ee54ff1750d34c49ddb1bd36157f"
     },
     {
       "path": "distribution/check.yml",
-      "size": 1556,
-      "sha256": "38c6149a6f730a40a1b9382907db304449193aa3446d31d4b2e633dd923b08d7"
+      "size": 1767,
+      "sha256": "0d04a97cd3a5fe32b49a9c69a34a4466f6d2fa9a618c328d5c6e170f52cb65ea"
     },
     {
       "path": "distribution/CLAUDE.md",
@@ -193,8 +193,8 @@
     },
     {
       "path": "distribution/MODULES.md",
-      "size": 2716,
-      "sha256": "579f2216017752c7360508fcc156aed797279a212d9dea43acc00f352e2494be"
+      "size": 2831,
+      "sha256": "09b97a12b5f20cefe724710d3264b1114f134b2471e4a80375fd42592d8f3b26"
     },
     {
       "path": "distribution/ONLINE_SHARING.md",
@@ -213,8 +213,8 @@
     },
     {
       "path": "distribution/README.md",
-      "size": 6610,
-      "sha256": "2b5b02027e0b51889adbab5f4688411e6877d3c53b5766358aa5c518857c16b9"
+      "size": 6895,
+      "sha256": "a86ed4433d80ecdf57139c24bc830e4e353048c358a11242055002f9ceec581e"
     },
     {
       "path": "distribution/REMOTE_RESEARCH.md",
@@ -243,8 +243,8 @@
     },
     {
       "path": "docs/agent-guidance/MAINTENANCE.md",
-      "size": 516,
-      "sha256": "0637309c3b0d640d4e1640ce3d6d0aaf061add1b51c9e3a95178ff0ace126edf"
+      "size": 915,
+      "sha256": "d0069d94ad81abb6d5c36d51104c00407d9e785b33572e1ef6866b71baa02c7a"
     },
     {
       "path": "docs/agent-guidance/RESEARCH.md",
@@ -263,13 +263,18 @@
     },
     {
       "path": "docs/agent-guidance/WRITING.md",
-      "size": 2289,
-      "sha256": "dc8710e18ef48d411e87271a5963e90520c0c085516e4216bc82b75beb2a091f"
+      "size": 2507,
+      "sha256": "f2f1dee64889f0422f719e1172fd0acc11fa966bbd1d2ce108d788aec0c4d308"
     },
     {
       "path": "docs/ASSISTANT_SETUP.md",
       "size": 5991,
       "sha256": "92a8295ce07a5eb7dedb267866d9ddc1d8c122ad14c4bec5c881dfd510ecbc1d"
+    },
+    {
+      "path": "docs/COMMENT_SHARING.md",
+      "size": 3864,
+      "sha256": "ecefd07f586e1165f6c09f13601612ef9d0c22cf12c2c586ab33e55381adc1e4"
     },
     {
       "path": "docs/DESKTOP_ASSISTANCE.md",
@@ -278,8 +283,8 @@
     },
     {
       "path": "docs/DEVICE_SYNC.md",
-      "size": 102016,
-      "sha256": "6b63f7f4888847c1e991a2661a8421de64a41a005f02b70141e33a8ab8a9b67b"
+      "size": 102921,
+      "sha256": "3f41f03ae606b934016de49d73e89129b7defea7b16947f0b51858752f1310d7"
     },
     {
       "path": "docs/EXPERIMENT_MONITOR.md",
@@ -298,8 +303,8 @@
     },
     {
       "path": "docs/MODULES.md",
-      "size": 2716,
-      "sha256": "579f2216017752c7360508fcc156aed797279a212d9dea43acc00f352e2494be"
+      "size": 2831,
+      "sha256": "09b97a12b5f20cefe724710d3264b1114f134b2471e4a80375fd42592d8f3b26"
     },
     {
       "path": "docs/ONLINE_SHARING.md",
@@ -412,6 +417,11 @@
       "sha256": "30004eda7a88d69d97f10eed28761a1d8eeeb99b4ba5181b5662fb416c6b0563"
     },
     {
+      "path": "scripts/awComments.ts",
+      "size": 2307,
+      "sha256": "aa5a37347f4ebc72a6520bcb5502df158bc9c7dcc0e8c29cfdf76449c29f6ded"
+    },
+    {
       "path": "scripts/awCorpus.ts",
       "size": 3442,
       "sha256": "8805e7d71d22997f803c3d31b98e64be0c2a786f70132a6eb02ba0dce61e6781"
@@ -435,6 +445,11 @@
       "path": "scripts/awDelegateChecks.py",
       "size": 5424,
       "sha256": "c85c142d042765c368ba94fe01462ba9688d655ee4cf0f7c9f3ddd3b0021a11e"
+    },
+    {
+      "path": "scripts/awDraftRecovery.ts",
+      "size": 812,
+      "sha256": "a138c96ea93af87d4435a0d04b1d75df41519dba3c2245d8ff4e7b2245354323"
     },
     {
       "path": "scripts/awLinkReading.mjs",
@@ -897,6 +912,16 @@
       "sha256": "5956552b4acf79548769f70c95e7316cd2c97c4c1556577279230037af4f1433"
     },
     {
+      "path": "server/commentSharing.test.ts",
+      "size": 4038,
+      "sha256": "ecdd7d6c19b94c0b10e0ad2524f6f4c99f0c989f9068e6b0b2c3eefcc78ff634"
+    },
+    {
+      "path": "server/commentSharing.ts",
+      "size": 9400,
+      "sha256": "fe2a50dd3c4096aab75ef9cd38efcc279772add8a92e6c15bb5e579f43f468f5"
+    },
+    {
       "path": "server/compileRecovery.test.ts",
       "size": 1634,
       "sha256": "9ae22b5b6d80c59974da52f729ce037508e3ab8908df460449ff3dd5f656292e"
@@ -1087,9 +1112,19 @@
       "sha256": "4ccaf90ff7012eacec6019ba82adea6f1429ac8039a59792b050b92f4791d034"
     },
     {
+      "path": "server/internalDraftRecovery.test.ts",
+      "size": 3096,
+      "sha256": "c460e75d29c7fe20a32cc8130e0339344d1a660d4dee2182e58c47ab911e9879"
+    },
+    {
+      "path": "server/internalDraftRecovery.ts",
+      "size": 3502,
+      "sha256": "26aac1d3974a52823e656cfa5db232d47969f3918ed7775280069291d055e48e"
+    },
+    {
       "path": "server/latexPlugin.ts",
-      "size": 97599,
-      "sha256": "2ee68ba1566da2455037fc16aa2f549308953c974ba6a0579fe8169a3e6d3669"
+      "size": 99210,
+      "sha256": "c90eddfdbb698c4ad2bb2a57d7cb82ff7724fa5a745cf0f9e999bc7c8dfea6f3"
     },
     {
       "path": "server/linkedWorkspaces.test.ts",
@@ -1238,8 +1273,13 @@
     },
     {
       "path": "server/portableExport.ts",
-      "size": 14763,
-      "sha256": "7fb4f6e78c18ec61d6f351009850570d39276aaffb2b07dc34c1ba9695fc825a"
+      "size": 14848,
+      "sha256": "5b99c704683693d2b3ff3f7873f6788d40b2323f5e45a258205107d07f745d38"
+    },
+    {
+      "path": "server/previewComments.test.ts",
+      "size": 4359,
+      "sha256": "cb73a0c5c20519d90bbfd8cb2b451c86cb4fc38c46a69ec98ef008166a86a1d7"
     },
     {
       "path": "server/previewUpdates.test.ts",
@@ -1303,8 +1343,8 @@
     },
     {
       "path": "server/projects.ts",
-      "size": 41412,
-      "sha256": "d5a13b8d175ea3e1b0218f4c3775e5255a0b32f8f7f93dc9b4f042794b8ff623"
+      "size": 41454,
+      "sha256": "b4ae6a31d8cef0cc52e4578e505abbabe01bcc85513cd7666858c32ffed7eb0d"
     },
     {
       "path": "server/projectStorage.test.ts",
@@ -1388,8 +1428,8 @@
     },
     {
       "path": "server/repositories.ts",
-      "size": 16725,
-      "sha256": "29facea68b4e68de6e9233c3828ffbe7e9cf9b2fe80f679cf0de8b455e6228a3"
+      "size": 17993,
+      "sha256": "e5dd50b1525daab641d6308d5ad44ec8f9f462f49350ccdb4de75480c771b1b3"
     },
     {
       "path": "server/research_visuals.py",
@@ -1523,8 +1563,8 @@
     },
     {
       "path": "server/sourceRefresh.test.ts",
-      "size": 53355,
-      "sha256": "ea3fa5214e6b02b0873af026c0f5e5628cac03fa4e370d17e0ae4f62b5cd87d5"
+      "size": 54264,
+      "sha256": "a9420e53c5f8b74ff1331d6d3221cee976aa9ed361b0c8074e179463c71af08c"
     },
     {
       "path": "server/sourceSync.test.ts",
@@ -1578,8 +1618,8 @@
     },
     {
       "path": "server/syncAuto.ts",
-      "size": 16542,
-      "sha256": "5fa262782a5bfe18c2722465ecf7518f489cb02556c1729490899aa0a28803e0"
+      "size": 16718,
+      "sha256": "919d23b65e2839e94e68fc980306731943835833be5566c0826d162d9397e7f5"
     },
     {
       "path": "server/syncBlobs.ts",
@@ -1708,8 +1748,8 @@
     },
     {
       "path": "server/syncLive.ts",
-      "size": 5306,
-      "sha256": "47076b80a76a14cb516f30b658fc5c62c3c4543911be57f8ae29cee789ff7c32"
+      "size": 5636,
+      "sha256": "d7a9a3a133f4b7bd7301d76d14747b319073d49ef5073744ef053a8089edf4cc"
     },
     {
       "path": "server/syncMaintenance.ts",
@@ -1758,18 +1798,18 @@
     },
     {
       "path": "server/syncReading.test.ts",
-      "size": 74276,
-      "sha256": "481d87df664849b0c116434fdff88eacf71cb8b6616fb6003d10ab08012c0484"
+      "size": 77941,
+      "sha256": "5082e1c78af0883946c2e8d83d0e5a584847577c2b068c43102404085ad2bd43"
     },
     {
       "path": "server/syncReading.ts",
-      "size": 55822,
-      "sha256": "ae3f3bc02db912b276f595c5af1338b6c0b39be29f510b16a3718b2362aec4fc"
+      "size": 59827,
+      "sha256": "aff9f68699bcd8bc181b79f5d20856be15ad3b57cfd15da5c0dbc106c48b6f0e"
     },
     {
       "path": "server/syncReadingLinks.ts",
-      "size": 3100,
-      "sha256": "4879258b7a2803e27dcdf6685281265c2f0f05c34db47dc6e1334a9178739068"
+      "size": 3418,
+      "sha256": "80c34cb44e0e8fe29f093a654b335eaf52b174fe0a587df15bc396587ae54d75"
     },
     {
       "path": "server/syncReadingPromotion.test.ts",
@@ -1938,8 +1978,8 @@
     },
     {
       "path": "src/acknowledgedSave.ts",
-      "size": 11394,
-      "sha256": "4f9d137e8ce92374653693e196103658a713e8d43bcb9d70591d03e47c89c6a5"
+      "size": 12086,
+      "sha256": "4e12a027724d0f5f1d61d2f51a3bff7b9ca596598ad9dcf585eb9a44b5409aa4"
     },
     {
       "path": "src/answerCue.ts",
@@ -1948,8 +1988,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 301982,
-      "sha256": "bc4a0f085bc400a22b71e1f9f6b18d2594ae30933377861895a9520c5d143aec"
+      "size": 307157,
+      "sha256": "6ee86cd0fb8ad2c87e7fd9cd2973dbca098486a1bdb8cb335411cef2b9f3d787"
     },
     {
       "path": "src/attention.ts",
@@ -2015,6 +2055,11 @@
       "path": "src/components/CommentField.tsx",
       "size": 2592,
       "sha256": "0bf433a8814bdd694de8f43b7741361d14f61222b9dd38cbc641a943120b6d47"
+    },
+    {
+      "path": "src/components/CommentSharing.tsx",
+      "size": 3902,
+      "sha256": "d8d6313dd63a13d182d387719fcfe88a57fd19fa0622e8d6a07cd1b9e3e6c7ad"
     },
     {
       "path": "src/components/ContinuousPdfPages.tsx",
@@ -2163,8 +2208,8 @@
     },
     {
       "path": "src/components/PdfTextLayer.tsx",
-      "size": 2196,
-      "sha256": "e3e207ea5baa9c184469280a85b46dd56bc532b39ba634b618825618002c78be"
+      "size": 2538,
+      "sha256": "98517f79acc685e66cea338738f348afe40a2c27799be5b1ecc2fe4c932c95b1"
     },
     {
       "path": "src/components/PdfViewer.tsx",
@@ -2188,8 +2233,13 @@
     },
     {
       "path": "src/components/Preview.tsx",
-      "size": 19623,
-      "sha256": "8dad392bc98be3792be4f1532e1a2ca42a8983566563eab95c7a82b43fed6d63"
+      "size": 19804,
+      "sha256": "4dbdbe9500ecf34de3659df07e3462f61c1b84e1f9a0535020f72ac23b7a408b"
+    },
+    {
+      "path": "src/components/PreviewComments.tsx",
+      "size": 6639,
+      "sha256": "d91e4373eb05354272e955a639ed3a54d39209e7968cf6df7706c717f726c36d"
     },
     {
       "path": "src/components/PriorityQueue.tsx",
@@ -2218,8 +2268,8 @@
     },
     {
       "path": "src/components/RepositoryPanel.tsx",
-      "size": 29820,
-      "sha256": "ae0b03c7713d3608ffb1c25364962747f7d5d8047c28febe5a12f53e62acd310"
+      "size": 30382,
+      "sha256": "2a42798a0db2a3145f5ab498e1ccc68e2c7bd192c794d4ebf2968e28766c45b5"
     },
     {
       "path": "src/components/ResearchCorpusMenu.tsx",
@@ -2238,8 +2288,8 @@
     },
     {
       "path": "src/components/ReviewPanel.tsx",
-      "size": 20018,
-      "sha256": "742f77c8be3dbab86d999c598b41eb16994e3212f36800092ee19f5fa9f7abcc"
+      "size": 20210,
+      "sha256": "a2d77030a7484821500b7c0745e665886478ba942efb82d8c985909a9405bc31"
     },
     {
       "path": "src/components/RewriteDrawer.tsx",
@@ -2592,6 +2642,11 @@
       "sha256": "8735ec54e674bc260b5fc0e39300f5cbac9da3a5e10d00a31e16f90c02bb82fa"
     },
     {
+      "path": "src/previewComments.ts",
+      "size": 7227,
+      "sha256": "944573e9b3d05bc407bce7b89e42c58877ab71d6b4e384734fb49babde92dcde"
+    },
+    {
       "path": "src/previewUpdates.ts",
       "size": 1436,
       "sha256": "96e294644f0a7c432f4e660756d2a76377c6b8e9c1378e2aa30141791dbefafc"
@@ -2738,8 +2793,8 @@
     },
     {
       "path": "src/styles.css",
-      "size": 233067,
-      "sha256": "20885ee5ded66c713aa9ee3fd9bd24c0047df9340952a46d2c92a3508cf80d44"
+      "size": 234119,
+      "sha256": "58d5ed10b10a0a8d6833813a7e30ee291bdbd3f7492902bf44f14cbd1db31d40"
     },
     {
       "path": "src/syncAttention.ts",
@@ -2763,8 +2818,8 @@
     },
     {
       "path": "src/types.ts",
-      "size": 21321,
-      "sha256": "2c10513dc271bb8e07bd02c6e15d821ed98a5ed7d5d5a86e4e6f5974b74034ce"
+      "size": 21341,
+      "sha256": "bccedf7fd7f03b479577b67ceff9e5b629c6716353ffd27bea2db2f0c3e615cf"
     },
     {
       "path": "src/useBlockReel.ts",
@@ -2775,6 +2830,11 @@
       "path": "src/useDismissibleLayer.ts",
       "size": 1506,
       "sha256": "b5fa3e7573fc21b375f7db9a0a3a112e6610151de18db37d6c3455180bb19969"
+    },
+    {
+      "path": "src/useDraftRecovery.ts",
+      "size": 1639,
+      "sha256": "17d333c064f5a4256c2f0154a77c921d7a8ba957e25363dc36009b74da26ef2e"
     },
     {
       "path": "src/useHandoffReplies.ts",
@@ -2928,8 +2988,8 @@
     },
     {
       "path": "tsconfig.node.json",
-      "size": 3405,
-      "sha256": "e887d4bbb80db0bd36300bfcd4cea540649d68cb97bb2ec10b109b1e750246fb"
+      "size": 3435,
+      "sha256": "a0237a3772e682ec4cdd6ba41ad81346a84324175a40606f66faf7c00295c033"
     },
     {
       "path": "vite.config.ts",
@@ -2938,8 +2998,8 @@
     },
     {
       "path": "README.md",
-      "size": 6610,
-      "sha256": "2b5b02027e0b51889adbab5f4688411e6877d3c53b5766358aa5c518857c16b9"
+      "size": 6895,
+      "sha256": "a86ed4433d80ecdf57139c24bc830e4e353048c358a11242055002f9ceec581e"
     },
     {
       "path": ".gitignore",
@@ -2948,8 +3008,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 7782,
-      "sha256": "14d6b069dd7b7fdd46d228e2761b2d90a4b357ee749ff12e16475b48cbea82fe"
+      "size": 8196,
+      "sha256": "f54b44e273cbd44a2c7d8b272a815062c3d6ee54ff1750d34c49ddb1bd36157f"
     },
     {
       "path": ".gitattributes",

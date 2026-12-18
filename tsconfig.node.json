@@ -1,6 +1,7 @@
 {
   "files": [
     "src/previewUpdates.ts",
+    "src/previewComments.ts",
     "scripts/awSyncPoolScope.ts",
     "scripts/awSyncPool.ts",
     "scripts/awMonitor.ts",

@@ -53,7 +53,14 @@ export async function followLiveReading(home:string,id:string,signal:AbortSignal
    // Notebook/figure work is bounded and less frequent. It uses the existing bulk
    // slot, and cannot force a text pass to wait on ANOTHER project's bulk worker.
    if(!options.fastOnly&&!dirty&&Date.now()>=nextSlow){
-    const result=await autoSyncCycle(home,id,{runner:channel.runner,checkNow:true});
+    // Queue projects sharing a home ahead of the OS lease, separately from
+    // text. A slower project must not win every retry at the same interval.
+    const stream=channel;
+    const result=await withLiveReadingSlot(home+'\0notebooks',async()=>{
+     if(signal.aborted||dirty||stream.isClosed())return;
+     return autoSyncCycle(home,id,{runner:stream.runner,checkNow:true});
+    });
+    if(!result)continue;
     say({status:result.status,scope:'notebooks/figures',...('detail' in result?{detail:result.detail}:{})});
     nextSlow=Date.now()+(result.status==='busy'?30000:180000);
    }

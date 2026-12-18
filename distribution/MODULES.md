@@ -14,6 +14,7 @@ connect accounts. This is an opt-in setup model, not separately compiled plugins
 | Local helper / rephrasing | Your own configured local runtime and model | See DESKTOP_ASSISTANCE.md |
 | Two-computer sync and remote storage | An explicitly chosen SSH host and paired project | See DEVICE_SYNC.md |
 | Code-protected online reader | Your own hosting/account configuration | See ONLINE_SHARING.md |
+| Comments in a paper's Git repository | Enable the repository's comment sharing option | See COMMENT_SHARING.md |
 | Private phone review | Explicit hosting/access setup; desktop stays online | See PHONE_REVIEW.md |
 | Autonomous maintenance | Separate enrollment, sandbox and local model | See MAINTENANCE.md |
 

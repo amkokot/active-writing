@@ -52,6 +52,7 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
   const [remoteName, setRemoteName] = useState("");
   const [message, setMessage] = useState("Revise manuscript");
   const [visibility, setVisibility] = useState("private");
+  const [shareComments,setShareComments]=useState(false);
   const [repos, setRepos] = useState<Array<{ nameWithOwner: string; url: string; isPrivate: boolean; description: string }>>();
   const [login, setLogin] = useState<{ id: string; code?: string; url: string; status: string; message?: string }>();
   const [diff, setDiff] = useState<string>();
@@ -133,9 +134,9 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
 
   async function navigate(body: unknown) {
     const kept = selectedDocument ? await onBeforeNavigate() : undefined;
-    const result = await request<{ document: ProjectDocument }>("/projects", body);
+    const result = await request<{ document: ProjectDocument & {commentSharingNotice?:string} }>("/projects", body);
     onActivate(result.document); setTab("project");
-    setNotice(kept ?? "Paper opened. Choose a file below, or close this panel to write.");
+    setNotice([kept,result.document.commentSharingNotice].filter(Boolean).join(" ") || "Paper opened. Choose a file below, or close this panel to write.");
   }
 
   async function addFiles(files: ProjectUpload[], skipped: number) {
@@ -292,13 +293,15 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
               <span className="repository-caption">This computer → GitHub</span><h2>Publish {document.project.name}</h2><p className="repository-intro">Create a repository from this local paper and connect it for future sync. Private is selected by default.</p>
               <label className="repository-label">GitHub repository name<input value={name} onChange={(event) => setName(event.target.value)} placeholder="my-paper or organization/my-paper" /></label>
               <label className="repository-label">Visibility<select value={visibility} onChange={(event) => setVisibility(event.target.value)}><option value="private">Private · only invited collaborators</option><option value="public">Public · anyone can read the paper</option></select></label>
+              <label><input type="checkbox" checked={shareComments} onChange={event=>setShareComments(event.target.checked)}/> Share Aw comments with repository collaborators</label>
+              {shareComments&&<small>Include open comments, replies and their quoted passages under aw/comments/. Other Aw copies can read these files. Everyone with repository access can read them.</small>}
               <label className="repository-label">First commit message<input value={message} onChange={(event) => setMessage(event.target.value)} /></label>
               <details className="repository-connect"><summary>Review the paper folder before publishing ({document.files.length} files)</summary><p className="repository-hint">Git publishes the paper folder, including already tracked files. Local build/cache files are excluded. Check that it contains no credentials or private notes you do not want to share.</p><div className="repo-file-list">{document.files.map((file) => <div key={file}><span>{file}</span></div>)}</div></details>
               <details className="repository-identity"><summary>Commit author (if Git has not been configured)</summary><label className="repository-label">Name<input value={identityName} onChange={(event) => setIdentityName(event.target.value)} autoComplete="name" /></label><label className="repository-label">Email<input type="email" value={identityEmail} onChange={(event) => setIdentityEmail(event.target.value)} autoComplete="email" /></label><p className="repository-hint">Saved only in this paper’s Git configuration.</p></details>
               <div className="publish-review"><CheckCircle2 size={18} /><span>The app will save and compile the paper, commit its source files, create <strong>{name || "your repository"}</strong> as <strong>{visibility}</strong>, and push the first revision.</span></div>
               <button className="primary-button" disabled={!name.trim() || !account?.authenticated || Boolean(busy)} onClick={() => void perform("Preparing paper…", async () => {
                 const saved = await verifyAndSave(); setBusy("Creating GitHub repository…");
-                const result = await request<{ status: RepoStatus }>("/github/publish", { projectId: saved.project.id, name, visibility, message }); setStatus(result.status); setRemoteName(result.status.remotes.find((item) => item.provider === "github")?.name ?? ""); setTab("project"); setNotice("GitHub repository created and paper published.");
+                const result = await request<{ status: RepoStatus }>("/github/publish", { projectId: saved.project.id, name, visibility, message, shareComments }); setStatus(result.status); setRemoteName(result.status.remotes.find((item) => item.provider === "github")?.name ?? ""); setTab("project"); setNotice("GitHub repository created and paper published.");
               })}><Github size={15} /> Create {visibility} repository & push</button>
               {!account?.authenticated && <p className="repository-hint">Sign in using the GitHub account control on the left first.</p>}
             </>}
