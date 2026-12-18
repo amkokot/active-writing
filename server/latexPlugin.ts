@@ -954,6 +954,12 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       try{
         const r=JSON.parse(await requestBody(req,8_000_000));
         if(typeof r.projectId!=="string"||typeof r.rootFile!=="string")throw Error("Choose a manuscript.");
+        if(["settings","save-repository","read-repository"].includes(r.action)){
+          const pair=await (await import("./syncAuto.ts")).readAutoSyncConfig(workspaceRoot,r.projectId);
+          if(pair?.enabled&&pair.readingOnly){
+            json(res,200,{desktopManaged:true});return;
+          }
+        }
         if(r.action==="settings")json(res,200,await commentSharingSettings(workspaceRoot,r.projectId,typeof r.enabled==="boolean"?r.enabled:undefined));
         else if(r.action==="read-repository")json(res,200,await importRepositoryComments(workspaceRoot,r.projectId));
         else if(r.action==="export")json(res,200,await exportComments(workspaceRoot,r.projectId,r.rootFile));

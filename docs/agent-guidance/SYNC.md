@@ -1,5 +1,10 @@
 # Sync tasks
 
+For optional comment sharing through a paired desktop publication checkout,
+read ../COMMENT_SHARING.md. Use the existing desktop Git commands, reviewed
+relative source-path maps and ordinary comment sync. Do not copy notebooks or
+private device settings into the repository.
+
 Read only relevant command sections in linked references, not every linked guide. Module instructions do not enlarge the user's permission.
 
 If the person has explicitly enabled paired-machine reading, a desktop assistant

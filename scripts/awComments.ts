@@ -1,6 +1,6 @@
 import {readFile,writeFile} from "node:fs/promises";
 import path from "node:path";
-import {exportComments,importComments,saveCommentsToRepository,commentSharingSettings,importRepositoryComments} from "../server/commentSharing.ts";
+import {exportComments,importComments,saveCommentsToRepository,commentSharingSettings,importRepositoryComments,configureCommentPaths} from "../server/commentSharing.ts";
 const args=process.argv.slice(2),command=args.shift(),flags:Record<string,string>={};
 for(let i=0;i<args.length;i++){
   if(args[i]==="--commit")flags.commit="yes";
@@ -9,7 +9,11 @@ for(let i=0;i<args.length;i++){
 }
 if(!flags.workspace||!flags.project||!flags.root)throw Error("Choose --workspace, --project and --root.");
 const home=path.resolve(flags.workspace),id=flags.project;
-if(command==="settings")console.log(JSON.stringify(await commentSharingSettings(home,id)));
+if(command==="map-paths"){
+  if(!flags.file)throw Error("Choose --file containing reviewed source-to-repository relative paths.");
+  if(flags.commit&&!flags.review)throw Error("Preview the mapping first, then provide --review HASH --commit.");
+  console.log(JSON.stringify(await configureCommentPaths(home,id,JSON.parse(await readFile(flags.file,"utf8")),flags.commit?flags.review:undefined)));
+}else if(command==="settings")console.log(JSON.stringify(await commentSharingSettings(home,id)));
 else if(command==="enable-repository"||command==="disable-repository"){
   if(!flags.commit)throw Error("Add --commit to change repository comment sharing.");
   console.log(JSON.stringify(await commentSharingSettings(home,id,command==="enable-repository")));

@@ -1,15 +1,15 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-18T12:49:57.663Z",
+  "createdAt": "2026-12-18T13:15:42.715Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
   "files": [
     {
       "path": ".github/workflows/check.yml",
-      "size": 1767,
-      "sha256": "0d04a97cd3a5fe32b49a9c69a34a4466f6d2fa9a618c328d5c6e170f52cb65ea"
+      "size": 1798,
+      "sha256": "fe7abc819a3d6b473e42ff820424e54aeb47a7dcd8edc2fb3550addd80713d43"
     },
     {
       "path": "AGENTS.md",
@@ -108,8 +108,8 @@
     },
     {
       "path": "distribution/agent-guidance/SYNC.md",
-      "size": 1196,
-      "sha256": "f0c5d2b27e9577c19083c1ff90ae6672278b3a800a3c800d634b894ed51b3eeb"
+      "size": 1472,
+      "sha256": "82086653315d5cf2c13cb890ebe5f4af9ba4dfcdb5d0df42c3077a4bdb93de53"
     },
     {
       "path": "distribution/agent-guidance/WRITING.md",
@@ -133,8 +133,8 @@
     },
     {
       "path": "distribution/check.yml",
-      "size": 1767,
-      "sha256": "0d04a97cd3a5fe32b49a9c69a34a4466f6d2fa9a618c328d5c6e170f52cb65ea"
+      "size": 1798,
+      "sha256": "fe7abc819a3d6b473e42ff820424e54aeb47a7dcd8edc2fb3550addd80713d43"
     },
     {
       "path": "distribution/CLAUDE.md",
@@ -258,8 +258,8 @@
     },
     {
       "path": "docs/agent-guidance/SYNC.md",
-      "size": 1196,
-      "sha256": "f0c5d2b27e9577c19083c1ff90ae6672278b3a800a3c800d634b894ed51b3eeb"
+      "size": 1472,
+      "sha256": "82086653315d5cf2c13cb890ebe5f4af9ba4dfcdb5d0df42c3077a4bdb93de53"
     },
     {
       "path": "docs/agent-guidance/WRITING.md",
@@ -273,8 +273,8 @@
     },
     {
       "path": "docs/COMMENT_SHARING.md",
-      "size": 3864,
-      "sha256": "ecefd07f586e1165f6c09f13601612ef9d0c22cf12c2c586ab33e55381adc1e4"
+      "size": 4595,
+      "sha256": "dcdff0a7a05dc793ac88356d6d35948977fbcbafe069e89b90c0ffc983ae55a3"
     },
     {
       "path": "docs/DESKTOP_ASSISTANCE.md",
@@ -418,8 +418,8 @@
     },
     {
       "path": "scripts/awComments.ts",
-      "size": 2307,
-      "sha256": "aa5a37347f4ebc72a6520bcb5502df158bc9c7dcc0e8c29cfdf76449c29f6ded"
+      "size": 2730,
+      "sha256": "9bd81023163221640bee0abb40e7711bd34e2e52cfd4b25576e10a9c924b4acb"
     },
     {
       "path": "scripts/awCorpus.ts",
@@ -445,6 +445,11 @@
       "path": "scripts/awDelegateChecks.py",
       "size": 5424,
       "sha256": "c85c142d042765c368ba94fe01462ba9688d655ee4cf0f7c9f3ddd3b0021a11e"
+    },
+    {
+      "path": "scripts/awDesktopGit.ts",
+      "size": 2541,
+      "sha256": "f60e75677d058bf7d0f90204edadb65d1bd3cf7c039c46d282050b1b03222909"
     },
     {
       "path": "scripts/awDraftRecovery.ts",
@@ -918,8 +923,8 @@
     },
     {
       "path": "server/commentSharing.ts",
-      "size": 9400,
-      "sha256": "fe2a50dd3c4096aab75ef9cd38efcc279772add8a92e6c15bb5e579f43f468f5"
+      "size": 13200,
+      "sha256": "c44d7690efbd2af8088ff8f0340521954257c1566d224d65276bc8e7c3a9b13f"
     },
     {
       "path": "server/compileRecovery.test.ts",
@@ -942,9 +947,29 @@
       "sha256": "a9b11aee51ad09bac390e5bb0dd05dd2f25a20a79e0fdc27f579a09b68f15986"
     },
     {
+      "path": "server/desktopComments.test.ts",
+      "size": 4165,
+      "sha256": "63f64844536ad9da2d55f5e82af0172eb6a87e03a45a05503f186dddf3a64c8d"
+    },
+    {
+      "path": "server/desktopComments.ts",
+      "size": 3983,
+      "sha256": "ead2e422adfeef0ee7452a5c943443df7d1814a188a3491e55d6606cbfb3a386"
+    },
+    {
       "path": "server/desktopGit.ts",
-      "size": 4090,
-      "sha256": "28d65f1004a76456ff22c1ef473276fc20cfcd5675b6e1ca8ce15bfd9b1e897b"
+      "size": 4333,
+      "sha256": "384615547ba00f0235dff3c592bae5846adb19b2fd0c984a43764169ea6ee960"
+    },
+    {
+      "path": "server/desktopGitSlot.test.ts",
+      "size": 870,
+      "sha256": "462d577925711786a14c5b8a71ade0cd518ed6915542461ab6a0b851c42cf4cd"
+    },
+    {
+      "path": "server/desktopGitSlot.ts",
+      "size": 611,
+      "sha256": "4026f2c693a1a35b5df7c884fd570e73ee106cf202dca348221fed7e16cf8190"
     },
     {
       "path": "server/desktopInbox.test.ts",
@@ -1123,8 +1148,8 @@
     },
     {
       "path": "server/latexPlugin.ts",
-      "size": 99210,
-      "sha256": "c90eddfdbb698c4ad2bb2a57d7cb82ff7724fa5a745cf0f9e999bc7c8dfea6f3"
+      "size": 99522,
+      "sha256": "26b9180c5397c1914bc8fcf9015deb04bcbd9c5278608e31b3e54d2963785a55"
     },
     {
       "path": "server/linkedWorkspaces.test.ts",
@@ -1273,8 +1298,8 @@
     },
     {
       "path": "server/portableExport.ts",
-      "size": 14848,
-      "sha256": "5b99c704683693d2b3ff3f7873f6788d40b2323f5e45a258205107d07f745d38"
+      "size": 14879,
+      "sha256": "f2c467288909b8cf230218941009e19d0f1bb84d19d7bfb87c6896e7f7440ecd"
     },
     {
       "path": "server/previewComments.test.ts",
@@ -1308,8 +1333,8 @@
     },
     {
       "path": "server/projectGit.ts",
-      "size": 12887,
-      "sha256": "738952c68ff735da514ba9f2d977122aed562bcf16b6767552dcd6f37ebcc68b"
+      "size": 13724,
+      "sha256": "c5ca89c2ddb1d7f7f06b159bb9a3de643da1adb2700ee3ae96917e77899cf67f"
     },
     {
       "path": "server/projectGitBinding.test.ts",
@@ -2058,8 +2083,8 @@
     },
     {
       "path": "src/components/CommentSharing.tsx",
-      "size": 3902,
-      "sha256": "d8d6313dd63a13d182d387719fcfe88a57fd19fa0622e8d6a07cd1b9e3e6c7ad"
+      "size": 4350,
+      "sha256": "0b48c1ab45e4cd322658f6078ac8c80a3205018679bc2ad56741b9bbddd85678"
     },
     {
       "path": "src/components/ContinuousPdfPages.tsx",
@@ -2078,8 +2103,8 @@
     },
     {
       "path": "src/components/DesktopGit.tsx",
-      "size": 8097,
-      "sha256": "cf773fa6299024274ec8a078769b5e9758fe065f3dbdbe667b27cdfe37588a57"
+      "size": 9970,
+      "sha256": "427cbe58a941c61c420a289a3af2af4670ead669d167ec659813a2360c619677"
     },
     {
       "path": "src/components/DesktopInbox.tsx",

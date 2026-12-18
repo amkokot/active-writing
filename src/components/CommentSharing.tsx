@@ -1,7 +1,9 @@
 import {useState} from "react";
+import {DesktopGit} from "./DesktopGit";
 export function CommentSharing({projectId,rootFile}:{projectId:string;rootFile:string}){
   const [notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[bundle,setBundle]=useState<unknown>(),
     [preview,setPreview]=useState<{review:string;added:number;variants:number}>();
+  const [desktop,setDesktop]=useState(false);
   const api=async(body:object)=>{
     const response=await fetch("/api/paperfocus/shared-comments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({projectId,rootFile,...body})});
     const value=await response.json();if(!response.ok)throw Error(value.error);return value;
@@ -15,6 +17,7 @@ export function CommentSharing({projectId,rootFile}:{projectId:string;rootFile:s
     })}>Download comments</button>
     <button disabled={busy} onClick={()=>void run(async()=>{
       const settings=await api({action:"settings"});
+      if(settings.desktopManaged){setDesktop(true);return;}
       if(!settings.enabled){
         if(!window.confirm("Enable optional shared Aw comments in "+settings.repository+"? Comments saved there can be shared with everyone who can read the repository."))return;
         await api({action:"settings",enabled:true});
@@ -25,9 +28,11 @@ export function CommentSharing({projectId,rootFile}:{projectId:string;rootFile:s
     })}>Save to Git folder</button>
     <button disabled={busy} onClick={()=>void run(async()=>{
       const result=await api({action:"read-repository"});
+      if(result.desktopManaged){setDesktop(true);return;}
       setNotice(result.enabled?"Imported "+result.added+" new comments or replies.":"Shared comments are off for this repository.");
     })}>Read Git comments</button>
-    <button disabled={busy} onClick={()=>void run(async()=>{await api({action:"settings",enabled:false});setNotice("Repository comment sharing disabled. Existing comment files are kept.");})}>Turn repository sharing off</button>
+    <button disabled={busy} onClick={()=>void run(async()=>{const result=await api({action:"settings",enabled:false});if(result.desktopManaged){setDesktop(true);return;}setNotice("Repository comment sharing disabled. Existing comment files are kept.");})}>Turn repository sharing off</button>
+    {desktop&&<><p>This project's repository is on the desktop. Use Shared Aw comments below to review, publish or import its comments.</p><DesktopGit projectId={projectId}/></>}
     <label>Import comments<input type="file" accept=".json,application/json" disabled={busy} onChange={event=>{
       const file=event.target.files?.[0];event.target.value="";if(!file)return;
       void run(async()=>{if(file.size>8_000_000)throw Error("Choose a comments file smaller than 8 MB.");

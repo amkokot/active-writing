@@ -4,8 +4,9 @@ import {readSshPeer,sshPeerCommand,runSshMessage} from './syncSsh.ts';
 import {requireSyncNetwork} from './syncNetwork.ts';
 import {safeSyncId} from './syncProtocol.ts';
 import type {ProjectGitStatus} from './projectGit.ts';
+import {desktopGitSlot} from "./desktopGitSlot.ts";
 
-interface Job {state:'working'|'complete'|'failed';action:string;startedAt:string;finishedAt?:string;status?:ProjectGitStatus;message?:string;error?:string;receipt?:string;commitPreview?:import('./projectGitCommit.ts').GitCommitPreview}
+interface Job {state:'working'|'complete'|'failed';action:string;startedAt:string;finishedAt?:string;status?:ProjectGitStatus;message?:string;error?:string;receipt?:string;commitPreview?:import('./projectGitCommit.ts').GitCommitPreview;commentPreview?:unknown;commentSharing?:{enabled:boolean}}
 const jobs=new Map<string,Job>();
 const key=(home:string,id:string)=>path.resolve(home)+'\0'+id;
 async function pairing(home:string,id:string){
@@ -20,7 +21,7 @@ export async function desktopGitState(home:string,id:string){
   return {configured:!!host,host,unavailable,job:jobs.get(key(home,id))};
 }
 export async function startDesktopGit(home:string,id:string,action:string,remote:string,review?:string,checkout?:string,commit?:{previewId:string;files:string[];message:string}){
-  if(!['status','pull','push','link','review-commit','commit-push'].includes(action)||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$/.test(remote)||
+  if(!['status','pull','push','link','review-commit','commit-push','comments-status','comments-enable','comments-disable','comments-review','comments-publish','comments-read'].includes(action)||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$/.test(remote)||
     ['pull','push'].includes(action)&&!/^[a-f0-9]{64}$/.test(review??'')||action==='link'&&(typeof checkout!=='string'||!checkout.startsWith('/')||checkout.length>1000||/[\x00-\x1f]/.test(checkout)))throw Error('Choose a saved remote and refresh its status before Pull or Push.');
   const peer=await pairing(home,id),slot=key(home,id);
   if(jobs.get(slot)?.state==='working')throw Error('A Git command is already running for this project.');
@@ -29,7 +30,7 @@ export async function startDesktopGit(home:string,id:string,action:string,remote
   void (async()=>{
     try{
       await requireSyncNetwork(home);
-      const result=await withSyncCycle(home,id,async()=>{
+      const result=await desktopGitSlot(run=>withSyncCycle(home,id,run),async()=>{
         const current=await pairing(home,id);
         if(current.id!==peer.id)throw Error('Desktop pairing changed. Refresh and try again.');
         // Validate the saved peer paths with the existing transport, then select

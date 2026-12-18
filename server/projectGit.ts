@@ -136,10 +136,20 @@ export async function moveProjectGit(home:string,id:string,action:'pull'|'push',
           }
           reading=await receiveGitReading(paper,mapping,files);
         }
+        await (await import("./commentSharing.ts")).importRepositoryComments(home,id);
       }else{
+        const shared=(await (await import("./commentSharing.ts")).commentSharingSettings(home,id)).enabled;
         const changes=await git(before.root,['diff','--name-only',`refs/remotes/${remote}/${before.branch}..${before.head}`]);
         const outgoing=changes.split('\n').filter(Boolean);let bytes=0;
         for(const file of outgoing){
+          if(shared && /^aw\/comments\/[A-Za-z0-9._-]+\.json$/.test(file)){
+            const raw=await gitBlob(before.root,before.head+":"+file);bytes+=raw.length;
+            if(raw.length>8_000_000||bytes>50*1024**2)throw Error("Shared comments exceed the publishing budget.");
+            const value=JSON.parse(raw.toString("utf8"));
+            if(file==="aw/comments/settings.json"?value.format!=="active-writing-comment-sharing"||value.version!==1:
+              value.format!=="active-writing-comments"||value.version!==1||!Array.isArray(value.comments))throw Error("Invalid shared comment file.");
+            continue;
+          }
           if(!allowedGitFile(file,binding?.allow_paths))throw Error(`Push held: ${file} is outside the sharing scope or is a bulk/private asset.`);
           const size=await run('git',[...options,'cat-file','-s',`${before.head}:${file}`],before.root);
           if(size.code===0){const count=Number(size.output.trim());bytes+=count;if(!Number.isFinite(count)||count>10*1024**2||bytes>50*1024**2)throw Error('Push held: outgoing files exceed the small research-sharing budget.');}

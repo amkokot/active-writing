@@ -34,10 +34,20 @@ comments does not duplicate them. Quoted passages remain attached to their
 original source file, even when the project has a different local Aw ID.
 If the paper changed, the saved quote remains available for review.
 
-Paired desktop projects can export with the commands below on the machine that
-owns the repository. Laptop reading copies can download/import the same JSON.
-Saving directly to Git requires a local checkout; a reading pair alone does not
-give the laptop a Git repository.
+For a repository on a paired desktop, open **Notebook → Git → Shared Aw
+comments**. Check sharing, enable it for that repository, then choose **Review
+comment update** and **Publish comments**. Publishing commits only the comment
+bundle and its sharing settings. **Read desktop Git comments** imports received
+files into the desktop Aw project; ordinary reading sync delivers the resulting
+comments to the laptop. The desktop Pull action also imports enabled bundles.
+The manuscript comment panel offers the same desktop controls when it detects
+a paired project. No local repository or new background worker is needed.
+
+A separate publication checkout can use different paths from the Aw manuscript.
+Keep an explicit reviewed path map in private Aw device settings, never absolute
+machine paths in the shared comment file. Export uses repository paths, and
+import maps those back to the owning Aw project. Prefer current manuscript paths
+over archive paths when publication provenance lists both.
 
 ## Agent commands
 

@@ -7,11 +7,41 @@ import {blankReviewStore} from "./syncComments.ts";
 import {guardedTarget,guardedFileHash,saveGuardedFile} from "./guardedFile.ts";
 import type {AttentionTask} from "../src/types.ts";
 import {checked} from "./commands.ts";
+import {savedGitBinding,gitReadingMappings} from "./projectGitBinding.ts";
+import {privateSyncPath} from "./deviceSync.ts";
 
 const digest=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 async function sharingRoot(home:string,id:string){
+  if(await savedGitBinding(home,id))return (await import("./projectGit.ts")).projectGitStatus(home,id).then(s=>s.root);
   const {root}=await getProject(home,id);
   try{return (await checked("git",["--no-optional-locks","rev-parse","--show-toplevel"],root)).trim()}catch{return root}
+}
+async function commentPaths(home:string,id:string){
+  const {root}=await getProject(home,id),repo=await sharingRoot(home,id),b=await savedGitBinding(home,id);
+  const forward=new Map<string,string>();
+  try{
+    const stored=JSON.parse(await readFile(await privateSyncPath(home,"git/"+id+"/comment-paths.json"),"utf8"));
+    if(stored.version!==1||stored.repository!==repo||!stored.files||typeof stored.files!=="object")throw Error("Comment path mapping changed. Inspect it.");
+    for(const [source,target]of Object.entries(stored.files)){
+      if(!relative(source)||typeof target!=="string"||!relative(target))throw Error("Invalid comment path mapping.");
+      await guardedTarget(root,source);await guardedTarget(repo,target);forward.set(source,target);
+    }
+  }catch(e){if((e as NodeJS.ErrnoException).code!=="ENOENT")throw e}
+  if(b&&!forward.size)for(const [target,source]of await gitReadingMappings(b,root))if(!forward.has(source))forward.set(source,target);
+  const prefix=path.relative(repo,root).replaceAll(path.sep,"/");
+  return {repo,forward,convert:(file:string)=>forward.get(file) ?? (!b && !prefix.startsWith("..") ? (prefix?prefix+"/":"")+file : undefined)};
+}
+export async function configureCommentPaths(home:string,id:string,files:Record<string,string>,review?:string){
+  const repo=await sharingRoot(home,id),root=(await getProject(home,id)).root;
+  for(const [source,target]of Object.entries(files)){
+    if(!relative(source)||!relative(target))throw Error("Use relative comment file mappings.");
+    await readFile(await guardedTarget(root,source));await readFile(await guardedTarget(repo,target));
+  }
+  if(new Set(Object.values(files)).size!==Object.keys(files).length)throw Error("Each repository path needs one source.");
+  const file=await privateSyncPath(home,"git/"+id+"/comment-paths.json",true),folder=path.dirname(file),name=path.basename(file);
+  const before=await guardedFileHash(folder,name),token=digest({repo,files,before});
+  if(review){if(review!==token)throw Error("Mapping changed; preview again.");await saveGuardedFile(folder,name,before,Buffer.from(JSON.stringify({version:1,repository:repo,files},null,2)));}
+  return {review:token,repository:repo,mapped:Object.keys(files).length,saved:!!review};
 }
 export async function commentSharingSettings(home:string,id:string,enabled?:boolean){
   const root=await sharingRoot(home,id),file="aw/comments/settings.json";
@@ -44,6 +74,12 @@ export async function exportComments(home:string,id:string,rootFile:string):Prom
           nodeId:p.nodeId,nodeTitle:snap.nodeTitle,focusParagraphId:p.id,paragraphs:[{id:p.id,nodeId:p.nodeId,file:p.file,text:p.text,
             ...(p.command?{command:p.command}:{})}]}} as AttentionTask;
     });
+  const mapping=await commentPaths(home,id);
+  for(const task of comments){
+    const snap=task.sourceSnapshot!,root=mapping.convert(snap.rootFile),file=mapping.convert(snap.paragraphs[0].file!);
+    if(!root||!file)throw Error("This comment source has no reviewed repository path mapping.");
+    snap.rootFile=root;snap.paragraphs[0].file=file;
+  }
   validateWorkbench({...blankReviewStore(),attentionTasks:comments});
   return {format:"active-writing-comments",version:1,comments};
 }
@@ -91,7 +127,8 @@ export function mergeSharedComments(local:AttentionTask[],bundle:unknown,project
 export async function importComments(home:string,id:string,bundle:unknown,commit=false,review?:string){
   const {project,root}=await getProject(home,id),store=await readWorkbench(home,id);
   const doc=await parseProject(home,id,true);
-  const merged=mergeSharedComments(store.attentionTasks,bundle,id,doc.files);
+  const localBundle=await localCommentBundle(home,id,bundle,doc.files);
+  const merged=mergeSharedComments(store.attentionTasks,localBundle,id,doc.files);
   const token=digest({project:id,revision:store.revision,root,main:project.mainFile,bundle});
   if(commit){
     if(review!==token)throw Error("Comments changed since preview. Preview the import again.");
@@ -103,7 +140,7 @@ export async function saveCommentsToRepository(home:string,id:string,rootFile:st
   if(!(await commentSharingSettings(home,id)).enabled)throw Error("Enable shared comments for this repository first.");
   const {root}=await getProject(home,id),bundle=await exportComments(home,id,rootFile);
   const opts=["--no-optional-locks","-c","core.hooksPath=/dev/null","-c","maintenance.auto=false"];
-  const repo=(await checked("git",[...opts,"rev-parse","--show-toplevel"],root)).trim();
+  const repo=await sharingRoot(home,id);
   const file="aw/comments/"+digest({id,rootFile}).slice(0,20)+".json";
   await guardedTarget(repo,file,true);
   const before=await guardedFileHash(repo,file,8_000_000),token=digest({repo,file,before,bundle});
@@ -113,6 +150,20 @@ export async function saveCommentsToRepository(home:string,id:string,rootFile:st
   }
   return {review:token,repository:repo,file,comments:bundle.comments.length,saved:!!review,
     note:"Commit this comment file with your normal Git workflow. Saving does not commit or push."};
+}
+async function localCommentBundle(home:string,id:string,bundle:unknown,files:string[]){
+  const b=structuredClone(bundle) as CommentBundle;
+  if(b?.format!=="active-writing-comments"||!Array.isArray(b.comments))throw Error("Choose an Aw comment bundle.");
+  const mapping=await commentPaths(home,id),reverse=new Map<string,string>();
+  for(const file of files){const target=mapping.convert(file);if(target)reverse.set(target,file);}
+  for(const task of b.comments){
+    if(!task.sourceSnapshot)throw Error("Comment source is missing.");
+    const snap=task.sourceSnapshot,root=reverse.get(snap.rootFile);
+    if(!root)throw Error("The shared manuscript has no local path mapping.");
+    snap.rootFile=root;
+    for(const p of snap.paragraphs){const file=p.file&&reverse.get(p.file);if(!file)throw Error("The shared passage has no local path mapping.");p.file=file;}
+  }
+  return b;
 }
 export async function importRepositoryComments(home:string,id:string){
   if(!(await commentSharingSettings(home,id)).enabled)return {enabled:false,added:0};
@@ -125,7 +176,7 @@ export async function importRepositoryComments(home:string,id:string){
   for(const name of names){
     const raw=await readFile(await guardedTarget(root,"aw/comments/"+name));bytes+=raw.length;
     if(bytes>8_000_000)throw Error("Comment batch exceeds 8 MB. Import selected files.");
-    const merged=mergeSharedComments(tasks,JSON.parse(raw.toString("utf8")),id,doc.files);
+    const merged=mergeSharedComments(tasks,await localCommentBundle(home,id,JSON.parse(raw.toString("utf8")),doc.files),id,doc.files);
     tasks=merged.tasks;added+=merged.added;
   }
   if(added)await writeWorkbench(home,id,store.revision,{...store,attentionTasks:tasks});
