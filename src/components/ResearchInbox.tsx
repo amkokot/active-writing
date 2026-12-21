@@ -11,6 +11,14 @@ export function ResearchInbox({ project }: { project: string }) {
       Object.keys(localStorage).some((k) => k.startsWith("aw-watch-v1/")),
   );
   const [changed, setChanged] = useState(false);
+  useEffect(()=>{
+    if(active)return;
+    const ctrl=new AbortController();
+    void fetch("/api/paperfocus/inbox-settings",{signal:ctrl.signal})
+      .then(r=>r.ok?r.json():undefined).then(v=>{if(v?.repositories?.length)setActive(true)})
+      .catch(()=>{});
+    return ()=>ctrl.abort();
+  },[active]);
   const [badge, setBadge] = useState("");
   useEffect(() => {
     if (!badge) return;
@@ -70,11 +78,15 @@ export function ResearchInbox({ project }: { project: string }) {
   }, []);
   return (
     <>
-      <button
-        type="button"
-        title={changed ? "New activity · Research inbox" : "Research inbox"}
+      <a
+        className="research-inbox-trigger"
+        href="/ResearchInbox.html"
+        aria-haspopup="dialog"
+        title={`Research inbox${changed ? " · New activity" : ""}${count ? " · "+count+" unread" : ""} · Ctrl-click to open in a new tab`}
         aria-label={`Research inbox, ${count} unread${changed ? ", new activity" : ""}`}
-        onClick={() => {
+        onClick={(event) => {
+          if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+          event.preventDefault();
           localStorage.setItem(key, "1");
           setActive(true);
           panel.current?.showModal();
@@ -84,45 +96,10 @@ export function ResearchInbox({ project }: { project: string }) {
           );
         }}
       >
-        <Mail size={16} />
-        {count > 0 && <strong>{count}</strong>}
-        {changed && (
-          <span
-            aria-hidden="true"
-            style={{
-              width: 8,
-              height: 8,
-              background: "#4075c4",
-              borderRadius: "50%",
-            }}
-          />
-        )}
-      </button>
-      <details style={{ position: "relative" }}>
-        <summary style={{ cursor: "pointer" }}>Inbox</summary>
-        <div
-          style={{
-            position: "absolute",
-            right: 0,
-            top: "100%",
-            zIndex: 30,
-            background: "var(--paper)",
-            color: "var(--ink)",
-            border: "1px solid var(--line)",
-            padding: 10,
-            borderRadius: 8,
-            minWidth: 190,
-          }}
-        >
-          <a
-            href="/ResearchInbox.html"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open inbox in new tab ↗
-          </a>
-        </div>
-      </details>
+        <Mail size={16} aria-hidden="true" />
+        {changed && <span aria-hidden="true" className="inbox-activity" />}
+        {count>0 && <span aria-hidden="true" className="inbox-unread">{count>99?"99+":count}</span>}
+      </a>
       <dialog
         ref={panel}
         aria-label="Research inbox"
@@ -137,7 +114,8 @@ export function ResearchInbox({ project }: { project: string }) {
         }}
       >
         <button
-          style={{ position: "absolute", right: 12, top: 8 }}
+          className="chrome-hide-button"
+          style={{ position: "absolute", right: 10, top: 6 }}
           aria-label="Close inbox"
           onClick={() => panel.current?.close()}
         >

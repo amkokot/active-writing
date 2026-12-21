@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-21T07:30:45.127Z",
+  "createdAt": "2026-12-21T07:52:40.589Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -348,8 +348,8 @@
     },
     {
       "path": "docs/RESEARCH_INBOX.md",
-      "size": 9935,
-      "sha256": "79bb9d7165e69092a3fabf2e5d3754093b0847dc3927e9d48652d863467b50f1"
+      "size": 9962,
+      "sha256": "83598c00cf73d9911e877aeebea4a46b2e6743982b96a585e0ce46c974196338"
     },
     {
       "path": "docs/RESEARCH_VISUALS.md",
@@ -418,8 +418,8 @@
     },
     {
       "path": "public/ResearchInbox.html",
-      "size": 55663,
-      "sha256": "e441b9c70e45e54984fd81b335815e84feddef63f0701aad03a55417fd28eca8"
+      "size": 57081,
+      "sha256": "44d66ff8e47afa5cbae4c7a1e1f81e8108fe033174434921c22c0bd5e3e10e9f"
     },
     {
       "path": "scripts/awAgentState.ts",
@@ -1192,6 +1192,11 @@
       "sha256": "4ccaf90ff7012eacec6019ba82adea6f1429ac8039a59792b050b92f4791d034"
     },
     {
+      "path": "server/inboxDefaults.ts",
+      "size": 1052,
+      "sha256": "d727bc9fa0b23b9ebc860cf2e9347f7845956a9b43c8835dad691bd491150347"
+    },
+    {
       "path": "server/inboxGithub.test.ts",
       "size": 9129,
       "sha256": "02c161c6a1ab57e04f5815866b860bff29a4928887ef8e3e42c5301eb7f813e7"
@@ -1213,8 +1218,8 @@
     },
     {
       "path": "server/latexPlugin.ts",
-      "size": 102076,
-      "sha256": "cb48dffca37ed979bb987f8a52d5884c1f149df1d113cfba6e5ecc90cfb4d2df"
+      "size": 102385,
+      "sha256": "3a51365fb9da6094f162442b6a55523cacb2ad63c688697f1661e187b824d013"
     },
     {
       "path": "server/linkedWorkspaces.test.ts",
@@ -2168,13 +2173,13 @@
     },
     {
       "path": "src/components/ComparisonPages.tsx",
-      "size": 4281,
-      "sha256": "96e1b6b1bb25200dc40ffc2e2fb87f7a1fa187c7de12585af7091b9dce6536da"
+      "size": 4475,
+      "sha256": "7e31050b4c026f3d2c40c5c226783362429420ea056f507400904ad5315faac9"
     },
     {
       "path": "src/components/ContinuousPdfPages.tsx",
-      "size": 16185,
-      "sha256": "54f17899bb110fc5790549136c59cff2683ee23d2ac8afb14a12b2360254eca5"
+      "size": 16771,
+      "sha256": "9c05c4f920752e6ac9b81ea63ceb6fbd350a96c7f5c1029058d762ab1afc2b7c"
     },
     {
       "path": "src/components/CurrentWriteups.tsx",
@@ -2278,8 +2283,8 @@
     },
     {
       "path": "src/components/ManuscriptSwitcher.tsx",
-      "size": 21372,
-      "sha256": "2255c5d3d97a0dcf190b03ac76732101a7b19489b181b45117dd9938d411b732"
+      "size": 21518,
+      "sha256": "76373f5cdc918149e0070d9d72d888f0a5c9e680e9145481103a5c46078ab33c"
     },
     {
       "path": "src/components/MobileWorkspaceBar.tsx",
@@ -2388,8 +2393,8 @@
     },
     {
       "path": "src/components/ResearchInbox.tsx",
-      "size": 5005,
-      "sha256": "1c4179cc7dcbcdfa864f93a128b44ad2df6736fbd732f400f1ebfe322a66aa65"
+      "size": 4826,
+      "sha256": "5a4997cc78695a9715d019a4e2f94521eb20b5079fcedbd5f2bd840673315816"
     },
     {
       "path": "src/components/ResearchNotebook.tsx",
@@ -2428,13 +2433,13 @@
     },
     {
       "path": "src/components/SourceCompare.css",
-      "size": 7606,
-      "sha256": "c4b277634f82cd33693ed5d4b840485e0b2d40372a34fd35f30546e2b8e11bfe"
+      "size": 7916,
+      "sha256": "48f2361e9b20c645c380e62456942dbe780eac74031dd62eaba970d7644012f3"
     },
     {
       "path": "src/components/SourceCompare.tsx",
-      "size": 23654,
-      "sha256": "5e9f8f2bf3ce502e70ee93f910b0a162b7ea8ce01c108bb1afd9466dd3674941"
+      "size": 25997,
+      "sha256": "667c8c27a109474034e93a0eddfd02cddd999173b9a051370c6f463bc9d43cab"
     },
     {
       "path": "src/components/SourceLineNumbers.tsx",
@@ -2747,9 +2752,14 @@
       "sha256": "282ba4c504c64b48e7324cf6db206cacf0923f427a440768b89f84065cb130b3"
     },
     {
+      "path": "src/pdfChangeNavigation.ts",
+      "size": 1475,
+      "sha256": "696f152c12d2f95fe02757c5bc3dbd1b4b80005a79227ff624c7dfe87a847109"
+    },
+    {
       "path": "src/pdfDifferences.ts",
-      "size": 2735,
-      "sha256": "ad8cb999bba89ec18eeee5a25298d5e46265274e216f1c94ff600181a63c6a4d"
+      "size": 2987,
+      "sha256": "93f9625c43b1e5cf277741a53da90960998d37d14595f805279c8d7231cb085e"
     },
     {
       "path": "src/pdfLinks.ts",
@@ -2928,8 +2938,8 @@
     },
     {
       "path": "src/styles.css",
-      "size": 234386,
-      "sha256": "02f7051905795e8853dab47d238bd53a0c67d60ed8aec47e916bb75cfbf50887"
+      "size": 235166,
+      "sha256": "94a70dce86ce5455c69635e511cdfa82ea975f3a1fa232596fa0abaaf98db9f8"
     },
     {
       "path": "src/syncAttention.ts",

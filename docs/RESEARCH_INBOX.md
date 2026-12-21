@@ -14,7 +14,7 @@ Watches and seen positions live in this browser at this local address across Aw 
 
 ## Laptop and remote setup
 
-In Aw, use the top bar’s **Inbox** menu, to open a separate inbox tab. The envelope also offers **Open inbox in new tab**. It shares watches with the envelope on that Aw address.
+Click the envelope in Aw’s top bar to open the inbox. Ctrl-click (⌘-click on Mac) or choose **Open inbox in new tab** inside the inbox to open a separate tab. Both views share watches on that Aw address.
 
 To move watches between computers, choose **Move inbox settings → Export settings**. Transfer that JSON file to your laptop, open the inbox there and choose **Import settings**. Import checks each repository with the receiving computer’s GitHub sign-in. Existing watches are kept. Newly imported watches start from current activity. Personal-note connections, read positions and credentials are configured separately.
 

@@ -5,6 +5,7 @@ import {align,lineDiff} from "../lineDiff";
 import "./SourceCompare.css";
 import {ComparisonPages,ComparisonPdf,fetchComparisonPdf,useComparisonCache} from "./ComparisonPages";
 import {differenceIndex,PdfDifferences} from "../pdfDifferences";
+import {changeReaders} from "../pdfChangeNavigation";
 import {PlainSourceEditor} from "./PlainSourceEditor";
 import {pdfHit,type ComparisonHit} from "../comparisonJump";
 import type {ProjectDocument,AttentionTask} from "../types";
@@ -139,6 +140,41 @@ export function SourceCompare({onComment,projectId,initial,close,paper,prepare,o
    finally{for(const r of results)URL.revokeObjectURL(r.pdf.url);setBuilding(false);}
  }
  const highlights=useMemo(()=>pages&&diff?differenceIndex(diff).map((match,k)=>({match,name:k?"aw-added":"aw-removed"})):[],[pages,diff]);
+ const stops=useMemo(()=>Array.from(new Set(highlights.flatMap(h=>Array.from(h.match.rows)))).sort((a,b)=>a-b),[highlights]);
+ const [stop,setStop]=useState(-1),[finding,setFinding]=useState(false),[hint,setHint]=useState("");
+ const search=useRef(0);
+ useEffect(()=>{
+   setStop(-1);setHint("");setFinding(false);
+   return ()=>{search.current++};
+ },[highlights,pdf,!!edit,version]);
+ async function step(direction:number){
+   const root=ref.current?.querySelector(".aw-comparison-pages");
+   if(!root||finding||!stops.length)return;
+   const panes=Array.from(root.querySelectorAll<HTMLElement>(".pdf-continuous-scroll,.aw-diff"));
+   if(panes.length!==2||panes.some((p,k)=>pdf[k]&&!changeReaders.has(p))){setHint("Waiting for PDFs");return;}
+   const token=++search.current;
+   setFinding(true);setHint("");
+   try{
+     let n=stop<0&&direction<0?0:stop;
+     for(let i=0;i<stops.length;i++){
+       n=(n+direction+stops.length)%stops.length;
+       const row=stops[n];
+       const targets=await Promise.all(panes.map((pane,k)=>{
+         if(pdf[k])return highlights[k].match.rows.has(row)?changeReaders.get(pane)?.(row):undefined;
+         const line=pane.querySelector<HTMLElement>('[data-row="'+row+'"]');
+         if(line)return ()=>{pane.scrollTop+=line.getBoundingClientRect().top-pane.getBoundingClientRect().top-pane.clientHeight*.32};
+       }));
+       if(token!==search.current)return;
+       if(!targets.some(Boolean))continue;
+       targets.forEach(jump=>jump?.());
+       if(targets.every(Boolean))root.dispatchEvent(new Event("compare-align"));
+       setStop(n);
+       return;
+     }
+     setHint("No matching PDF text · try LaTeX");
+   }catch{if(token===search.current)setHint("Couldn’t locate change · try LaTeX")}
+   finally{if(token===search.current)setFinding(false)}
+ }
  const previewHighlights=useMemo(()=>{
    if(!preview||!edit||!diff)return null;
    const live=pair.findIndex(c=>c.key==="current"&&c.file===initial);
@@ -194,7 +230,7 @@ export function SourceCompare({onComment,projectId,initial,close,paper,prepare,o
      fold(i);
      const size=l.length+r.length;
      const text=changed&&l&&r&&size<3500&&(wordBudget-=size)>0?words(l,r):[l,r];
-     output.push(<div key={i} data-change={start?group:undefined} className={changed?"changed":""}>
+     output.push(<div key={i} data-row={changed?i:undefined} data-change={start?group:undefined} className={changed?"changed":""}>
        {[x,y].map((n,k)=><div key={k} className={n===null?"absent":""}><small>{n===null?"":n+1}</small><span>{text[k]}</span></div>)}
      </div>);
    }
@@ -265,6 +301,9 @@ export function SourceCompare({onComment,projectId,initial,close,paper,prepare,o
      {!pages&&updated&&pair.some(c=>c.key==="current"&&c.file===initial)&&<button onClick={()=>{setUpdated(false);setPair([...pair])}}>Refresh edited text</button>}
      <button disabled={!diff} onClick={()=>{setVersions(false);setPdf([!both,!both])}}>{both?"Both LaTeX":"Both PDFs"}</button>
      {pages?<>
+       <button disabled={finding||!stops.length} title="Previous change" aria-label="Previous change" onClick={()=>void step(-1)}><ChevronUp size={15}/></button>
+       <button disabled={finding||!stops.length} title="Next change" aria-label="Next change" onClick={()=>void step(1)}><ChevronDown size={15}/></button>
+       <small role="status">{finding?"Locating…":hint||(stop>=0?(stop+1)+" / "+stops.length:!stops.length?"No text changes":"")}</small>
        <label><input type="checkbox" checked={locked} onChange={e=>setLocked(e.target.checked)}/>Lock scrolling</label></>:<>
      <small title={pair.map(c=>c.file+" · "+caption(c)).join(" → ")}>{caption(pair[0])} → {caption(pair[1])}</small>
      {diff&&<span>−{diff.minus} / +{diff.plus} lines</span>}

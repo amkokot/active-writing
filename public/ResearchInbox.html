@@ -1383,6 +1383,31 @@
       el("watcher").hidden = false;
       drawWatches();
       void checkWatches(true);
+      let installing=false;
+      async function installWatches(){
+        if(installing)return;
+        installing=true;
+        try{
+        const response=await fetch("/api/paperfocus/inbox-settings");
+        if(!response.ok)return;
+        const config=await response.json();
+        if(config.version!==1||!Array.isArray(config.repositories)||config.repositories.length>1000)return;
+        for(const row of config.repositories){
+          if(!row||typeof row.repo!=="string"||!/^[-a-zA-Z0-9]{1,39}\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}$/.test(row.repo))continue;
+          const repo=row.repo.toLowerCase(),key=watchPrefix+repo,installed="aw-watch-installed/"+repo;
+          if(localStorage.getItem(key)||localStorage.getItem(installed))continue;
+          try{
+            const data=await request({action:"watch",repo,all:row.all===true});
+            if(localStorage.getItem(key))continue;
+            localStorage.setItem(key,JSON.stringify({repo,all:row.all===true,user:data.user,identity:data.identity,seen:data.cursor,pending:false}));
+            localStorage.setItem(installed,"1");
+            data.since=data.cursor;activityByRepo.set(key,data);drawWatches();
+          }catch{/* Retry unavailable repositories on the next opening. */}
+        }
+        }finally{installing=false;}
+      }
+      void installWatches().catch(()=>{});
+      setInterval(()=>{void installWatches().catch(()=>{})},600000);
     }
     async function check(force = false, before = "") {
       if (!before) void checkWatches(force);

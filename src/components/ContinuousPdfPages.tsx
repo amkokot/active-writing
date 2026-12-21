@@ -9,6 +9,9 @@ import { readingPaneVisible } from "../editorGeometry";
 import { pdfRasterSize } from "../paneZoom";
 import {initialPdfSizes,pdfPageLayout,pdfPageIndex,nearbyPdfPages,visiblePdfPages,retainedPdfPages,pdfWorkQueue,bindPdfScrollWork} from '../pdfViewport';
 import {useStableEvent} from '../useStableEvent';
+import {useContext} from "react";
+import {PdfDifferences} from "../pdfDifferences";
+import {registerChanges} from "../pdfChangeNavigation";
 
 export type PdfScrollTo = (page: number, y?: number, x?: number) => void;
 export const pdfPaintDocuments = new WeakMap<PDFDocumentProxy, Document>();
@@ -59,6 +62,15 @@ export function ContinuousPdfPages(props: Props) {
     if (x !== undefined) pane.scrollLeft = Math.max(0, x * scale - pane.clientWidth / 2);
     live.current.onPage(page);
   };
+
+  const differences=useContext(PdfDifferences);
+  const goToChange=useStableEvent(({page,x,y}:{page:number;x:number;y:number})=>{
+    scrollTo(page,Math.max(0,y-(scrollRef.current?.clientHeight??0)*.25/scale),x);
+  });
+  useEffect(()=>{
+    const pane=scrollRef.current;
+    if(pane&&differences)return registerChanges(pane,document,differences.match,goToChange);
+  },[document,differences,goToChange,scrollRef]);
 
   // Keep selected text mounted when its page scrolls outside the canvas overscan.
   useEffect(() => {
@@ -159,7 +171,7 @@ export function ContinuousPdfPages(props: Props) {
   // The first visible bitmap must not wait for an offscreen page or text layer.
   const mounted=new Set([...(firstPaint?retained:readingPages),...selectedPages]);
   const priority=useStableEvent((page:number)=>visibleRef.current.has(page)?10:0);
-  return <div className="pdf-canvas-scroll pdf-continuous-scroll" ref={scrollRef} tabIndex={0} aria-label="PDF preview · continuous pages · Ctrl/⌘ scroll to zoom">
+  return <div className="pdf-canvas-scroll pdf-continuous-scroll" data-page-count={pages.length} ref={scrollRef} tabIndex={0} aria-label="PDF preview · continuous pages · Ctrl/⌘ scroll to zoom">
     {error ? <p role="alert">Unable to lay out PDF pages: {error}</p> : !sizes.length ? <p>Preparing PDF pages…</p> :
       <div className="pdf-page-stack pdf-virtual-stack" ref={stackRef} style={{height:layout.at(-1)?.bottom??0,width:Math.max(...sizes.map(s=>s.width*scale))}}>{layout.filter(size=>mounted.has(size.page)).map(size => <div key={size.page} data-pdf-page={size.page} className="pdf-page-surface pdf-page-slot"
         style={{ top:size.top,width: size.width * scale, height: size.height * scale }} aria-label={`PDF page ${size.page}`}>

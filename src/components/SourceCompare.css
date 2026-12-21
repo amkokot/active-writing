@@ -1,4 +1,10 @@
-.aw-compare-open {width:100%;margin:4px 0;color:var(--accent)}
+.manuscript-switcher-panel .aw-compare-open {
+  width:100%;margin:0;padding:6px 7px;gap:7px;border:0;border-radius:5px;
+  background:transparent;color:var(--ink);font:inherit;
+}
+.manuscript-switcher-panel .aw-compare-open:hover {background:var(--canvas)}
+.aw-compare-open>svg {color:var(--muted)}
+.aw-compare-open .compare-open-arrow {transform:rotate(-90deg);opacity:.65}
 .aw-compare footer form{display:flex;gap:5px;flex-wrap:wrap}
 .aw-compare footer select{max-width:min(310px,80vw);text-overflow:ellipsis}
 .aw-compare footer form input{border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--paper);padding:6px;font:inherit}

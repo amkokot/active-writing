@@ -1,4 +1,5 @@
 import {inboxEndpoint,inboxPath} from "./inboxGithub.ts";
+import {inboxDefaults} from "./inboxDefaults.ts";
 import {setSlideDeck} from './slideDecks.ts';
 import {sendPdf} from './pdfResponse.ts';
 import {recentManuscript} from './recentManuscript.ts';
@@ -680,6 +681,13 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       if (req.method !== "GET") { json(res, 405, { error: "The project queue is read-only. Open a task to change it." }); return; }
       try { json(res, 200, await readProjectQueue(workspaceRoot, url.searchParams.get("excludeProjectId") ?? undefined)); }
       catch (error) { json(res, 400, { error: error instanceof Error ? error.message : String(error) }); }
+      return;
+    }
+    if(url.pathname==="/api/paperfocus/inbox-settings"&&req.method==="GET"){
+      res.setHeader("Cache-Control","no-store");
+      try{
+        json(res,200,await inboxDefaults());
+      }catch{json(res,200,{version:1,repositories:[]});}
       return;
     }
     if(url.pathname===inboxPath){await inboxEndpoint(req,res);return;}

@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useRef,useState} from "react";
+import {lazy,Suspense,useEffect,useMemo,useRef,useState} from "react";
 import {pdfPageGap} from "../pdfViewport";
 import {BuildWarning} from "./BuildWarning";
 const Viewer=lazy(()=>import("./PdfViewer").then(m=>({default:m.PdfViewer})));
@@ -33,50 +33,55 @@ export function ComparisonPdf({title,request,cache,version=0,initialPage=1}:{tit
    void work.then(v=>{if(active)setPdf(v)},e=>{cache.delete(body);if(active)setError(e.message)});
    return ()=>{active=false};
  },[body,cache,attempt,version]);
+ // Seed a replacement PDF once. Replaying the live page on a toolbar
+ // rerender would trigger navigate() and erase the intra-page offset.
+ const startPage=useMemo(()=>page.current,[pdf?.url]);
  if(error)return <div className="comparison-failure" role="alert"><BuildWarning message={error}/> PDF unavailable <button onClick={()=>retry(attempt+1)}>Retry</button></div>;
  if(!pdf)return <p role="status">Compiling PDF…</p>;
- return <Suspense fallback={<p>Loading pages…</p>}><Viewer comparisonWarning={pdf.recovered?<BuildWarning message="PDF compiled with LaTeX errors. Check the source before sharing."/>:undefined} comparisonTitle={title} key={pdf.url} initialPage={page.current} onPageChange={n=>{page.current=n}} continuous url={pdf.url}/></Suspense>;
+ return <Suspense fallback={<p>Loading pages…</p>}><Viewer comparisonWarning={pdf.recovered?<BuildWarning message="PDF compiled with LaTeX errors. Check the source before sharing."/>:undefined} comparisonTitle={title} key={pdf.url} initialPage={startPage} onPageChange={n=>{page.current=n}} continuous url={pdf.url}/></Suspense>;
 }
 
-// Store the relative offset at lock time, so realigning two editions survives
-// the next gesture. Programmatic scroll events never drive a return scroll.
+// Mirror only movements from the driving pane. Keep fractional pixels across
+// events and start a fresh baseline on handoff, zoom or explicit navigation.
 export function ComparisonPages({locked,children}:{locked:boolean;children:React.ReactNode}){
  const root=useRef<HTMLDivElement>(null);
  useEffect(()=>{
    const el=root.current;
    if(!locked||!el)return;
-   let a:HTMLElement|undefined,b:HTMLElement|undefined,offset=0;
-   const pending=new WeakMap<HTMLElement,number>();
-   function bind(){
-     const panes=el!.querySelectorAll<HTMLElement>(".pdf-continuous-scroll,.aw-diff");
-     if(panes.length!==2||a===panes[0]&&b===panes[1])return;
-     [a,b]=panes;
-     offset=a.scrollTop/extent(a)-b.scrollTop/extent(b);
+   let panes:HTMLElement[]=[],tops:number[]=[],units:number[]=[],driver=-1,remainder=0;
+   function measure(){
+     const pdf=panes.every(p=>p.dataset.pageCount);
+     return panes.map(p=>pdf?((p.querySelector<HTMLElement>(".pdf-page-stack")?.offsetHeight??0)+pdfPageGap)/Number(p.dataset.pageCount):Math.max(1,p.scrollHeight-p.clientHeight));
    }
-   // PDFs travel together by page height even if one has extra pages.
-   // A mixed LaTeX/PDF pair uses proportional document progress.
-   const extent=(p:HTMLElement)=>{
-     if(a?.classList.contains("pdf-continuous-scroll")&&b?.classList.contains("pdf-continuous-scroll")){
-       const slot=p.querySelector<HTMLElement>(".pdf-page-slot");
-       if(slot?.offsetHeight)return slot.offsetHeight+pdfPageGap;
-     }
-     return Math.max(1,p.scrollHeight-p.clientHeight);
-   };
+   function reset(){
+     panes=Array.from(el!.querySelectorAll<HTMLElement>(".pdf-continuous-scroll,.aw-diff"));
+     tops=panes.map(p=>p.scrollTop);
+     units=measure();driver=-1;remainder=0;
+   }
    function move(event:Event){
      const from=event.target as HTMLElement;
-     if(!a||!b||from!==a&&from!==b)return;
-     const prior=pending.get(from);pending.delete(from);
-     if(prior!==undefined&&Math.abs(prior-from.scrollTop)<1)return;
-     const to=from===a?b:a;
-     const next=(from.scrollTop/extent(from)+(from===a?-offset:offset))*extent(to);
-     if(Math.abs(to.scrollTop-next)<1)return;
-     to.scrollTop=next;pending.set(to,to.scrollTop);
+     if(!from.matches(".pdf-continuous-scroll,.aw-diff"))return;
+     if(panes.length!==2||!panes.includes(from)||!panes.every(p=>p.isConnected)){
+       reset();
+       if(panes.length!==2)return;
+       tops[panes.indexOf(from)]=0;
+     }
+     const i=panes.indexOf(from),j=1-i,to=panes[j];
+     const delta=from.scrollTop-tops[i];
+     if(!delta)return;
+     const sizes=measure();
+     if(sizes.some((s,k)=>s!==units[k])){reset();return;}
+     if(driver!==i){driver=i;remainder=0;}
+     tops[i]=from.scrollTop;
+     const target=to.scrollTop+delta*units[j]/units[i]+remainder;
+     to.scrollTop=target;
+     tops[j]=to.scrollTop;
+     remainder=Math.abs(target-tops[j])<1?target-tops[j]:0;
    }
-   bind();
-   const observer=new MutationObserver(bind);
-   observer.observe(el,{childList:true,subtree:true});
+   reset();
    el.addEventListener("scroll",move,true);
-   return ()=>{observer.disconnect();el.removeEventListener("scroll",move,true)};
+   el.addEventListener("compare-align",reset);
+   return ()=>{el.removeEventListener("scroll",move,true);el.removeEventListener("compare-align",reset)};
  },[locked]);
  return <div className="aw-comparison-pages" ref={root}>{children}</div>
 }

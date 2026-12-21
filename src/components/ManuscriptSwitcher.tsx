@@ -3,7 +3,7 @@ import {cellText,type ExperimentCell} from '../experiments';
 import {FileLocationButton} from './FileLocationButton';
 import {SourceCompare} from './SourceCompare';
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, FileText, Link, Plus, Presentation } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown, FileText, Link, Plus, Presentation } from "lucide-react";
 import { useDismissibleLayer } from "../useDismissibleLayer";
 import { isPersonalNote, manuscriptDisplayLabel, manuscriptPurpose, manuscriptVersionLabel, nextManuscriptVersion, manuscriptRoles, manuscriptPurposeLabels, pinnedManuscripts, manuscriptLink, type ManuscriptKind } from "../manuscripts";
 import type { ManuscriptNode, ManuscriptPurpose, ProjectDocument, NotebookEntry } from "../types";
@@ -75,7 +75,7 @@ export function ManuscriptSwitcher({ onCompareComment, prepareCompare, onCompare
         : <code>{locationFile}</code>}</label>
       <div className="manuscript-file-location"><FileLocationButton key={`open:${locationFile}`} projectId={document.project.id} file={locationFile} disabled={disabled}/><FileLocationButton key={`copy:${locationFile}`} projectId={document.project.id} file={locationFile} copy disabled={disabled}/></div>
       {locationFile !== document.project.mainFile && <details className="manuscript-manage"><summary>Master file · compiles the whole paper</summary><small>{document.project.mainFile}</small><div className="manuscript-file-location"><FileLocationButton projectId={document.project.id} file={document.project.mainFile} disabled={disabled}/><FileLocationButton projectId={document.project.id} file={document.project.mainFile} copy disabled={disabled}/></div></details>}
-      <button type="button" className="aw-compare-open" disabled={disabled} onClick={()=>{setOpen(false);setCompare(document.project.mainFile)}}>Compare changes…</button>
+      <button type="button" className="aw-compare-open" disabled={disabled} onClick={()=>{setOpen(false);setCompare(document.project.mainFile)}}><ArrowLeftRight size={14} aria-hidden="true"/><span>Compare changes</span><ChevronDown className="compare-open-arrow" size={12} aria-hidden="true"/></button>
       <header className="manuscript-menu-heading"><strong>Documents</strong><small title={document.project.mainFile}>Current · {manuscriptDisplayLabel(document.project)}</small></header>
       <div className="manuscript-pins" aria-label="Pinned project documents">
         {onFollowRecent&&<div className="manuscript-recent">
