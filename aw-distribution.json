@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-21T07:52:40.589Z",
+  "createdAt": "2026-12-21T13:58:12.652Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -13,8 +13,8 @@
     },
     {
       "path": "AGENTS.md",
-      "size": 2683,
-      "sha256": "33ad62bee9dcfffc9fc7114654182bbda48c74dd9667b01cebce5d87d5469698"
+      "size": 3066,
+      "sha256": "e60c1258db0788f7157253938ef0b708661f7fe074a485aa9ed0a17fb3101aec"
     },
     {
       "path": "CLAUDE.md",
@@ -118,8 +118,8 @@
     },
     {
       "path": "distribution/AGENTS.md",
-      "size": 2683,
-      "sha256": "33ad62bee9dcfffc9fc7114654182bbda48c74dd9667b01cebce5d87d5469698"
+      "size": 3066,
+      "sha256": "e60c1258db0788f7157253938ef0b708661f7fe074a485aa9ed0a17fb3101aec"
     },
     {
       "path": "distribution/ASSISTANT_SETUP.md",
@@ -348,8 +348,8 @@
     },
     {
       "path": "docs/RESEARCH_INBOX.md",
-      "size": 9962,
-      "sha256": "83598c00cf73d9911e877aeebea4a46b2e6743982b96a585e0ce46c974196338"
+      "size": 12897,
+      "sha256": "126871d0e6bf484dc050155d565cc3e7119848d5609a77555aefe6766e898c49"
     },
     {
       "path": "docs/RESEARCH_VISUALS.md",
@@ -418,8 +418,8 @@
     },
     {
       "path": "public/ResearchInbox.html",
-      "size": 57081,
-      "sha256": "44d66ff8e47afa5cbae4c7a1e1f81e8108fe033174434921c22c0bd5e3e10e9f"
+      "size": 72365,
+      "sha256": "9d79b6676fd13343289568bf6533f7b74597c5c47cfe7d1bf34ca0aaa7d1fc58"
     },
     {
       "path": "scripts/awAgentState.ts",
@@ -473,8 +473,8 @@
     },
     {
       "path": "scripts/awInbox.ts",
-      "size": 1116,
-      "sha256": "63f5d3a8acb67d3602ad2b0ac7882f12ecde947ea191d54754acce8970ae49a8"
+      "size": 1500,
+      "sha256": "3bcbb720836dd9908c880e20cdb2335e4cda47f8516477ac0b8f1fc68043f772"
     },
     {
       "path": "scripts/awInboxSetup.ts",
@@ -653,8 +653,8 @@
     },
     {
       "path": "scripts/awUpdates.ts",
-      "size": 1893,
-      "sha256": "a5173c1348ab00695e6470fa5db4a8939d8d243bab57b9bb72c0b7b8d4c30315"
+      "size": 3046,
+      "sha256": "15f9efdea1a2d632f261afefa012f12746f4ea312f0e733aeb558f7c7ce9c5f1"
     },
     {
       "path": "scripts/awVersions.ts",
@@ -1198,13 +1198,13 @@
     },
     {
       "path": "server/inboxGithub.test.ts",
-      "size": 9129,
-      "sha256": "02c161c6a1ab57e04f5815866b860bff29a4928887ef8e3e42c5301eb7f813e7"
+      "size": 13391,
+      "sha256": "dbd99d386449f79bdf396cb979270fde91ce0238a54f1875a9f49060369152d1"
     },
     {
       "path": "server/inboxGithub.ts",
-      "size": 13628,
-      "sha256": "068ffacc2a3c3cf1f69b0f74ec4cebfa7ba2a379918337b85877d9339dc3e936"
+      "size": 20449,
+      "sha256": "e8cfb7bba270cf092c9d8aaedc6487aad7125f840492460fdcbf23749853d36e"
     },
     {
       "path": "server/internalDraftRecovery.test.ts",
@@ -2393,8 +2393,8 @@
     },
     {
       "path": "src/components/ResearchInbox.tsx",
-      "size": 4826,
-      "sha256": "5a4997cc78695a9715d019a4e2f94521eb20b5079fcedbd5f2bd840673315816"
+      "size": 4827,
+      "sha256": "0a573159498e668856af2373757fa83e2196b68a716354ee5c285e4a0fa5ea8b"
     },
     {
       "path": "src/components/ResearchNotebook.tsx",

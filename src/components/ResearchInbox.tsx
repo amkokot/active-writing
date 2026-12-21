@@ -104,7 +104,7 @@ export function ResearchInbox({ project }: { project: string }) {
         ref={panel}
         aria-label="Research inbox"
         style={{
-          width: "min(740px,94vw)",
+          width: "min(1100px,94vw)",
           height: "min(800px,90vh)",
           padding: 0,
           border: 0,

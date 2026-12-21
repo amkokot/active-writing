@@ -73,6 +73,7 @@ function validateRepo(value: unknown) {
 export async function revision(base: string, prior: unknown, api: GitApi) {
   const commits = await api(base + "/commits?per_page=1");
   const current = sha(commits?.[0]?.sha);
+  const message = subject(commits?.[0]?.commit?.message);
   if (!prior || prior === current)
     return { current, files: [], partial: false };
   const diff = await api(base + "/compare/" + sha(prior) + "..." + current);
@@ -107,6 +108,7 @@ export async function revision(base: string, prior: unknown, api: GitApi) {
   }
   return {
     current,
+    subject: message,
     files: files.slice(0, 8),
     partial: removed || diff.files.length >= 300 || files.length > 8,
   };
@@ -127,6 +129,162 @@ function remoteFile(note: Note) {
 }
 const cache = new Map<string, Note>();
 // This path is deliberately independent of the personal-note branch and write APIs.
+const detailsCache = new Map<
+  string,
+  Awaited<ReturnType<typeof describePush>>
+>();
+const setupCache = new Map<string, { until: number; enabled: boolean }>();
+async function enabled(base: string, key: string, api: GitApi) {
+  const previous = setupCache.get(key);
+  if (previous && previous.until > Date.now()) return previous.enabled;
+  const file = await api(base + "/contents/AGENTS.md");
+  const active = !!(
+    file?.type === "file" &&
+    file.size <= 512000 &&
+    file.encoding === "base64" &&
+    /RESEARCH_INBOX\.md|awUpdates\.ts|research inbox|aw\/updates\/agent/i.test(
+      Buffer.from(file.content, "base64").toString("utf8"),
+    )
+  );
+  if (setupCache.size >= 1000)
+    setupCache.delete(setupCache.keys().next().value!);
+  setupCache.set(key, { enabled: active, until: Date.now() + 900000 });
+  return active;
+}
+const isAgent = (path: string) => /^aw\/updates\/agent\//.test(path);
+function subject(message: unknown) {
+  return typeof message === "string"
+    ? message.trim().split(/\r?\n/)[0].slice(0, 500)
+    : "";
+}
+async function describePush(
+  base: string,
+  event: { before: string | null; after: string },
+  api: GitApi,
+) {
+  const { before, after } = event;
+  let change,
+    tip,
+    tipOnly = false;
+  if (before) {
+    const diff = await api(
+      base + "/compare/" + before + "..." + after + "?per_page=1",
+    ).catch(() => null);
+    if (diff?.status === "ahead" && Array.isArray(diff.files)) {
+      change = diff;
+      tip = diff.commits?.find((c: any) => c.sha === after);
+    } else tipOnly = true;
+  }
+  if (!tip) tip = await api(base + "/commits/" + after);
+  if (tip?.sha !== after) throw Error("Missing commit");
+  const raw = change?.files ?? tip.files;
+  if (!Array.isArray(raw)) throw Error("Missing files");
+  const partial = raw.length >= 300;
+  const files: string[] = [];
+  let writing = false,
+    research = false;
+  for (const f of raw) {
+    if (typeof f?.filename !== "string") throw Error("Missing filename");
+    if (
+      isAgent(f.filename) &&
+      (!f.previous_filename || isAgent(f.previous_filename))
+    )
+      continue;
+    const path = isAgent(f.filename) ? f.previous_filename : f.filename;
+    const previous =
+      f.previous_filename && !isAgent(f.previous_filename)
+        ? f.previous_filename
+        : "";
+    files.push(
+      (previous && previous !== path ? previous + " → " : "") +
+        path +
+        (f.status === "removed" ? " (removed)" : ""),
+    );
+    if (
+      /\.(tex|bib|pdf|typ|docx|qmd)$/i.test(path) ||
+      /(^|\/)(manuscript|drafts?|paper|research-note)\//i.test(path)
+    )
+      writing = true;
+    else if (
+      /\.(lean|ipynb|py|r|jl|csv|parquet|npz)$/i.test(path) ||
+      /(^|\/)(experiments?|research|notebooks|proofs?|certificates|math)\//i.test(
+        path,
+      )
+    )
+      research = true;
+  }
+  const message = tip.commit?.message;
+  const explicit =
+    typeof message === "string" &&
+    /^Aw-Category: (writing|research|both)\s*$/im.exec(message);
+  const labels = explicit
+    ? explicit[1].toLowerCase() === "both"
+      ? ["Writing", "Research"]
+      : [/^writing$/i.test(explicit[1]) ? "Writing" : "Research"]
+    : [...(writing ? ["Writing"] : []), ...(research ? ["Research"] : [])];
+  return {
+    subject: subject(message),
+    files,
+    labels,
+    partial,
+    tipOnly,
+    commits: change?.total_commits ?? 1,
+    agentOnly: raw.length > 0 && files.length === 0,
+  };
+}
+
+// Agent inbox is CLI-only. No branch writes, issue reads or human recipients.
+export async function agentInbox(
+  repository: string,
+  topic: string,
+  limit: number,
+  api: GitApi = github,
+) {
+  const repo = validateRepo(repository),
+    base = "repos/" + repo;
+  if (topic) name(topic);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+    throw Error("Limit must be 1–100.");
+  const info = await api(base);
+  if (info?.full_name?.toLowerCase() !== repo)
+    throw Error("Check repository access.");
+  const entries = await api(base + "/contents/aw/updates/agent");
+  if (entries === null) return { repo, rows: [], invalid: 0, total: 0 };
+  if (!Array.isArray(entries) || entries.length >= 1000)
+    throw Error("Use a local checkout for this inbox.");
+  const files = entries
+    .filter(
+      (f) =>
+        f.type === "file" &&
+        f.name.endsWith(".json") &&
+        (!topic || f.name.split(".")[1] === topic),
+    )
+    .sort((a, b) => (a.name < b.name ? 1 : -1));
+  const rows: (Note & { id: string })[] = [];
+  let invalid = 0;
+  for (const file of files.slice(0, limit)) {
+    if (
+      file.size > 16384 ||
+      !/^\d{8}T\d{9}Z\.[a-z0-9_-]+\.[a-f0-9]{64}\.json$/.test(file.name)
+    ) {
+      invalid++;
+      continue;
+    }
+    const blob = await api(base + "/git/blobs/" + sha(file.sha));
+    try {
+      const bytes = Buffer.from(blob.content, "base64");
+      const note = make("agent", JSON.parse(bytes.toString()));
+      const expected = encode(note);
+      if (expected.file !== file.path || !expected.bytes.equals(bytes))
+        throw Error();
+      rows.push({ ...note, id: expected.id });
+    } catch {
+      invalid++;
+    }
+  }
+  return { repo, rows, invalid, total: files.length };
+}
+
 export async function watchActivity(input: any, api: GitApi = github) {
   const repo = validateRepo(input.repo),
     base = "repos/" + repo;
@@ -187,6 +345,7 @@ export async function watchActivity(input: any, api: GitApi = github) {
         ? item.before
         : null;
     events.push({
+      id: String(item.id),
       actor: item.actor.login,
       ref: item.ref.slice(11),
       kind: item.activity_type,
@@ -195,6 +354,56 @@ export async function watchActivity(input: any, api: GitApi = github) {
       before,
       fresh: !first && (index < 0 || position < index),
     });
+  }
+  if (input.mail === true) {
+    const key = [repo, identity, user].join(":");
+    const aw = events.length
+      ? await enabled(base, key, api).catch(() => false)
+      : false;
+    const take = Math.min(
+      100,
+      Math.max(
+        3,
+        Math.min(10, events.filter((event) => event.fresh).length),
+        Number.isInteger(input.take) ? input.take : 3,
+      ),
+    );
+    const selected = events.slice(0, take);
+    const rows = [];
+    for (let i = 0; i < selected.length; i += 3) {
+      const page = await Promise.all(
+        selected.slice(i, i + 3).map(async (event) => {
+          const cacheKey = [key, event.before, event.after].join(":");
+          try {
+            let detail = detailsCache.get(cacheKey);
+            if (!detail) {
+              detail = await describePush(base, event, api);
+              if (detailsCache.size >= 400)
+                detailsCache.delete(detailsCache.keys().next().value!);
+              detailsCache.set(cacheKey, detail);
+            }
+            if (detail.agentOnly) return null;
+            return { ...event, ...detail, labels: aw ? detail.labels : [] };
+          } catch {
+            return { ...event, unavailable: true, files: [], labels: [] };
+          }
+        }),
+      );
+      rows.push(...page.filter((x) => x !== null));
+    }
+    return {
+      repo,
+      identity,
+      user,
+      all,
+      branchName,
+      cursor,
+      gap,
+      aw,
+      events: rows,
+      more: events.length > take,
+      remainingFresh: events.slice(take).some((e) => e.fresh),
+    };
   }
   return { repo, identity, user, all, branchName, cursor, gap, events };
 }

@@ -18,6 +18,19 @@ createServer((req, res) => {
     void inboxEndpoint(req, res);
     return;
   }
+  if (req.method === "GET" && req.url === "/api/paperfocus/inbox-settings") {
+    res
+      .writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      })
+      .end(JSON.stringify({ version: 1, repositories: [] }));
+    return;
+  }
+  if (req.method === "GET" && req.url === "/favicon.ico") {
+    res.writeHead(204).end();
+    return;
+  }
   if (req.method !== "GET" || req.url !== "/") {
     res.writeHead(404).end();
     return;

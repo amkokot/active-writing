@@ -245,8 +245,7 @@ test("watch reads only GitHub activity, attributes pushes to the actor and start
     );
     return items;
   };
-  const watch = (params = {}) =>
-    watchActivity({ repo, all, ...params }, api);
+  const watch = (params = {}) => watchActivity({ repo, all, ...params }, api);
   const initial = await watch();
   assert.equal(initial.cursor, "7");
   assert.deepEqual(
@@ -269,4 +268,126 @@ test("watch reads only GitHub activity, attributes pushes to the actor and start
   await assert.rejects(watch({ identity: "456" }), /changed/);
   await assert.rejects(watch({ user: "bob" }), /changed/);
   await assert.rejects(watch({ repo: "../bad" }), /repository/);
+});
+
+test("project mail uses the pushed range and keeps agent-only work out of human rows", async () => {
+  const pushed = "d".repeat(40);
+  const hidden = "e".repeat(40);
+  const called: string[] = [];
+  const api = async (endpoint: string, method = "GET") => {
+    assert.equal(method, "GET");
+    called.push(endpoint);
+    if (endpoint === "user") return { login: "reader" };
+    if (endpoint === base)
+      return { id: 1234, full_name: repo, default_branch: "main" };
+    if (endpoint.endsWith("/contents/AGENTS.md"))
+      return {
+        type: "file",
+        size: 30,
+        encoding: "base64",
+        content: Buffer.from("Research inbox").toString("base64"),
+      };
+    if (endpoint.includes("/activity?"))
+      return [hidden, pushed].map((after, i) => ({
+        id: 3 - i,
+        activity_type: "push",
+        ref: "refs/heads/main",
+        actor: { login: "Lee" },
+        after,
+        before: head,
+        timestamp: "2026-01-01",
+      }));
+    if (endpoint.includes("/compare/")) {
+      const only = endpoint.includes(hidden);
+      const files = [{ filename: "aw/updates/agent/other.json" }];
+      if (!only)
+        files.push(
+          { filename: "paper/main.tex" },
+          { filename: "research/case.py" },
+        );
+      return {
+        status: "ahead",
+        files,
+        total_commits: 2,
+        commits: [
+          { sha: only ? hidden : head, commit: { message: "Agent handoff" } },
+        ],
+      };
+    }
+    if (endpoint.endsWith("/commits/" + pushed))
+      return {
+        sha: pushed,
+        commit: { message: "Update the controls\n\nSome details" },
+      };
+    throw Error(endpoint);
+  };
+  const view = () => watchActivity({ repo, mail: true, seen: "2" }, api);
+  const r = await view();
+  assert.equal(r.events.length, 1);
+  assert.equal(r.events[0].fresh, false);
+  assert.equal(r.events[0].subject, "Update the controls");
+  assert.deepEqual(r.events[0].files, ["paper/main.tex", "research/case.py"]);
+  assert.deepEqual(r.events[0].labels, ["Writing", "Research"]);
+  assert.ok(!JSON.stringify(r).includes("Agent handoff"));
+  await view();
+  assert.equal(called.filter((path) => path.includes("/compare/")).length, 2);
+});
+test("ordinary repositories get changed paths and revision titles without opting in", async () => {
+  const api = async (path: string) => {
+    if (path === "user") return { login: "jo" };
+    if (path === base)
+      return { id: 1235, full_name: repo, default_branch: "main" };
+    if (path.includes("/activity?"))
+      return [
+        {
+          id: 1,
+          activity_type: "push",
+          ref: "refs/heads/main",
+          actor: { login: "Lee" },
+          after: tree,
+          timestamp: "2026-01-01",
+        },
+      ];
+    if (path.endsWith("/commits/" + tree))
+      return {
+        sha: tree,
+        commit: { message: "Rename the draft\n\nAw-Category: research" },
+        files: [{ filename: "new.tex", previous_filename: "old.tex" }],
+      };
+    return null;
+  };
+  const r = await watchActivity({ repo, mail: true }, api);
+  assert.deepEqual(r.events[0].labels, []);
+  assert.equal(r.events[0].subject, "Rename the draft");
+  assert.deepEqual(r.events[0].files, ["old.tex → new.tex"]);
+});
+test("agent inbox validates the exact lane, topic and content digest", async () => {
+  const { agentInbox } = await import("./inboxGithub.ts");
+  const { encode } = await import("./collaboration.ts");
+  const agent = encode(
+    make("agent", { ...note, lane: "agent", to: "", kind: "result" }),
+  );
+  const api = async (path: string) => {
+    if (path === base) return { full_name: repo };
+    if (path.endsWith("/contents/aw/updates/agent"))
+      return [
+        {
+          type: "file",
+          size: agent.bytes.length,
+          name: agent.file.split("/").at(-1),
+          path: agent.file,
+          sha: blob,
+        },
+      ];
+    if (path.endsWith("/git/blobs/" + blob))
+      return { content: agent.bytes.toString("base64") };
+    throw Error(path);
+  };
+  assert.equal(
+    (await agentInbox(repo, "boundary", 10, api)).rows[0].id,
+    agent.id,
+  );
+  assert.equal((await agentInbox(repo, "other", 10, api)).rows.length, 0);
+  agent.bytes[1] = 0;
+  assert.equal((await agentInbox(repo, "boundary", 10, api)).invalid, 1);
 });

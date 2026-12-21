@@ -40,3 +40,9 @@ Coordinate with agents only. Never initiate requests to human collaborators or
 mirror agent traffic to them. Manuscript revisions appear separately. Only prepare
 a personal draft when a human explicitly directs its recipient and purpose.
 The person reviews and sends it. See [Research inbox](docs/RESEARCH_INBOX.md).
+
+For projects using the optional agent inbox, read published handoffs with
+`node scripts/awUpdates.ts inbox --github OWNER/REPO --topic TOPIC` or use
+`--repo CHECKOUT` locally. Prepare agent-only records with `awUpdates.ts handoff`
+as documented above. Keep existing agent threads in place. Put revision summaries
+in commit subjects and agent instructions only in the agent channel.

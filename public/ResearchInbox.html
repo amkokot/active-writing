@@ -384,6 +384,304 @@
       display: block;
       margin-top: 8px;
     }
+    body {
+      background: #f4f7fc;
+      color: #202b3e;
+      font-family: system-ui, sans-serif;
+    }
+    main {
+      max-width: 1160px;
+      padding: 24px clamp(12px, 3vw, 34px);
+    }
+    h1 {
+      font: 600 26px/1.2 system-ui;
+      letter-spacing: -0.8px;
+      margin: 0;
+    }
+    .heading {
+      margin-bottom: 20px;
+    }
+    .kicker {
+      color: #335dad;
+    }
+    #watcher {
+      border: 1px solid #dfe5ef;
+      padding: 0;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 2px 6px #19344a05;
+    }
+    #watcher summary,
+    #watcher a {
+      color: #2456a2;
+    }
+    #watcher button {
+      border-color: #d6dfea;
+      border-radius: 18px;
+    }
+    button.primary {
+      background: #155bc0;
+      border-color: #155bc0;
+    }
+    .mailHead,
+    #mailTools,
+    .manageBar {
+      padding: 14px 20px;
+    }
+    #mailTools {
+      padding-top: 0;
+      display: grid;
+      grid-template-columns: 1fr minmax(110px, 23%) minmax(105px, 17%);
+      gap: 8px;
+    }
+    #mailTools[hidden] {
+      display: none;
+    }
+    #watcher #mailTools > * {
+      width: 100%;
+      margin: 0;
+      min-width: 0;
+      background: #f1f5fb;
+      border-color: transparent;
+      border-radius: 24px;
+      font: 14px system-ui;
+      padding: 10px 14px;
+    }
+    #watcher #mailSearch {
+      background: #eaf1fb;
+    }
+    #mailCount {
+      font-size: 12px;
+      color: #2457a6;
+    }
+    #watcher .mail {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 92px;
+      align-items: center;
+      border-top: 1px solid #dee5ee;
+      background: #f7f9fc;
+    }
+    #watcher .new {
+      background: white;
+    }
+    #watcher .mail:hover {
+      box-shadow:
+        inset 3px 0 #3476cf,
+        0 1px 5px #1f406722;
+      position: relative;
+    }
+    #watcher .summary {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: minmax(145px, 26%) minmax(0, 1fr) 68px;
+      align-items: center;
+      text-align: left;
+      gap: 14px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      padding: 14px 12px 14px 18px;
+      font: 14px/1.5 system-ui;
+      color: #40516a;
+    }
+    #watcher .summary:focus-visible {
+      outline-offset: -3px;
+    }
+    .summary .project,
+    .subject {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .summary .identity,
+    .preview,
+    .subject {
+      min-width: 0;
+    }
+    .summary strong,
+    .summary small,
+    .summary .title {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 400;
+    }
+    .summary .title {
+      font-size: 15px;
+    }
+    .summary small,
+    .summary time,
+    #watchStatus {
+      font-size: 12px;
+      color: #5a6c85;
+    }
+    .summary time {
+      text-align: right;
+    }
+    .new .summary strong,
+    .new .summary .title,
+    .new .summary time {
+      font-weight: 650;
+      color: #12213a;
+    }
+    .dot {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 100%;
+    }
+    .new .dot {
+      background: #2274db;
+    }
+    .tag {
+      font: 600 11px/1.6 system-ui;
+      padding: 0 7px;
+      border-radius: 5px;
+    }
+    .Writing {
+      color: #006149;
+      background: #d6f4eb;
+    }
+    .Research {
+      color: #6534a3;
+      background: #eee3fc;
+    }
+    #watcher button.seen {
+      padding: 6px;
+      color: #1f55a2;
+      margin-right: 10px;
+      background: #eff5ff;
+      border: 0;
+      font-size: 12px;
+    }
+    .detail {
+      grid-column: 1/-1;
+      background: white;
+      padding: 18px 34px;
+      border-top: 1px solid #e8edf5;
+      font-size: 14px;
+    }
+    .detail li {
+      font-family: monospace;
+      font-size: 13px;
+    }
+    .emptyMail,
+    .warning {
+      padding: 18px 20px;
+      display: block;
+      color: #546782;
+      border-top: 1px solid #e0e6ef;
+    }
+    .emptyMail {
+      text-align: center;
+      padding: 36px 12px;
+    }
+    .manageBar {
+      border-top: 1px solid #dee5ee;
+    }
+    #watcher details {
+      margin: 0;
+    }
+    .subscription {
+      margin-top: 12px;
+    }
+    #watcher #addWatch,
+    #watcher #manage {
+      padding: 6px 0;
+    }
+    #watcher .older {
+      margin: 8px;
+    }
+    #watchStatus {
+      margin: 6px 0 0;
+    }
+    #move {
+      font-size: 13px;
+      color: #435875;
+      margin-top: 16px;
+    }
+    @media (max-width: 750px) {
+      #watcher .mail {
+        grid-template-columns: minmax(0, 1fr);
+        position: relative;
+      }
+      #watcher .summary {
+        padding: 12px 15px;
+        grid-template-columns: minmax(0, 1fr) 65px;
+        gap: 4px;
+      }
+      .summary .project {
+        grid-column: 1;
+      }
+      .identity {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .identity small {
+        max-width: 45%;
+      }
+      .summary time {
+        grid-row: 1;
+        grid-column: 2;
+      }
+      .preview {
+        grid-column: 1/-1;
+        padding-left: 16px;
+      }
+      .new .preview small {
+        margin-right: 84px;
+      }
+      #watcher button.seen {
+        position: absolute;
+        bottom: 6px;
+        right: 4px;
+      }
+      #mailTools {
+        grid-template-columns: 1fr 1fr;
+        padding: 0 12px 12px;
+      }
+      #mailSearch {
+        grid-column: 1/-1;
+      }
+      .mailHead,
+      .manageBar {
+        padding: 12px 15px;
+      }
+      .subject {
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .summary .title {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .identity strong {
+        font-size: 13px;
+      }
+    }
+    #mailTabs {
+      margin: 8px 0 16px;
+    }
+    #mailTabs button {
+      background: transparent;
+      border: 0;
+      border-radius: 20px;
+      padding: 8px 16px;
+      color: #40516a;
+    }
+    #mailTabs button[aria-pressed="true"] {
+      background: #dce9ff;
+      color: #154e9e;
+    }
+    #mailTabs button:hover {
+      box-shadow: inset 0 0 0 1px #b6c8e4;
+    }
+    #watcher .mailHead h2 {
+      font-weight: 550;
+    }
   </style>
   <main>
     <div class="row spread heading">
@@ -393,7 +691,207 @@
       </div>
       <button id="newNote" class="primary" hidden>＋ Write a note</button>
     </div>
-    <details style="margin: 12px 0">
+    <nav id="mailTabs" class="row" hidden aria-label="Inbox views">
+      <button id="updatesTab" aria-pressed="true">Project updates</button>
+      <button id="notesTab" aria-pressed="false">Personal notes</button>
+    </nav>
+    <section hidden id="watcher" aria-label="Repository activity">
+      <div class="row spread mailHead">
+        <div class="row">
+          <h2 id="offlineHint">Project updates</h2>
+          <span id="mailCount"></span>
+        </div>
+        <button id="watchRefresh" hidden>Refresh</button>
+      </div>
+      <div id="mailTools" hidden>
+        <input
+          id="mailSearch"
+          type="search"
+          aria-label="Search updates"
+          placeholder="Search projects, commits and files"
+        />
+        <select id="projectFilter" aria-label="Filter by project"></select>
+        <select id="mailMode" aria-label="Filter updates">
+          <option value="">All updates</option>
+          <option value="unread">Unread</option>
+          <option>Writing</option>
+          <option>Research</option>
+        </select>
+      </div>
+      <div id="watchRows"></div>
+      <div class="manageBar">
+        <details id="manage">
+          <summary>Manage projects</summary>
+          <div id="watchAdmin"></div>
+        </details>
+        <details id="addWatch">
+          <summary>Watch a repository</summary>
+          <form id="watchForm">
+            <label
+              >GitHub repository<input
+                id="watchInput"
+                required
+                placeholder="owner/repository or GitHub URL"
+                autocapitalize="off"
+                autocomplete="off"
+            /></label>
+            <div class="row">
+              <select id="watchBranches" aria-label="Branches to watch">
+                <option value="default">Default branch</option>
+                <option value="all">All branches</option>
+              </select>
+              <button class="primary" id="watchAdd">Watch</button>
+            </div>
+            <p class="hint" style="margin: 10px 0 0">
+              Get a blue dot when another account pushes or merges. Read-only,
+              using your GitHub CLI sign-in. No Aw setup in the repository.
+            </p>
+          </form>
+        </details>
+        <small role="status" id="watchStatus"></small>
+      </div>
+    </section>
+    <div id="personal">
+      <section id="setup" class="panel">
+        <h2>Personal notes</h2>
+        <p>
+          Share a draft, ask for a decision or flag a correction. Only notes
+          addressed to you count as unread.
+        </p>
+        <div id="online" hidden>
+          <label
+            >Private GitHub repository<input
+              id="repository"
+              placeholder="group/paper or a GitHub URL"
+              autocapitalize="off"
+              autocomplete="off"
+          /></label>
+          <button id="join" class="primary">Connect GitHub</button>
+          <p class="hint" style="margin-top: 10px">
+            Uses the GitHub CLI account on this computer. Connecting only reads
+            the inbox. No pull or checkout needed.
+          </p>
+        </div>
+        <details id="manual" open>
+          <summary>Use a local folder</summary>
+          <p class="hint" style="margin-top: 10px">
+            Choose the top level of the project you share. Use your normal Git
+            push and pull to exchange notes.
+          </p>
+          <label
+            >Your GitHub username<input
+              id="identity"
+              placeholder="Your username"
+              autocapitalize="off"
+              autocomplete="off"
+          /></label>
+          <button class="primary" id="connect">Choose project folder</button>
+          <p class="hint" id="support">
+            Folder mode works offline. Nothing is uploaded here.
+          </p>
+        </details>
+      </section>
+      <div id="bar" hidden>
+        <div class="row spread">
+          <small id="where"></small>
+          <div class="row">
+            <button id="refresh">Refresh</button
+            ><button class="quiet" id="leave">Disconnect</button>
+          </div>
+        </div>
+        <small role="status" id="sync"></small>
+      </div>
+      <div role="status" id="status"></div>
+      <p
+        id="receipt"
+        role="status"
+        class="hint"
+        style="overflow-wrap: anywhere"
+      ></p>
+      <form hidden id="compose">
+        <h2 id="editorTitle">New note</h2>
+        <p id="context" class="hint"></p>
+        <details id="importBox">
+          <summary>Use a draft I requested</summary>
+          <label
+            >Paste draft from your agent<textarea
+              id="packet"
+              maxlength="16000"
+              rows="2"
+            ></textarea>
+          </label>
+          <button type="button" id="importDraft">Fill in note</button>
+        </details>
+        <label
+          >To<input
+            required
+            id="recipient"
+            list="contacts"
+            placeholder="Collaborator’s GitHub username"
+        /></label>
+        <label
+          >What do you need?<select id="kind">
+            <option value="review">Review</option>
+            <option value="decision">Decision</option>
+            <option value="reading">For reading</option>
+            <option value="correction">Correction</option>
+            <option value="reply">Reply</option>
+          </select></label
+        >
+        <datalist id="contacts"></datalist
+        ><label>Subject<input required id="subject" maxlength="140" /></label>
+        <label
+          >Message<textarea
+            required
+            id="body"
+            rows="4"
+            maxlength="2400"
+            placeholder="What changed? What should they look at?"
+          ></textarea>
+        </label>
+        <label
+          >GitHub link (optional)<input
+            id="source"
+            placeholder="Link to the exact draft or proof"
+        /></label>
+        <p class="hint">
+          Everyone with repository access can read saved notes. Keep private
+          details out.
+        </p>
+        <div class="row">
+          <button class="primary">Review note</button
+          ><button type="button" id="cancel">Cancel</button>
+        </div>
+      </form>
+      <section hidden id="confirmNote" class="panel">
+        <h2>Ready to share?</h2>
+        <p id="preview"></p>
+        <p class="hint" id="delivery"></p>
+        <div class="row">
+          <button class="primary" id="save">Save to project</button
+          ><button id="edit">Edit</button>
+        </div>
+      </section>
+      <section
+        id="revisions"
+        hidden
+        aria-label="Manuscript revisions"
+      ></section>
+      <div hidden class="row" id="filters" aria-label="Filter notes">
+        <button id="all" class="quiet" aria-pressed="true">Inbox</button>
+        <button id="unread" class="quiet" aria-pressed="false">Unread</button>
+        <button id="sent" class="quiet" aria-pressed="false">Outgoing</button>
+        <input
+          type="search"
+          id="filter"
+          placeholder="Search notes"
+          aria-label="Search notes"
+        />
+      </div>
+      <div id="items"></div>
+      <button hidden id="earlier">Load earlier notes</button>
+    </div>
+    <details id="move">
       <summary>Move inbox settings</summary>
       <p>
         Save your watched repositories to use on another computer. Import them
@@ -408,173 +906,6 @@
       /></label>
       <small role="status" id="transferStatus"></small>
     </details>
-    <section hidden id="watcher" aria-label="Repository activity">
-      <div class="row spread">
-        <h2>Repository activity</h2>
-        <button id="watchRefresh" hidden>Refresh</button>
-      </div>
-      <div id="watchRows"></div>
-      <details id="addWatch">
-        <summary>Watch a repository</summary>
-        <form id="watchForm">
-          <label
-            >GitHub repository<input
-              id="watchInput"
-              required
-              placeholder="owner/repository or GitHub URL"
-              autocapitalize="off"
-              autocomplete="off"
-          /></label>
-          <div class="row">
-            <select id="watchBranches" aria-label="Branches to watch">
-              <option value="default">Default branch</option>
-              <option value="all">All branches</option>
-            </select>
-            <button class="primary" id="watchAdd">Watch</button>
-          </div>
-          <p class="hint" style="margin: 10px 0 0">
-            Get a blue dot when another account pushes or merges. Read-only,
-            using your GitHub CLI sign-in. No Aw setup in the repository.
-          </p>
-        </form>
-      </details>
-      <small role="status" id="watchStatus"></small>
-    </section>
-    <button hidden id="showSetup">Connect personal notes</button>
-    <section id="setup" class="panel">
-      <h2>One place for requests and replies</h2>
-      <p>
-        Share a draft, ask for a decision or flag a correction. Only notes
-        addressed to you count as unread.
-      </p>
-      <div id="online" hidden>
-        <label
-          >Private GitHub repository<input
-            id="repository"
-            placeholder="group/paper or a GitHub URL"
-            autocapitalize="off"
-            autocomplete="off"
-        /></label>
-        <button id="join" class="primary">Connect GitHub</button>
-        <p class="hint" style="margin-top: 10px">
-          Uses the GitHub CLI account on this computer. Connecting only reads
-          the inbox. No pull or checkout needed.
-        </p>
-      </div>
-      <details id="manual" open>
-        <summary>Use a local folder</summary>
-        <p class="hint" style="margin-top: 10px">
-          Choose the top level of the project you share. Use your normal Git
-          push and pull to exchange notes.
-        </p>
-        <label
-          >Your GitHub username<input
-            id="identity"
-            placeholder="Your username"
-            autocapitalize="off"
-            autocomplete="off"
-        /></label>
-        <button class="primary" id="connect">Choose project folder</button>
-        <p class="hint" id="support">
-          Folder mode works offline. Nothing is uploaded here.
-        </p>
-      </details>
-    </section>
-    <div id="bar" hidden>
-      <div class="row spread">
-        <small id="where"></small>
-        <div class="row">
-          <button id="refresh">Refresh</button
-          ><button class="quiet" id="leave">Disconnect</button>
-        </div>
-      </div>
-      <small role="status" id="sync"></small>
-    </div>
-    <div role="status" id="status"></div>
-    <p
-      id="receipt"
-      role="status"
-      class="hint"
-      style="overflow-wrap: anywhere"
-    ></p>
-    <form hidden id="compose">
-      <h2 id="editorTitle">New note</h2>
-      <p id="context" class="hint"></p>
-      <details id="importBox">
-        <summary>Use a draft I requested</summary>
-        <label
-          >Paste draft from your agent<textarea
-            id="packet"
-            maxlength="16000"
-            rows="2"
-          ></textarea>
-        </label>
-        <button type="button" id="importDraft">Fill in note</button>
-      </details>
-      <label
-        >To<input
-          required
-          id="recipient"
-          list="contacts"
-          placeholder="Collaborator’s GitHub username"
-      /></label>
-      <label
-        >What do you need?<select id="kind">
-          <option value="review">Review</option>
-          <option value="decision">Decision</option>
-          <option value="reading">For reading</option>
-          <option value="correction">Correction</option>
-          <option value="reply">Reply</option>
-        </select></label
-      >
-      <datalist id="contacts"></datalist
-      ><label>Subject<input required id="subject" maxlength="140" /></label>
-      <label
-        >Message<textarea
-          required
-          id="body"
-          rows="4"
-          maxlength="2400"
-          placeholder="What changed? What should they look at?"
-        ></textarea>
-      </label>
-      <label
-        >GitHub link (optional)<input
-          id="source"
-          placeholder="Link to the exact draft or proof"
-      /></label>
-      <p class="hint">
-        Everyone with repository access can read saved notes. Keep private
-        details out.
-      </p>
-      <div class="row">
-        <button class="primary">Review note</button
-        ><button type="button" id="cancel">Cancel</button>
-      </div>
-    </form>
-    <section hidden id="confirmNote" class="panel">
-      <h2>Ready to share?</h2>
-      <p id="preview"></p>
-      <p class="hint" id="delivery"></p>
-      <div class="row">
-        <button class="primary" id="save">Save to project</button
-        ><button id="edit">Edit</button>
-      </div>
-    </section>
-    <section id="revisions" hidden aria-label="Manuscript revisions"></section>
-    <div hidden class="row" id="filters" aria-label="Filter notes">
-      <button id="all" class="quiet" aria-pressed="true">Inbox</button>
-      <button id="unread" class="quiet" aria-pressed="false">Unread</button>
-      <button id="sent" class="quiet" aria-pressed="false">Outgoing</button>
-      <input
-        type="search"
-        id="filter"
-        placeholder="Search notes"
-        aria-label="Search notes"
-      />
-    </div>
-    <div id="items"></div>
-    <button hidden id="earlier">Load earlier notes</button>
   </main>
   <script>
     "use strict";
@@ -622,6 +953,12 @@
       section.className = changed ? "changed" : "";
       if (changed) {
         section.append(
+          text(
+            "div",
+            remote.repo +
+              " · " +
+              (version.subject || "Commit message unavailable"),
+          ),
           text(
             "strong",
             files.length ? "New revision" : "Repository history changed",
@@ -682,6 +1019,7 @@
       });
     }
     async function request(payload) {
+      if (payload.action === "watch") payload.mail = true;
       const response = await fetch("/api/paperfocus/research-inbox", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -712,7 +1050,6 @@
         : "Local folder · Pull to receive new notes";
     }
     function enter() {
-      el("showSetup").hidden = true;
       el("setup").hidden = true;
       el("newNote").hidden = el("bar").hidden = el("filters").hidden = false;
       el("where").textContent =
@@ -883,6 +1220,12 @@
       personalCount = 0;
     function badge(count) {
       personalCount = count;
+      el("notesTab").textContent =
+        "Personal notes" +
+        (count ? " (" + count + ")" : "") +
+        (changed ? " · New revision" : "");
+      el("updatesTab").textContent =
+        "Project updates" + (watchFresh ? " •" : "");
       const activity = changed || watchFresh;
       document.title =
         (count ? "(" + count + ") " : "") +
@@ -1091,127 +1434,297 @@
       activityByRepo = new Map();
     let watching = false,
       lastWatch = 0,
-      showSetup = false;
+      personalView = false;
     const watchKeys = () =>
       Object.keys(localStorage)
         .filter((k) => k.startsWith(watchPrefix))
         .sort();
+    const takes = new Map(),
+      expanded = new Set();
+    function eventKey(e) {
+      return String(e.id || e.after);
+    }
+    function mailState(key, data) {
+      const item = JSON.parse(localStorage.getItem(key) || "null");
+      if (
+        !item ||
+        item.identity !== data.identity ||
+        item.user !== data.user ||
+        item.seen !== data.since
+      )
+        return;
+      return item;
+    }
+    function mark(key, data, e) {
+      const item = mailState(key, data);
+      if (!item) return;
+      if (e) {
+        e.fresh = false;
+        item.read = [...new Set([...(item.read || []), eventKey(e)])].slice(
+          -100,
+        );
+      } else {
+        data.gap = false;
+        data.remainingFresh = false;
+        for (const row of data.events) row.fresh = false;
+      }
+      item.pending = !!(
+        data.gap ||
+        data.remainingFresh ||
+        data.events.some((r) => r.fresh)
+      );
+      if (!item.pending) {
+        item.seen = data.since = data.cursor;
+        delete item.read;
+      }
+      localStorage.setItem(key, JSON.stringify(item));
+      drawWatches();
+    }
     function drawWatches() {
       const keys = watchKeys(),
-        target = el("watchRows");
+        target = el("watchRows"),
+        projects = el("projectFilter"),
+        admin = el("watchAdmin");
+      const selected = projects.value;
+      projects.replaceChildren(new Option("All projects", ""));
       target.replaceChildren();
+      admin.replaceChildren();
       watchFresh = false;
-      el("watchRefresh").hidden = !keys.length;
-      el("showSetup").hidden = !keys.length || !!remote || !!repo || showSetup;
-      el("setup").hidden = !!remote || !!repo || (!!keys.length && !showSetup);
+      el("watchRefresh").hidden =
+        el("mailTools").hidden =
+        el("manage").hidden =
+          !keys.length;
+      el("mailTabs").hidden = !keys.length;
+      el("personal").hidden = !!keys.length && !personalView;
+      el("watcher").hidden = !!keys.length && personalView;
+      el("notesTab").setAttribute("aria-pressed", String(personalView));
+      el("updatesTab").setAttribute("aria-pressed", String(!personalView));
+      el("setup").hidden = !!remote || !!repo;
+      el("offlineHint").hidden = !!keys.length;
+      const rows = [];
+      let unread = 0,
+        waiting = 0;
       for (const key of keys) {
         const name = key.slice(watchPrefix.length),
           data = activityByRepo.get(key);
-        const box = text("div", "", "watchRow"),
-          top = text("div", "", "row spread");
+        projects.add(new Option(name, key));
+        const line = text("div", "", "row spread subscription");
         const stop = action("Stop watching", () => {
           localStorage.removeItem(key);
           activityByRepo.delete(key);
+          takes.delete(key);
           drawWatches();
         });
-        stop.className = "quiet";
-        top.append(text("strong", name), stop);
-        box.append(top);
-        target.append(box);
-        if (!data || data.error) {
+        stop.setAttribute("aria-label", "Stop watching " + name);
+        const link = sourceLink("https://github.com/" + name + "/activity");
+        link.textContent = name + " ↗";
+        line.append(link);
+        admin.append(line);
+        if (!data || data.error || !data.events) {
+          waiting++;
           if (data?.pending) watchFresh = true;
-          box.append(text("small", data?.error || "Checking GitHub…"));
+          line.append(stop);
+          target.append(
+            text(
+              "small",
+              name + " · " + (data?.error || "Checking GitHub…"),
+              "warning",
+            ),
+          );
           continue;
         }
-        const fresh = data.events.filter((e) => e.fresh),
-          show = fresh.length ? fresh : data.events.slice(0, 1);
-        if (fresh.length || data.gap) {
-          box.classList.add("fresh");
-          watchFresh = true;
-        }
-        box.append(
+        const fresh = data.events.filter((e) => e.fresh).length;
+        if (fresh || data.gap || data.remainingFresh) watchFresh = true;
+        unread += fresh;
+        line.append(
           text(
             "small",
             (data.all ? "All branches" : data.branchName) +
+              (data.aw ? " · Aw" : "") +
               " · " +
-              (fresh.length ? fresh.length + " new" : "Watching"),
+              (fresh ? fresh + " new" : "Watching"),
           ),
         );
-        if (data.gap)
-          box.append(
-            text(
-              "small",
-              "Earlier activity may be missing. Check the repository history.",
-            ),
+        if (fresh || data.gap || data.remainingFresh)
+          line.append(action("Mark project seen", () => mark(key, data)));
+        line.append(stop);
+        if (data.gap || data.remainingFresh) {
+          const alert = text(
+            "div",
+            name + (data.gap ? " · History gap. " : " · More new updates. "),
+            "warning",
           );
-        if (!show.length)
-          box.append(text("small", "No recent pushes from other accounts."));
-        const base = "https://github.com/" + data.repo;
-        function eventLine(e) {
-          const line = text("p", "");
-          const verb = {
-            push: "pushed to",
-            force_push: "force-pushed to",
-            pr_merge: "merged into",
-            merge_queue_merge: "merged into",
-            branch_creation: "created",
-          }[e.kind];
+          const history = sourceLink(
+            "https://github.com/" + name + "/activity",
+          );
+          history.textContent = "View history ↗";
+          alert.append(history);
+          target.append(alert);
+        }
+        for (const e of data.events) rows.push({ key, data, e });
+      }
+      projects.value = keys.includes(selected) ? selected : "";
+      const query = el("mailSearch").value.trim().toLowerCase(),
+        mode = el("mailMode").value;
+      let shown = 0;
+      for (const { key, data, e } of rows.sort(
+        (a, b) => Date.parse(b.e.at) - Date.parse(a.e.at),
+      )) {
+        const files = e.files || [],
+          labels = e.labels || [],
+          id = key + "/" + eventKey(e);
+        if (projects.value && projects.value !== key) continue;
+        if (mode === "unread" ? !e.fresh : mode && !labels.includes(mode))
+          continue;
+        if (
+          query &&
+          ![data.repo, e.actor, e.ref, e.subject, e.after, ...labels, ...files]
+            .join(" ")
+            .toLowerCase()
+            .includes(query)
+        )
+          continue;
+        shown++;
+        const row = text("div", "", "mail" + (e.fresh ? " new" : ""));
+        const open = action("", () => {
+          if (expanded.has(id)) expanded.delete(id);
+          else expanded.add(id);
+          if (e.fresh) mark(key, data, e);
+          else drawWatches();
+          [...target.querySelectorAll(".summary")]
+            .find((b) => b.dataset.row === id)
+            ?.focus({ preventScroll: true });
+        });
+        open.className = "summary";
+        open.dataset.row = id;
+        open.setAttribute("aria-expanded", String(expanded.has(id)));
+        const project = text("span", "", "project");
+        const dot = text("span", "", "dot");
+        dot.setAttribute("aria-hidden", "true");
+        const details = text("span", "", "identity");
+        details.append(
+          text("strong", data.repo),
+          text("small", "@" + e.actor + " · " + e.ref),
+        );
+        project.append(dot, details);
+        const message = text("span", "", "preview"),
+          subject = text("span", "", "subject");
+        for (const label of labels)
+          subject.append(text("span", label, "tag " + label));
+        subject.append(
+          text("span", e.subject || "Commit message unavailable", "title"),
+        );
+        const count =
+          e.unavailable || !e.files
+            ? "Files unavailable"
+            : files.length +
+              (e.partial ? "+" : "") +
+              " file" +
+              (files.length === 1 ? "" : "s") +
+              " changed";
+        const filePreview = text(
+          "small",
+          count + (files.length ? "  ·  " + files.join("   ·   ") : ""),
+        );
+        message.append(subject, filePreview);
+        const date = new Date(e.at);
+        const when = text(
+          "time",
+          date.toDateString() === new Date().toDateString()
+            ? date.toLocaleTimeString([], {
+                hour: "numeric",
+                minute: "2-digit",
+              })
+            : date.toLocaleDateString([], { month: "short", day: "numeric" }),
+        );
+        when.title = date.toLocaleString();
+        open.append(project, message, when);
+        row.append(open);
+        if (e.fresh) {
+          const seen = action("Mark seen", () => mark(key, data, e));
+          seen.className = "seen";
+          row.append(seen);
+        }
+        if (expanded.has(id)) {
+          const body = text("div", "", "detail");
+          const base = "https://github.com/" + data.repo;
           const link = sourceLink(
             base +
               (e.before
                 ? "/compare/" + e.before + "..." + e.after
                 : "/commit/" + e.after),
           );
-          link.textContent = e.after.slice(0, 7) + " ↗";
-          line.append(
-            (e.fresh ? "" : "Latest · ") +
-              "@" +
-              e.actor +
-              " " +
-              verb +
-              " " +
-              e.ref +
-              " · ",
-            link,
-            text("small", new Date(e.at).toLocaleString()),
+          link.textContent = "View changes ↗";
+          const commit = sourceLink(base + "/commit/" + e.after);
+          commit.textContent = e.after.slice(0, 7) + " ↗";
+          body.append(
+            text("strong", e.subject || "Commit message unavailable"),
+            text(
+              "p",
+              data.repo + " · @" + e.actor + " · " + e.ref + " · " + when.title,
+            ),
           );
-          return line;
+          if (e.commits > 1)
+            body.append(
+              text(
+                "p",
+                e.commits +
+                  " commits · Showing latest subject and combined changes",
+              ),
+            );
+          if (e.unavailable || e.tipOnly || e.partial)
+            body.append(
+              text(
+                "p",
+                e.unavailable
+                  ? "GitHub details unavailable. Refresh to retry."
+                  : e.tipOnly
+                    ? "Showing the latest commit only."
+                    : "File list may be incomplete.",
+              ),
+            );
+          const ul = text("ul", "");
+          for (const path of files) ul.append(text("li", path));
+          body.append(ul, link, "  ·  ", commit);
+          row.append(body);
         }
-        for (const e of show.slice(0, 2)) box.append(eventLine(e));
-        if (show.length > 2) {
-          const more = document.createElement("details");
-          more.append(text("summary", "Show " + (show.length - 2) + " more"));
-          for (const e of show.slice(2)) more.append(eventLine(e));
-          box.append(more);
-        }
-        const row = text("div", "", "row");
-        const link = sourceLink(base + "/activity");
-        link.textContent = "View activity ↗";
-        row.append(link);
-        if (fresh.length || data.gap)
-          row.append(
-            action("Mark seen", () => {
-              const item = JSON.parse(localStorage.getItem(key) || "null");
-              if (
-                !item ||
-                item.identity !== data.identity ||
-                item.user !== data.user ||
-                item.seen !== data.since
-              )
-                return;
-              item.seen = data.cursor;
-              item.pending = false;
-              localStorage.setItem(key, JSON.stringify(item));
-              data.gap = false;
-              data.since = data.cursor;
-              for (const e of data.events) e.fresh = false;
-              drawWatches();
-            }),
-          );
-        box.append(row);
+        target.append(row);
+      }
+      el("mailCount").textContent = keys.length
+        ? unread
+          ? unread + " unread"
+          : waiting
+            ? "Awaiting updates"
+            : watchFresh
+              ? "Check history"
+              : "Up to date"
+        : "";
+      if (!shown)
+        target.append(
+          text(
+            "div",
+            !keys.length
+              ? "Watch a repository to see collaborator updates here."
+              : rows.length
+                ? "No matching updates."
+                : "No recent collaborator updates.",
+            "emptyMail",
+          ),
+        );
+      for (const key of keys) {
+        const data = activityByRepo.get(key);
+        if (!data?.more || (projects.value && projects.value !== key)) continue;
+        const older = action("More from " + data.repo, () => {
+          takes.set(key, (takes.get(key) || 3) + 10);
+          void checkWatches(true, key);
+        });
+        older.className = "older";
+        target.append(older);
       }
       badge(personalCount);
     }
+    el("mailSearch").oninput = drawWatches;
+    el("mailMode").onchange = el("projectFilter").onchange = drawWatches;
     el("exportWatches").onclick = () => {
       const repositories = watchKeys().map((key) => {
         const item = JSON.parse(localStorage.getItem(key));
@@ -1292,24 +1805,42 @@
         e.target.value = "";
       }
     };
-    async function checkWatches(force = false) {
+    async function checkWatches(force = false, only = "") {
       if (!localApp || watching || (!force && Date.now() - lastWatch < 60000))
         return;
       const keys = watchKeys();
       if (!keys.length) return;
+      let batchTime = Date.now();
       watching = true;
       el("watchRefresh").disabled = true;
       el("watchStatus").textContent = "Checking GitHub…";
       try {
         for (const key of keys) {
+          if (Date.now() - batchTime > 1200) {
+            drawWatches();
+            batchTime = Date.now();
+          }
+          if (only && only !== key) continue;
           const raw = localStorage.getItem(key);
           if (!raw) continue;
           try {
             const item = JSON.parse(raw);
             if (item.pending) activityByRepo.set(key, { pending: true });
-            const data = await request({ ...item, action: "watch" });
+            const data = await request({
+              ...item,
+              read: undefined,
+              take: takes.get(key) || 3,
+              action: "watch",
+            });
             if (localStorage.getItem(key) !== raw) continue;
-            const pending = data.gap || data.events.some((e) => e.fresh);
+            for (const event of data.events)
+              if (item.read?.includes(eventKey(event))) event.fresh = false;
+            const pending = !!(
+              data.gap ||
+              data.remainingFresh ||
+              data.events.some((e) => e.fresh)
+            );
+            if (!pending) delete item.read;
             if (!pending) item.seen = data.cursor;
             item.pending = pending;
             const updated = JSON.stringify(item);
@@ -1375,39 +1906,80 @@
       }
     };
     el("watchRefresh").onclick = () => void checkWatches(true);
-    el("showSetup").onclick = () => {
-      showSetup = true;
+    el("notesTab").onclick = () => {
+      personalView = true;
+      drawWatches();
+    };
+    el("updatesTab").onclick = () => {
+      personalView = false;
       drawWatches();
     };
     if (localApp) {
       el("watcher").hidden = false;
       drawWatches();
       void checkWatches(true);
-      let installing=false;
-      async function installWatches(){
-        if(installing)return;
-        installing=true;
-        try{
-        const response=await fetch("/api/paperfocus/inbox-settings");
-        if(!response.ok)return;
-        const config=await response.json();
-        if(config.version!==1||!Array.isArray(config.repositories)||config.repositories.length>1000)return;
-        for(const row of config.repositories){
-          if(!row||typeof row.repo!=="string"||!/^[-a-zA-Z0-9]{1,39}\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}$/.test(row.repo))continue;
-          const repo=row.repo.toLowerCase(),key=watchPrefix+repo,installed="aw-watch-installed/"+repo;
-          if(localStorage.getItem(key)||localStorage.getItem(installed))continue;
-          try{
-            const data=await request({action:"watch",repo,all:row.all===true});
-            if(localStorage.getItem(key))continue;
-            localStorage.setItem(key,JSON.stringify({repo,all:row.all===true,user:data.user,identity:data.identity,seen:data.cursor,pending:false}));
-            localStorage.setItem(installed,"1");
-            data.since=data.cursor;activityByRepo.set(key,data);drawWatches();
-          }catch{/* Retry unavailable repositories on the next opening. */}
+      let installing = false;
+      async function installWatches() {
+        if (installing) return;
+        installing = true;
+        try {
+          const response = await fetch("/api/paperfocus/inbox-settings");
+          if (!response.ok) return;
+          const config = await response.json();
+          if (
+            config.version !== 1 ||
+            !Array.isArray(config.repositories) ||
+            config.repositories.length > 1000
+          )
+            return;
+          for (const row of config.repositories) {
+            if (
+              !row ||
+              typeof row.repo !== "string" ||
+              !/^[-a-zA-Z0-9]{1,39}\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}$/.test(
+                row.repo,
+              )
+            )
+              continue;
+            const repo = row.repo.toLowerCase(),
+              key = watchPrefix + repo,
+              installed = "aw-watch-installed/" + repo;
+            if (localStorage.getItem(key) || localStorage.getItem(installed))
+              continue;
+            try {
+              const data = await request({
+                action: "watch",
+                repo,
+                all: row.all === true,
+              });
+              if (localStorage.getItem(key)) continue;
+              localStorage.setItem(
+                key,
+                JSON.stringify({
+                  repo,
+                  all: row.all === true,
+                  user: data.user,
+                  identity: data.identity,
+                  seen: data.cursor,
+                  pending: false,
+                }),
+              );
+              localStorage.setItem(installed, "1");
+              data.since = data.cursor;
+              activityByRepo.set(key, data);
+              drawWatches();
+            } catch {
+              /* Retry unavailable repositories on the next opening. */
+            }
+          }
+        } finally {
+          installing = false;
         }
-        }finally{installing=false;}
       }
-      void installWatches().catch(()=>{});
-      setInterval(()=>{void installWatches().catch(()=>{})},600000);
+      void installWatches().catch(() => {});
+      setInterval(() => {
+        void installWatches().catch(() => {});
+      }, 600000);
     }
     async function check(force = false, before = "") {
       if (!before) void checkWatches(force);
@@ -1645,7 +2217,10 @@
         );
       }
     };
-    el("newNote").onclick = () => compose();
+    el("newNote").onclick = () => {
+      if (localApp && watchKeys().length) el("notesTab").click();
+      compose();
+    };
     el("cancel").onclick = () => {
       el("newNote").disabled = false;
       el("compose").hidden = true;

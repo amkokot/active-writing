@@ -7,21 +7,56 @@ async function run() {
     allowPositionals: true,
     options: {
       repo: { type: "string" },
+      github: { type: "string" },
+      from: { type: "string" },
+      title: { type: "string" },
+      body: { type: "string" },
+      at: { type: "string" },
+      source: { type: "string" },
       topic: { type: "string" },
       limit: { type: "string" },
     },
   });
   const [action] = positionals;
   if (
+    action === "inbox" &&
+    values.github &&
+    positionals.length === 1 &&
+    !values.repo
+  ) {
+    const { agentInbox } = await import("../server/inboxGithub.ts");
+    return agentInbox(
+      values.github,
+      values.topic ?? "",
+      Number(values.limit ?? 10),
+    );
+  }
+  if (values.github)
+    throw Error("Use inbox --github OWNER/REPO to read the agent inbox.");
+  if (
     (!values.repo && action !== "draft") ||
     positionals.length !== 1 ||
-    !["list", "post", "draft"].includes(action)
+    !["list", "inbox", "handoff", "post", "draft"].includes(action)
   )
     throw Error(
-      "awUpdates.ts list|post --repo CHECKOUT [--topic ID] [--limit N], or draft. Post is agent-only. Draft returns text for the requesting person and never sends.",
+      "awUpdates.ts inbox --github OWNER/REPO or --repo CHECKOUT [--topic ID] [--limit N]. handoff --repo CHECKOUT --from AGENT --topic ID --title TITLE --body TEXT [--at ISO]. Also list|post --repo CHECKOUT, or draft. Post is agent-only. Draft returns text for the requesting person and never sends.",
     );
   const root = values.repo ? await realpath(values.repo) : "";
-  if (action === "list") {
+  if (action === "handoff") {
+    const note = make("agent", {
+      ...values,
+      kind: "result",
+      at: values.at || new Date().toISOString(),
+    });
+    const result = await save(root, note);
+    return {
+      ...result,
+      at: note.at,
+      commitSubject: "Update agent inbox",
+      next: "Include this file in the next authorized commit. No message was sent.",
+    };
+  }
+  if (action === "list" || action === "inbox") {
     const limit = Number(values.limit ?? 20);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100)
       throw Error("Limit must be 1–100.");
