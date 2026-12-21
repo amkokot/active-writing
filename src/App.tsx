@@ -69,6 +69,7 @@ import { TurboBar } from "./components/TurboBar";
 import { PriorityQueue } from "./components/PriorityQueue";
 import { NotebookLink } from "./components/NotebookLink";
 import { HandoffNotice } from "./components/HandoffNotice";
+import { ResearchInbox } from "./components/ResearchInbox";
 import { WorkspaceTools } from "./components/WorkspaceTools";
 import { WorkspaceFolders } from "./components/WorkspaceFolders";
 import { archiveAttentionTask, archiveReadyNotebookTasks, attentionQueue, attentionTaskLocation, attentionTurnNumber, canFinishWithoutImport, finishWithoutImport, moveAttentionTask, queueAttentionTask, readyResponseArrivals, rememberDeferredTasks, replyReturnBookmark, reopenAttentionTask, resetQueueColors, waitingPasteHandoffs } from "./attention";
@@ -3074,6 +3075,7 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
+          {document && <ResearchInbox key={document.project.id} project={document.project.id} />}
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
             recent={recentDocument?.projectId===document.project.id?recentDocument.value:undefined} followRecent={followRecent} onFollowRecent={changeFollowRecent} onRefreshRecent={refreshRecentDocument}
             getSourceFile={() => {

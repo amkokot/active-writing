@@ -5,6 +5,8 @@
     "scripts/awSyncPoolScope.ts",
     "scripts/awSyncPool.ts",
     "scripts/awMonitor.ts",
+    "scripts/awUpdates.ts",
+    "scripts/awInbox.ts",
     "src/experimentMonitor.ts",
     "src/recentManuscript.ts",
     "scripts/awReadingSelection.ts",

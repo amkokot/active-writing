@@ -33,3 +33,10 @@ remove recovery guards. See [MODULES.md](docs/MODULES.md) for optional features;
 a new installation has no inherited accounts, compute budgets or cloud-review
 permission. App changes use targeted checks, with broader verification only when
 justified. Use the existing notebook; do not create an unrelated evidence store.
+
+## Optional research inbox
+
+Coordinate with agents only. Never initiate requests to human collaborators or
+mirror agent traffic to them. Manuscript revisions appear separately. Only prepare
+a personal draft when a human explicitly directs its recipient and purpose.
+The person reviews and sends it. See [Research inbox](docs/RESEARCH_INBOX.md).

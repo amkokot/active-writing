@@ -123,7 +123,7 @@ test("strict app allowlist excludes private decoys even in an otherwise valid in
 
 test("public tree is complete, has no personal hosting context, and re-exports without private files", async () => {
   const root = await fixture(), result = await portableEntries(root), names = new Set(result.entries.map(e => e.name));
-  for (const file of ["LICENSE", ".gitignore", ".gitattributes", "docs/GETTING_STARTED.md", "demo-paper/sections/proof.tex", "deploy/cloudflare-reader/reader/worker.js", "deploy/cloudflare-reader/reader/schema.sql", "scripts/awShare.ts", "scripts/seedWelcome.mjs"]) assert.ok(names.has(file), file);
+  for (const file of ["public/ResearchInbox.html","server/inboxGithub.ts","server/collaboration.ts","scripts/awUpdates.ts","scripts/awInbox.ts","docs/RESEARCH_INBOX.md","LICENSE", ".gitignore", ".gitattributes", "docs/GETTING_STARTED.md", "demo-paper/sections/proof.tex", "deploy/cloudflare-reader/reader/worker.js", "deploy/cloudflare-reader/reader/schema.sql", "scripts/awShare.ts", "scripts/seedWelcome.mjs"]) assert.ok(names.has(file), file);
   assert.equal(result.entries.find(e => e.name === "docs/ONLINE_SHARING.md")!.data.toString(), await readFile("distribution/ONLINE_SHARING.md", "utf8"));
   assert.ok(![...names].some(name => name.startsWith("sites/") || name.startsWith("scripts/fixtures/")));
   const pkg = JSON.parse((await readFile(path.join(root, "package.json"))).toString());

@@ -1,3 +1,4 @@
+import {inboxEndpoint,inboxPath} from "./inboxGithub.ts";
 import {setSlideDeck} from './slideDecks.ts';
 import {sendPdf} from './pdfResponse.ts';
 import {recentManuscript} from './recentManuscript.ts';
@@ -678,6 +679,7 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       catch (error) { json(res, 400, { error: error instanceof Error ? error.message : String(error) }); }
       return;
     }
+    if(url.pathname===inboxPath){await inboxEndpoint(req,res);return;}
     if(url.pathname==='/api/paperfocus/desktop-inbox'){
       try{
         if(req.method==='GET'){json(res,200,await desktopInboxStatus(workspaceRoot));return;}
