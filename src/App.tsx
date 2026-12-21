@@ -3075,7 +3075,7 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
-          {document && <ResearchInbox key={document.project.id} project={document.project.id} />}
+          <ResearchInbox key={document?.project.id ?? "workspace"} project={document?.project.id ?? "workspace"} />
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
             recent={recentDocument?.projectId===document.project.id?recentDocument.value:undefined} followRecent={followRecent} onFollowRecent={changeFollowRecent} onRefreshRecent={refreshRecentDocument}
             getSourceFile={() => {

@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-21T00:42:36.351Z",
+  "createdAt": "2026-12-21T00:50:41.549Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -13,8 +13,8 @@
     },
     {
       "path": "AGENTS.md",
-      "size": 2683,
-      "sha256": "33ad62bee9dcfffc9fc7114654182bbda48c74dd9667b01cebce5d87d5469698"
+      "size": 2882,
+      "sha256": "621556e26a43c0dbe9e11e3ff35a19c0f5860dc6e31ae25150f8f0a251883c51"
     },
     {
       "path": "CLAUDE.md",
@@ -2013,8 +2013,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 307315,
-      "sha256": "fc1cf2ecbf0ffafbd6c2911e47f2d48c0e66eb385b18c02ec5245e17e2e2322d"
+      "size": 307333,
+      "sha256": "b2a63774a217df2abccbf849a42432b7a64c4d7d84f800e1e10dc3516d22072b"
     },
     {
       "path": "src/attention.ts",
@@ -3088,13 +3088,13 @@
     },
     {
       "path": "docs/RESEARCH_INBOX.md",
-      "size": 8265,
-      "sha256": "3f5ceedf89c9495fe1f5b9363d5b755eaf6c0b698228e84016aeb02f76880fd7"
+      "size": 9935,
+      "sha256": "79bb9d7165e69092a3fabf2e5d3754093b0847dc3927e9d48652d863467b50f1"
     },
     {
       "path": "public/ResearchInbox.html",
-      "size": 52267,
-      "sha256": "3d76968f9a3874f5c52a97b990070f2a72152c312612ebcec0b1917502e1625a"
+      "size": 55663,
+      "sha256": "e441b9c70e45e54984fd81b335815e84feddef63f0701aad03a55417fd28eca8"
     },
     {
       "path": "scripts/awInbox.ts",
@@ -3128,8 +3128,13 @@
     },
     {
       "path": "src/components/ResearchInbox.tsx",
-      "size": 4052,
-      "sha256": "1041ba1edd6d06e4a17b0edb3dd2028a4d21371fb744032b264791d9ceff9c45"
+      "size": 4886,
+      "sha256": "b3572bf1b892b7674d294e97297faa4ad7ddf0f13c3cfb4db8f380d422c8483a"
+    },
+    {
+      "path": "scripts/awInboxSetup.ts",
+      "size": 906,
+      "sha256": "ff0e3fa896ebdb826da2a341e24ca4736cdd279ee85db9869233582d7a25ac8f"
     }
   ]
 }

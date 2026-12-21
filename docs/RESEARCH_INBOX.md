@@ -12,6 +12,22 @@ Checks run when you open the inbox, on return and about every three minutes whil
 
 Watches and seen positions live in this browser at this local address across Aw projects. **Stop watching** removes one. Checks only read GitHub and leave your checkout untouched. Nothing is installed, committed or subscribed on GitHub. Personal notes are a separate option.
 
+## Laptop and remote setup
+
+In Aw, use the top bar’s **Inbox** menu, to open a separate inbox tab. The envelope also offers **Open inbox in new tab**. It shares watches with the envelope on that Aw address.
+
+To move watches between computers, choose **Move inbox settings → Export settings**. Transfer that JSON file to your laptop, open the inbox there and choose **Import settings**. Import checks each repository with the receiving computer’s GitHub sign-in. Existing watches are kept. Newly imported watches start from current activity. Personal-note connections, read positions and credentials are configured separately.
+
+Agents can prepare the same small settings file without a running Aw server or a checkout of the watched repositories.
+
+~~~sh
+node scripts/awInboxSetup.ts owner/paper owner/other-paper > inbox-settings.json
+~~~
+
+Transfer only this settings file through the user’s existing file transfer or paired reading workflow. On the laptop, import it into Aw or the standalone inbox. Do not copy GitHub credentials. Check `gh auth status` on the receiving computer and use its existing sign-in. If no sign-in exists, the human completes `gh auth login`.
+
+For a remote standalone inbox, run `node scripts/awInbox.ts 4397` on the remote computer and forward its local port from the laptop with `ssh -N -L 4397:127.0.0.1:4397 HOST`. Open `http://127.0.0.1:4397/` on the laptop. GitHub reads use the remote account. The process must remain running. Use the existing managed remote session if persistence is needed. The same browser address shares watch settings, so use a separate browser profile when switching between different accounts or hosts.
+
 ## Get started with personal notes
 
 **In Aw**, click the envelope in the project toolbar. Paste the private GitHub repository URL and click **Connect GitHub**. Use the same repository as your collaborator. This reads the inbox using the GitHub CLI account on this computer. Connecting sends nothing.

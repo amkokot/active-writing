@@ -98,6 +98,29 @@ export function ResearchInbox({ project }: { project: string }) {
           />
         )}
       </button>
+      <details style={{ position: "relative" }}>
+        <summary style={{ cursor: "pointer" }}>Inbox</summary>
+        <div
+          style={{
+            position: "absolute",
+            right: 0,
+            top: "100%",
+            zIndex: 30,
+            background: "#f6f7f4",
+            padding: 16,
+            borderRadius: 8,
+            minWidth: 190,
+          }}
+        >
+          <a
+            href="/ResearchInbox.html"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open inbox in new tab ↗
+          </a>
+        </div>
+      </details>
       <dialog
         ref={panel}
         aria-label="Research inbox"
@@ -117,6 +140,14 @@ export function ResearchInbox({ project }: { project: string }) {
         >
           <X size={16} />
         </button>
+        <a
+          href="/ResearchInbox.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ position: "absolute", left: 16, top: 12 }}
+        >
+          Open inbox in new tab ↗
+        </a>
         {active && (
           <iframe
             ref={viewer}

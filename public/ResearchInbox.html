@@ -393,6 +393,21 @@
       </div>
       <button id="newNote" class="primary" hidden>＋ Write a note</button>
     </div>
+    <details style="margin: 12px 0">
+      <summary>Move inbox settings</summary>
+      <p>
+        Save your watched repositories to use on another computer. Import them
+        there and check access with that computer’s GitHub sign-in.
+      </p>
+      <button id="exportWatches" type="button">Export settings</button>
+      <label
+        >Import settings<input
+          type="file"
+          id="importWatches"
+          accept=".json,application/json"
+      /></label>
+      <small role="status" id="transferStatus"></small>
+    </details>
     <section hidden id="watcher" aria-label="Repository activity">
       <div class="row spread">
         <h2>Repository activity</h2>
@@ -1197,6 +1212,86 @@
       }
       badge(personalCount);
     }
+    el("exportWatches").onclick = () => {
+      const repositories = watchKeys().map((key) => {
+        const item = JSON.parse(localStorage.getItem(key));
+        return { repo: item.repo, all: item.all === true };
+      });
+      const url = URL.createObjectURL(
+        new Blob(
+          [JSON.stringify({ version: 1, repositories }, null, 2) + "\n"],
+          { type: "application/json" },
+        ),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "inbox-settings.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      el("transferStatus").textContent =
+        "Saved repository names and branch choices. Sign-ins and messages stay on this computer.";
+    };
+    el("importWatches").onchange = async (e) => {
+      try {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (!localApp)
+          throw Error("Open in Aw or the standalone inbox to import.");
+        if (file.size > 32768) throw Error("Settings file is too large.");
+        const config = JSON.parse(await file.text());
+        if (
+          config.version !== 1 ||
+          !Array.isArray(config.repositories) ||
+          config.repositories.length > 100 ||
+          config.repositories.some(
+            (r) =>
+              !r ||
+              typeof r.repo !== "string" ||
+              !/^[-a-zA-Z0-9]{1,39}\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}$/.test(
+                r.repo,
+              ) ||
+              typeof r.all !== "boolean",
+          )
+        )
+          throw Error("Choose an inbox settings file.");
+        let added = 0;
+        const failed = [];
+        for (const row of config.repositories) {
+          const repo = row.repo.toLowerCase(),
+            key = watchPrefix + repo;
+          if (localStorage.getItem(key)) continue;
+          try {
+            const data = await request({ action: "watch", repo, all: row.all });
+            if (localStorage.getItem(key)) continue;
+            const item = {
+              repo,
+              all: row.all,
+              user: data.user,
+              identity: data.identity,
+              seen: data.cursor,
+              pending: false,
+            };
+            localStorage.setItem(key, JSON.stringify(item));
+            data.since = item.seen;
+            activityByRepo.set(key, data);
+            added++;
+          } catch {
+            failed.push(repo);
+          }
+        }
+        drawWatches();
+        el("transferStatus").textContent =
+          added +
+          " repositories added. Existing watches kept." +
+          (failed.length
+            ? " Check GitHub access for " + failed.join(", ")
+            : "");
+      } catch (error) {
+        el("transferStatus").textContent = error.message;
+      } finally {
+        e.target.value = "";
+      }
+    };
     async function checkWatches(force = false) {
       if (!localApp || watching || (!force && Date.now() - lastWatch < 60000))
         return;

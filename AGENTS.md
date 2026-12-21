@@ -40,3 +40,5 @@ Coordinate with agents only. Never initiate requests to human collaborators or
 mirror agent traffic to them. Manuscript revisions appear separately. Only prepare
 a personal draft when a human explicitly directs its recipient and purpose.
 The person reviews and sends it. See [Research inbox](docs/RESEARCH_INBOX.md).
+
+For optional collaboration inbox setup, read [RESEARCH_INBOX.md](docs/RESEARCH_INBOX.md). The offline scripts/awInboxSetup.ts helper prepares portable watched-repository settings for laptop import.
