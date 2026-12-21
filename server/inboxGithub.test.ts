@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exchange, inboxEndpoint } from "./inboxGithub.ts";
+import { exchange, inboxEndpoint, watchActivity } from "./inboxGithub.ts";
 import { make } from "./collaboration.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 const repo = "team/paper",
@@ -209,4 +209,64 @@ test("default branch reading changes stay distinct from agent and personal notes
   ]);
   assert.deepEqual((await revision(base, undefined, api)).files, []);
   assert.deepEqual((await revision(base, current, api)).files, []);
+});
+
+test("watch reads only GitHub activity, attributes pushes to the actor and starts quietly", async () => {
+  const push = {
+    id: 1,
+    activity_type: "push",
+    ref: "refs/heads/main",
+    actor: { login: "Lee", type: "User" },
+    before: head,
+    after: tree,
+    timestamp: "2026-01-01",
+  };
+  const items = [
+    { ...push, id: 7, actor: { login: "Alice" } },
+    { ...push, id: 6, actor: { login: "CI", type: "Bot" } },
+    { ...push, id: 5, ref: "refs/heads/aw-inbox-v1" },
+    { ...push, id: 4, ref: "refs/tags/latest" },
+    { ...push, id: 3, ref: "refs/heads/topic" },
+    { ...push, id: 2 },
+    push,
+  ];
+  let all = false;
+  const api = async (endpoint: string, method = "GET", body?: object) => {
+    assert.equal(method, "GET");
+    assert.equal(body, undefined);
+    if (endpoint === "user") return { login: "alice" };
+    if (endpoint === base)
+      return { id: 123, full_name: repo, default_branch: "main" };
+    assert.equal(
+      endpoint,
+      base +
+        "/activity?per_page=100&direction=desc" +
+        (all ? "" : "&ref=refs%2Fheads%2Fmain"),
+    );
+    return items;
+  };
+  const watch = (params = {}) =>
+    watchActivity({ repo, all, ...params }, api);
+  const initial = await watch();
+  assert.equal(initial.cursor, "7");
+  assert.deepEqual(
+    initial.events.map((e: any) => e.fresh),
+    [false, false],
+  );
+  const next = await watch({ seen: "1" });
+  assert.deepEqual(
+    next.events.filter((e: any) => e.fresh).map((e: any) => e.actor),
+    ["Lee"],
+  );
+  assert.equal(next.gap, false);
+  all = true;
+  assert.deepEqual(
+    (await watch({ seen: "1" })).events.map((e: any) => e.ref),
+    ["topic", "main", "main"],
+  );
+  assert.equal((await watch({ seen: "0" })).gap, true);
+  assert.equal((await watch({ seen: "empty" })).gap, false);
+  await assert.rejects(watch({ identity: "456" }), /changed/);
+  await assert.rejects(watch({ user: "bob" }), /changed/);
+  await assert.rejects(watch({ repo: "../bad" }), /repository/);
 });

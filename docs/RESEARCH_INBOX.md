@@ -2,7 +2,17 @@
 
 A quiet place for new manuscripts and personal notes. Use it with collaborators who choose it. Existing GitHub, editor and agent workflows work independently.
 
-## Get started
+## Watch a repository without setting up Aw there
+
+Open the envelope in Aw or use the standalone inbox below. Choose **Watch a repository**, paste a GitHub URL or `owner/repo`, then click **Watch**. Repeat for other projects. Your signed-in GitHub CLI account needs read access. Public and private repositories work. Collaborators can keep using their usual tools.
+
+The first check shows the latest activity quietly. Future pushes and merges by other accounts put a blue dot on the envelope and tab. Click the commit link to inspect changes, then **Mark seen** when caught up. The default branch keeps noise down. **All branches** also includes new branches. Your own pushes, recognized bots and Aw’s notes branch are skipped. GitHub identifies the pushing account, which may differ from the author or be shared with an agent. Activity never counts as a personal request.
+
+Checks run when you open the inbox, on return and about every three minutes while open. Use **Refresh** anytime. Background tabs can be delayed. Each check covers the latest 100 activity records for your selection. If the previous position falls outside that window, check **View activity** for earlier changes.
+
+Watches and seen positions live in this browser at this local address across Aw projects. **Stop watching** removes one. Checks only read GitHub and leave your checkout untouched. Nothing is installed, committed or subscribed on GitHub. Personal notes are a separate option.
+
+## Get started with personal notes
 
 **In Aw**, click the envelope in the project toolbar. Paste the private GitHub repository URL and click **Connect GitHub**. Use the same repository as your collaborator. This reads the inbox using the GitHub CLI account on this computer. Connecting sends nothing.
 

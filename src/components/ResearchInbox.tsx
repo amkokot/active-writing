@@ -5,7 +5,11 @@ export function ResearchInbox({ project }: { project: string }) {
   const panel = useRef<HTMLDialogElement>(null);
   const viewer = useRef<HTMLIFrameElement>(null);
   const key = "aw-inbox-opened/" + project;
-  const [active, setActive] = useState(() => localStorage.getItem(key) === "1");
+  const [active, setActive] = useState(
+    () =>
+      localStorage.getItem(key) === "1" ||
+      Object.keys(localStorage).some((k) => k.startsWith("aw-watch-v1/")),
+  );
   const [changed, setChanged] = useState(false);
   const [badge, setBadge] = useState("");
   useEffect(() => {
@@ -52,9 +56,14 @@ export function ResearchInbox({ project }: { project: string }) {
         location.origin,
       );
     }
+    function added(e: StorageEvent) {
+      if (e.key?.startsWith("aw-watch-v1/") && e.newValue) setActive(true);
+    }
+    window.addEventListener("storage", added);
     window.addEventListener("message", receive);
     window.addEventListener("focus", refresh);
     return () => {
+      window.removeEventListener("storage", added);
       window.removeEventListener("message", receive);
       window.removeEventListener("focus", refresh);
     };
@@ -63,8 +72,8 @@ export function ResearchInbox({ project }: { project: string }) {
     <>
       <button
         type="button"
-        title={changed ? "New revision · Research inbox" : "Research inbox"}
-        aria-label={`Research inbox, ${count} unread${changed ? ", new revision" : ""}`}
+        title={changed ? "New activity · Research inbox" : "Research inbox"}
+        aria-label={`Research inbox, ${count} unread${changed ? ", new activity" : ""}`}
         onClick={() => {
           localStorage.setItem(key, "1");
           setActive(true);

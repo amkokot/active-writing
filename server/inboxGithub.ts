@@ -126,6 +126,78 @@ function remoteFile(note: Note) {
   );
 }
 const cache = new Map<string, Note>();
+// This path is deliberately independent of the personal-note branch and write APIs.
+export async function watchActivity(input: any, api: GitApi = github) {
+  const repo = validateRepo(input.repo),
+    base = "repos/" + repo;
+  const [account, info] = await Promise.all([api("user"), api(base)]);
+  if (
+    !account?.login ||
+    info?.full_name?.toLowerCase() !== repo ||
+    !Number.isSafeInteger(info.id) ||
+    !info.default_branch
+  )
+    throw Error("Check repository access and the repository name.");
+  const user = name(account.login.toLowerCase()),
+    identity = String(info.id);
+  if (
+    (input.user !== undefined && input.user !== user) ||
+    (input.identity !== undefined && input.identity !== identity)
+  )
+    throw Error(
+      "The account or repository changed. Remove this watch and add it again.",
+    );
+  const all = input.all === true;
+  const branchName = String(info.default_branch);
+  const items = await api(
+    base +
+      "/activity?per_page=100&direction=desc" +
+      (all ? "" : "&ref=" + encodeURIComponent("refs/heads/" + branchName)),
+  );
+  if (!Array.isArray(items))
+    throw Error("GitHub activity is unavailable for this repository.");
+  const cursor = String(items[0]?.id ?? "empty");
+  const index = items.findIndex((i) => String(i.id) === input.seen);
+  const first = input.seen === undefined;
+  const gap =
+    !first && index < 0 && (input.seen !== "empty" || items.length === 100);
+  const events = [];
+  for (const [position, item] of items.entries()) {
+    if (
+      ![
+        "push",
+        "force_push",
+        "pr_merge",
+        "merge_queue_merge",
+        "branch_creation",
+      ].includes(item.activity_type) ||
+      !item.ref?.startsWith("refs/heads/") ||
+      item.ref === "refs/heads/" + branch ||
+      (!all && item.ref !== "refs/heads/" + branchName) ||
+      item.actor?.type === "Bot" ||
+      !item.actor?.login ||
+      item.actor.login.toLowerCase() === user ||
+      /\[bot\]$/i.test(item.actor.login) ||
+      !/^[0-9a-f]{40}$/.test(item.after) ||
+      /^0+$/.test(item.after)
+    )
+      continue;
+    const before =
+      /^[0-9a-f]{40}$/.test(item.before) && !/^0+$/.test(item.before)
+        ? item.before
+        : null;
+    events.push({
+      actor: item.actor.login,
+      ref: item.ref.slice(11),
+      kind: item.activity_type,
+      at: item.timestamp,
+      after: item.after,
+      before,
+      fresh: !first && (index < 0 || position < index),
+    });
+  }
+  return { repo, identity, user, all, branchName, cursor, gap, events };
+}
 export async function exchange(input: any, api: GitApi = github) {
   const repo = validateRepo(input.repo),
     base = "repos/" + repo;
@@ -312,7 +384,9 @@ export async function inboxEndpoint(req: IncomingMessage, res: ServerResponse) {
       raw += part;
       if (raw.length > 20000) throw Error("Request too large.");
     }
-    res.end(JSON.stringify(await exchange(JSON.parse(raw))));
+    const input = JSON.parse(raw);
+    const handle = input.action === "watch" ? watchActivity : exchange;
+    res.end(JSON.stringify(await handle(input)));
   } catch (e) {
     res.writeHead(400).end(JSON.stringify({ error: (e as Error).message }));
   }

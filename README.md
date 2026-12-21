@@ -13,7 +13,8 @@ later. See [comment sharing](docs/COMMENT_SHARING.md) for the controls and offli
 agent commands. It is off by default.
 
 **Optional [Research inbox](docs/RESEARCH_INBOX.md)** · Open the envelope to see
-new manuscript revisions and notes from people. Collaborators using another editor
+new manuscript revisions and notes from people. Choose **Watch a repository** to see
+pushes without adding anything to the repository. Collaborators using another editor
 can run just the inbox with Node 24 and GitHub CLI via `node scripts/awInbox.ts`.
 Agent coordination stays separate. Nothing connects until you opt in.
 

@@ -326,6 +326,64 @@
         margin-bottom: 14px;
       }
     }
+    #watcher {
+      padding: 16px 18px;
+      margin: 12px 0;
+      background: white;
+      border: 1px solid #d5dfd9;
+      border-radius: 12px;
+      overflow-wrap: anywhere;
+    }
+    #watcher form {
+      margin: 8px 0 0;
+      padding: 0;
+      border: none;
+    }
+    #watcher summary {
+      color: #175741;
+      font-size: 14px;
+    }
+    #watcher .watchRow {
+      border-top: 1px solid #e1e7e4;
+      margin-top: 12px;
+      padding-top: 12px;
+    }
+    #watcher .watchRow.fresh {
+      border-left: 3px solid #4075c4;
+      padding-left: 13px;
+    }
+    #watcher .watchRow p {
+      margin: 6px 0;
+    }
+    #watcher button {
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    #watcher select {
+      width: auto;
+      margin: 0;
+      font-size: 14px;
+    }
+    #watcher .watchRow a {
+      color: #355887;
+    }
+    #watcher #watchInput {
+      margin-top: 12px;
+    }
+    #watcher .watchRow small {
+      display: block;
+    }
+    #watcher h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+    #watcher details {
+      margin-top: 10px;
+    }
+    #watchStatus {
+      display: block;
+      margin-top: 8px;
+    }
   </style>
   <main>
     <div class="row spread heading">
@@ -335,6 +393,39 @@
       </div>
       <button id="newNote" class="primary" hidden>＋ Write a note</button>
     </div>
+    <section hidden id="watcher" aria-label="Repository activity">
+      <div class="row spread">
+        <h2>Repository activity</h2>
+        <button id="watchRefresh" hidden>Refresh</button>
+      </div>
+      <div id="watchRows"></div>
+      <details id="addWatch">
+        <summary>Watch a repository</summary>
+        <form id="watchForm">
+          <label
+            >GitHub repository<input
+              id="watchInput"
+              required
+              placeholder="owner/repository or GitHub URL"
+              autocapitalize="off"
+              autocomplete="off"
+          /></label>
+          <div class="row">
+            <select id="watchBranches" aria-label="Branches to watch">
+              <option value="default">Default branch</option>
+              <option value="all">All branches</option>
+            </select>
+            <button class="primary" id="watchAdd">Watch</button>
+          </div>
+          <p class="hint" style="margin: 10px 0 0">
+            Get a blue dot when another account pushes or merges. Read-only,
+            using your GitHub CLI sign-in. No Aw setup in the repository.
+          </p>
+        </form>
+      </details>
+      <small role="status" id="watchStatus"></small>
+    </section>
+    <button hidden id="showSetup">Connect personal notes</button>
     <section id="setup" class="panel">
       <h2>One place for requests and replies</h2>
       <p>
@@ -606,6 +697,7 @@
         : "Local folder · Pull to receive new notes";
     }
     function enter() {
+      el("showSetup").hidden = true;
       el("setup").hidden = true;
       el("newNote").hidden = el("bar").hidden = el("filters").hidden = false;
       el("where").textContent =
@@ -772,8 +864,16 @@
       }
       return canvas.toDataURL();
     }
+    let watchFresh = false,
+      personalCount = 0;
     function badge(count) {
-      const icon = tabIcon(count, changed);
+      personalCount = count;
+      const activity = changed || watchFresh;
+      document.title =
+        (count ? "(" + count + ") " : "") +
+        (activity ? "New activity · " : "") +
+        "Research inbox";
+      const icon = tabIcon(count, activity);
       if (parent === window) {
         let link = document.querySelector('link[rel="icon"]');
         if (!link) {
@@ -786,7 +886,7 @@
       }
       if (parent !== window)
         parent.postMessage(
-          { type: "research-unread", count, changed, icon },
+          { type: "research-unread", count, changed: activity, icon },
           location.origin,
         );
     }
@@ -806,10 +906,6 @@
       const fresh = (n) => !localStorage.getItem(seen(n));
       const count = notes.filter(fresh).length;
       badge(count);
-      document.title =
-        (count ? "(" + count + ") " : "") +
-        (changed ? "New revision · " : "") +
-        "Research inbox";
       el("unread").textContent = "Unread" + (count ? " " + count : "");
       for (const mode of ["all", "unread", "sent"])
         el(mode).setAttribute("aria-pressed", String(mode === view));
@@ -976,7 +1072,225 @@
       a.rel = "noopener noreferrer";
       return a;
     }
+    const watchPrefix = "aw-watch-v1/",
+      activityByRepo = new Map();
+    let watching = false,
+      lastWatch = 0,
+      showSetup = false;
+    const watchKeys = () =>
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith(watchPrefix))
+        .sort();
+    function drawWatches() {
+      const keys = watchKeys(),
+        target = el("watchRows");
+      target.replaceChildren();
+      watchFresh = false;
+      el("watchRefresh").hidden = !keys.length;
+      el("showSetup").hidden = !keys.length || !!remote || !!repo || showSetup;
+      el("setup").hidden = !!remote || !!repo || (!!keys.length && !showSetup);
+      for (const key of keys) {
+        const name = key.slice(watchPrefix.length),
+          data = activityByRepo.get(key);
+        const box = text("div", "", "watchRow"),
+          top = text("div", "", "row spread");
+        const stop = action("Stop watching", () => {
+          localStorage.removeItem(key);
+          activityByRepo.delete(key);
+          drawWatches();
+        });
+        stop.className = "quiet";
+        top.append(text("strong", name), stop);
+        box.append(top);
+        target.append(box);
+        if (!data || data.error) {
+          if (data?.pending) watchFresh = true;
+          box.append(text("small", data?.error || "Checking GitHub…"));
+          continue;
+        }
+        const fresh = data.events.filter((e) => e.fresh),
+          show = fresh.length ? fresh : data.events.slice(0, 1);
+        if (fresh.length || data.gap) {
+          box.classList.add("fresh");
+          watchFresh = true;
+        }
+        box.append(
+          text(
+            "small",
+            (data.all ? "All branches" : data.branchName) +
+              " · " +
+              (fresh.length ? fresh.length + " new" : "Watching"),
+          ),
+        );
+        if (data.gap)
+          box.append(
+            text(
+              "small",
+              "Earlier activity may be missing. Check the repository history.",
+            ),
+          );
+        if (!show.length)
+          box.append(text("small", "No recent pushes from other accounts."));
+        const base = "https://github.com/" + data.repo;
+        function eventLine(e) {
+          const line = text("p", "");
+          const verb = {
+            push: "pushed to",
+            force_push: "force-pushed to",
+            pr_merge: "merged into",
+            merge_queue_merge: "merged into",
+            branch_creation: "created",
+          }[e.kind];
+          const link = sourceLink(
+            base +
+              (e.before
+                ? "/compare/" + e.before + "..." + e.after
+                : "/commit/" + e.after),
+          );
+          link.textContent = e.after.slice(0, 7) + " ↗";
+          line.append(
+            (e.fresh ? "" : "Latest · ") +
+              "@" +
+              e.actor +
+              " " +
+              verb +
+              " " +
+              e.ref +
+              " · ",
+            link,
+            text("small", new Date(e.at).toLocaleString()),
+          );
+          return line;
+        }
+        for (const e of show.slice(0, 2)) box.append(eventLine(e));
+        if (show.length > 2) {
+          const more = document.createElement("details");
+          more.append(text("summary", "Show " + (show.length - 2) + " more"));
+          for (const e of show.slice(2)) more.append(eventLine(e));
+          box.append(more);
+        }
+        const row = text("div", "", "row");
+        const link = sourceLink(base + "/activity");
+        link.textContent = "View activity ↗";
+        row.append(link);
+        if (fresh.length || data.gap)
+          row.append(
+            action("Mark seen", () => {
+              const item = JSON.parse(localStorage.getItem(key) || "null");
+              if (
+                !item ||
+                item.identity !== data.identity ||
+                item.user !== data.user ||
+                item.seen !== data.since
+              )
+                return;
+              item.seen = data.cursor;
+              item.pending = false;
+              localStorage.setItem(key, JSON.stringify(item));
+              data.gap = false;
+              data.since = data.cursor;
+              for (const e of data.events) e.fresh = false;
+              drawWatches();
+            }),
+          );
+        box.append(row);
+      }
+      badge(personalCount);
+    }
+    async function checkWatches(force = false) {
+      if (!localApp || watching || (!force && Date.now() - lastWatch < 60000))
+        return;
+      const keys = watchKeys();
+      if (!keys.length) return;
+      watching = true;
+      el("watchRefresh").disabled = true;
+      el("watchStatus").textContent = "Checking GitHub…";
+      try {
+        for (const key of keys) {
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
+          try {
+            const item = JSON.parse(raw);
+            if (item.pending) activityByRepo.set(key, { pending: true });
+            const data = await request({ ...item, action: "watch" });
+            if (localStorage.getItem(key) !== raw) continue;
+            const pending = data.gap || data.events.some((e) => e.fresh);
+            if (!pending) item.seen = data.cursor;
+            item.pending = pending;
+            const updated = JSON.stringify(item);
+            if (updated !== raw) localStorage.setItem(key, updated);
+            data.since = item.seen;
+            activityByRepo.set(key, data);
+          } catch (e) {
+            if (localStorage.getItem(key) === raw)
+              activityByRepo.set(key, {
+                error: e.message,
+                pending:
+                  activityByRepo.get(key)?.events?.some((e) => e.fresh) ||
+                  activityByRepo.get(key)?.pending ||
+                  activityByRepo.get(key)?.gap,
+              });
+          }
+        }
+        lastWatch = Date.now();
+        el("watchStatus").textContent =
+          "Last check " + statusTime() + " · Read-only";
+      } finally {
+        watching = false;
+        el("watchRefresh").disabled = false;
+        drawWatches();
+      }
+    }
+    el("watchForm").onsubmit = async (e) => {
+      e.preventDefault();
+      el("watchAdd").disabled = true;
+      try {
+        const repo = el("watchInput")
+          .value.trim()
+          .replace(/^https:\/\/github\.com\//i, "")
+          .replace(/\/$/, "")
+          .replace(/\.git$/, "")
+          .toLowerCase();
+        const key = watchPrefix + repo;
+        if (localStorage.getItem(key))
+          throw Error("Already watching this repository.");
+        const all = el("watchBranches").value === "all";
+        el("watchStatus").textContent = "Checking repository access…";
+        const data = await request({ action: "watch", repo, all });
+        const item = {
+          repo,
+          all,
+          user: data.user,
+          identity: data.identity,
+          seen: data.cursor,
+          pending: false,
+        };
+        localStorage.setItem(key, JSON.stringify(item));
+        data.since = item.seen;
+        activityByRepo.set(key, data);
+        el("watchForm").reset();
+        el("addWatch").open = false;
+        el("watchStatus").textContent =
+          "Watching for future changes · Read-only";
+        drawWatches();
+      } catch (e) {
+        el("watchStatus").textContent = e.message;
+      } finally {
+        el("watchAdd").disabled = false;
+      }
+    };
+    el("watchRefresh").onclick = () => void checkWatches(true);
+    el("showSetup").onclick = () => {
+      showSetup = true;
+      drawWatches();
+    };
+    if (localApp) {
+      el("watcher").hidden = false;
+      drawWatches();
+      void checkWatches(true);
+    }
     async function check(force = false, before = "") {
+      if (!before) void checkWatches(force);
       if (
         busy ||
         (!remote && !repo) ||
@@ -1118,7 +1432,7 @@
     window.addEventListener("focus", () => void check());
     // Open tabs only. Background browser throttling may delay checks.
     setInterval(() => {
-      if (remote) void check();
+      if (remote || (localApp && watchKeys().length)) void check();
     }, 180000);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") void check();
@@ -1132,6 +1446,11 @@
         void check(e.data === "open-inbox");
     });
     window.addEventListener("storage", (e) => {
+      if (localApp && e.key?.startsWith(watchPrefix)) {
+        activityByRepo.delete(e.key);
+        drawWatches();
+        void checkWatches(true);
+      }
       if (remote && e.key === profile("baseline")) void check(true);
       if (user && e.key?.startsWith(profile("read/"))) render();
     });

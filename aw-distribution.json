@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-21T00:24:55.024Z",
+  "createdAt": "2026-12-21T00:42:36.351Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -213,8 +213,8 @@
     },
     {
       "path": "distribution/README.md",
-      "size": 7213,
-      "sha256": "845a0e0b80fdba62f7288f432f96d85ff01829175538b4d219f46cf92887d241"
+      "size": 7300,
+      "sha256": "1429ad4f68e7488ddddb64e07475a2d27b1a81786cf74b7bc146479ce9a52fec"
     },
     {
       "path": "distribution/REMOTE_RESEARCH.md",
@@ -3023,8 +3023,8 @@
     },
     {
       "path": "README.md",
-      "size": 7213,
-      "sha256": "845a0e0b80fdba62f7288f432f96d85ff01829175538b4d219f46cf92887d241"
+      "size": 7300,
+      "sha256": "1429ad4f68e7488ddddb64e07475a2d27b1a81786cf74b7bc146479ce9a52fec"
     },
     {
       "path": ".gitignore",
@@ -3088,13 +3088,13 @@
     },
     {
       "path": "docs/RESEARCH_INBOX.md",
-      "size": 6781,
-      "sha256": "c8a5194fc5a2ee3bd4e725e6e36fb3f2a1da8b741b58cb09b826f9b039d18d1a"
+      "size": 8265,
+      "sha256": "3f5ceedf89c9495fe1f5b9363d5b755eaf6c0b698228e84016aeb02f76880fd7"
     },
     {
       "path": "public/ResearchInbox.html",
-      "size": 41731,
-      "sha256": "b66ec553a9b621ca3ff4262945b17c63eeacbdf1b009c890064f5c1aac7b518d"
+      "size": 52267,
+      "sha256": "3d76968f9a3874f5c52a97b990070f2a72152c312612ebcec0b1917502e1625a"
     },
     {
       "path": "scripts/awInbox.ts",
@@ -3118,18 +3118,18 @@
     },
     {
       "path": "server/inboxGithub.test.ts",
-      "size": 7133,
-      "sha256": "7580c3b1be4701b6a448ec992789ea8afadbe1350584e38ae4fea4e49888544b"
+      "size": 9129,
+      "sha256": "02c161c6a1ab57e04f5815866b860bff29a4928887ef8e3e42c5301eb7f813e7"
     },
     {
       "path": "server/inboxGithub.ts",
-      "size": 11003,
-      "sha256": "d68b770f3d177d9fa50cba4b51d3c51a6929f78fc86cf6608a18f94d5e6c489e"
+      "size": 13628,
+      "sha256": "068ffacc2a3c3cf1f69b0f74ec4cebfa7ba2a379918337b85877d9339dc3e936"
     },
     {
       "path": "src/components/ResearchInbox.tsx",
-      "size": 3741,
-      "sha256": "e9d71c0090254bbdc75f0ae851b28b6de730122257aa773677ecfd7b1b5e55d9"
+      "size": 4052,
+      "sha256": "1041ba1edd6d06e4a17b0edb3dd2028a4d21371fb744032b264791d9ceff9c45"
     }
   ]
 }
