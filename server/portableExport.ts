@@ -19,8 +19,8 @@ tools.push("awRemoteBootstrap.py", "awRemoteSession.py", "remotePersistenceProbe
 tools.push("awDelegate.ts", "awDelegate.py", "awDelegateChecks.py", "awLocalRuntime.py");
 tools.push("awReview.ts");
 tools.push("awComments.ts","awDraftRecovery.ts");
-tools.push("awDesktopGit.ts");
-tools.push('awUpdates.ts','awInbox.ts');
+tools.push("awDesktopGit.ts","awComparison.ts");
+tools.push('awUpdates.ts','awInbox.ts','awInboxSetup.ts');
 tools.push('awSshRoutes.mjs','requestSshSignIn.ps1','sshRouteSignIn.ps1');
 tools.push('awMonitor.ts','awWatch.py','awSyncPoolScope.ts','installSharedReadingPool.ps1');
 tools.push("OwnedProcessHost.cs");

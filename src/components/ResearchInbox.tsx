@@ -106,8 +106,10 @@ export function ResearchInbox({ project }: { project: string }) {
             right: 0,
             top: "100%",
             zIndex: 30,
-            background: "#f6f7f4",
-            padding: 16,
+            background: "var(--paper)",
+            color: "var(--ink)",
+            border: "1px solid var(--line)",
+            padding: 10,
             borderRadius: 8,
             minWidth: 190,
           }}
@@ -130,7 +132,8 @@ export function ResearchInbox({ project }: { project: string }) {
           padding: 0,
           border: 0,
           borderRadius: 16,
-          background: "#f6f7f4",
+          background: "var(--paper)",
+          color: "var(--ink)",
         }}
       >
         <button

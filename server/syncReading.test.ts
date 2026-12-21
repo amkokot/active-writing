@@ -241,6 +241,21 @@ test('comments copy without request/queue-state replacement or inferred resoluti
  const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner);assert.ok(result.copied.includes('comments'));const saved=await readWorkbench(f.home,f.id);assert.equal(saved.attentionTasks[0].status,'queued');assert.equal(saved.queueLastActiveAt,stamp);assert.equal(saved.attentionTasks[0].review?.kind,'comment');if(saved.attentionTasks[0].review?.kind==='comment')assert.equal(saved.attentionTasks[0].review.body,'Explain this');
 });
 
+test('one-sided highlight changes sync losslessly instead of holding the whole comment lane',async()=>{
+ const f=await fixture();await addComment(f.desktop,f.id,'parent');
+ assert.deepEqual((await syncReadingRecords(f.home,f.id,f.peer.id,f.runner,{fastOnly:true})).held,[]);
+ const edited=await readWorkbench(f.desktop,f.id);(edited.attentionTasks[0].review as any).body+=' Clearer wording.';await writeWorkbench(f.desktop,f.id,edited.revision,edited);
+ assert.deepEqual((await syncReadingRecords(f.home,f.id,f.peer.id,f.runner,{fastOnly:true})).held,[]);
+ assert.equal((await readWorkbench(f.home,f.id)).attentionTasks.length,1,'Ordinary one-sided body edits remain one comment');
+ const wb=await readWorkbench(f.desktop,f.id),parent=wb.attentionTasks.find(t=>t.id==='parent')!;
+ const review=parent.review! as any;review.start=0;review.end=parent.sourceSnapshot!.paragraphs[0].text.length;review.quote=parent.sourceSnapshot!.paragraphs[0].text;
+ review.body+=' Expanded highlight.';await writeWorkbench(f.desktop,f.id,wb.revision,wb);
+ const result=await syncReadingRecords(f.home,f.id,f.peer.id,f.runner,{fastOnly:true});assert.deepEqual(result.held,[]);
+ for(const home of [f.home,f.desktop]){const saved=await readWorkbench(home,f.id);assert.equal(saved.attentionTasks.length,2);assert.ok(saved.attentionTasks.some(t=>t.review?.kind==='comment'&&t.review.quote===review.quote));}
+ assert.deepEqual((await syncReadingRecords(f.home,f.id,f.peer.id,f.runner,{fastOnly:true})).held,[]);
+ assert.equal((await readWorkbench(f.home,f.id)).attentionTasks.length,2);
+});
+
 test('independent comments and replies added on both machines sync in one fast pass without full reconciliation',async()=>{
  const f=await fixture();await addComment(f.home,f.id,'laptop');await addComment(f.desktop,f.id,'desktop');
  for(const [home,position] of [[f.home,5],[f.desktop,9]] as const){const wb=await readWorkbench(home,f.id);wb.attentionTasks[0].queuePosition=position;await writeWorkbench(home,f.id,wb.revision,wb);}

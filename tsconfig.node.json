@@ -1,12 +1,13 @@
 {
   "files": [
+    "scripts/awUpdates.ts",
+    "scripts/awInbox.ts",
+    "scripts/awInboxSetup.ts",
     "src/previewUpdates.ts",
     "src/previewComments.ts",
     "scripts/awSyncPoolScope.ts",
     "scripts/awSyncPool.ts",
     "scripts/awMonitor.ts",
-    "scripts/awUpdates.ts",
-    "scripts/awInbox.ts",
     "src/experimentMonitor.ts",
     "src/recentManuscript.ts",
     "scripts/awReadingSelection.ts",

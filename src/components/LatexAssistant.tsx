@@ -181,7 +181,7 @@ export function LatexAssistant({
         <div className={`diagnostic-summary ${errors ? "has-errors" : ""}`}>
           {errors ? <CircleAlert size={18} /> : <CheckCircle2 size={18} />}
           <div>
-            <strong>{errors ? `${errors} error${errors === 1 ? "" : "s"}` : "No blocking errors"}</strong>
+            <strong>{errors ? `${errors} error${errors === 1 ? "" : "s"}` : result&&!result.success?"Compile failed":result?.recovered?"PDF compiled with errors":"No blocking errors"}</strong>
             <span>{warnings} warning{warnings === 1 ? "" : "s"} · {result?.mode ?? "no"} build</span>
           </div>
           <button disabled={compiling} onClick={onRecompile} type="button">
@@ -189,6 +189,7 @@ export function LatexAssistant({
           </button>
         </div>
 
+        {result?.log&&(!result.success||result.recovered)&&<details className="compile-log" open={!errors}><summary>Build log</summary><pre>{result.log}</pre></details>}
         <div className="assistant-route-grid" aria-label="Get help">
           {routes.map(({ id, label, icon: Icon, detail }) => (
             <button className={route === id ? "is-active" : ""} key={id} onClick={() => setRoute(id)} type="button">

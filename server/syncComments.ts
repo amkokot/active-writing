@@ -108,6 +108,8 @@ export function mergeCommentStores(project: string, base: WorkbenchStore, local:
   return {store:result,held,changed:!equal(normalizedReviewContent(result),normalizedReviewContent(local))};
 }
 export function blankReviewStore(): WorkbenchStore { return {version:1,revision:0,...emptyWorkbench()}; }
+const variantSuffix=' (other version)';
+const variantId=(task:AttentionTask)=>'comment-copy-'+syncHash(canonical([task.id,commentContent(task)]));
 
 /** Lossless comment-only union. Deterministic copy IDs prevent reconnect storms
  * from duplicating the same variant again. Does not merge or approve source. */
@@ -119,10 +121,32 @@ export function unionCommentStores(project:string,left:WorkbenchStore,right:Work
   const retainedIds=new Set(retained.attentionTasks.map(task=>task.id));
   // Authored body changes need not invalidate a thread's stable source IDs.
   // Both copies must already contain each historical identity.
-  const sharedThreads={...blankReviewStore(),attentionTasks:left.attentionTasks.filter(task=>{
-    const match=other.get(task.id);return match&&comment(task)&&comment(match)&&equal(immutable(task),immutable(match));
-  })};
   for(const store of [left,right]){
+    const opposite=new Map((store===left?right:left).attentionTasks.map(task=>[task.id,task]));
+    // Re-highlighting an existing parent must not strand its existing replies.
+    // Retain only edges already present on both peers, using this peer's own
+    // captures. New mismatched replies still go through the strict check.
+    const sharedThreads={...blankReviewStore(),attentionTasks:store.attentionTasks.filter(task=>{
+      const match=opposite.get(task.id);
+      return match&&task.review?.kind==="comment"&&match.review?.kind==="comment"&&task.review.replyTo===match.review.replyTo;
+    })};
+    // On receiver replay, a copied reply has a new ID but still belongs to
+    // the same shared edge. Reconstruct and verify the exact deterministic
+    // copy against an existing sibling, never trust the title or ID alone.
+    const siblings=new Map<string,string[]>();
+    for(const t of sharedThreads.attentionTasks){
+      const parent=t.review?.kind==='comment'&&t.review.replyTo;
+      if(parent){
+        const ids=siblings.get(parent)??[];
+        ids.push(t.id);siblings.set(parent,ids);
+      }
+    }
+    for(const t of store.attentionTasks){
+      const parent=t.review?.kind==='comment'&&t.review.replyTo;
+      if(!parent||opposite.has(t.id)||!t.id.startsWith('comment-copy-')||!t.title.endsWith(variantSuffix))continue;
+      const title=t.title.slice(0,-variantSuffix.length);
+      if(siblings.get(parent)?.some(id=>variantId({...t,id,title})===t.id))sharedThreads.attentionTasks.push(t);
+    }
     validateWorkbench(store);
     if(store.attentionTasks.some(t=>!comment(t))||store.rewriteSessions.length||Object.keys(store.handoffDrafts).length||store.recoveredDrafts.length)
       throw Error('Only comments can enter the comment union.');
@@ -140,7 +164,7 @@ export function unionCommentStores(project:string,left:WorkbenchStore,right:Work
   }
   const tasks=new Map<string,AttentionTask>();let duplicates=0;
   const contentHash=(task:AttentionTask)=>syncHash(canonical(commentContent(task)));
-  const copyOf=(task:AttentionTask)=>({...structuredClone(task),id:'comment-copy-'+syncHash(canonical([task.id,commentContent(task)])),title:task.title.slice(0,99980)+' (other version)'});
+  const copyOf=(task:AttentionTask)=>({...structuredClone(task),id:variantId(task),title:task.title.slice(0,99980)+variantSuffix});
   const put=(task:AttentionTask,depth=0):void=>{
     if(depth>32||tasks.size>=2000&&!tasks.has(task.id))throw Error('Comment copy budget reached; preserve both stores.');
     const prior=tasks.get(task.id);
@@ -160,7 +184,10 @@ export function unionCommentStores(project:string,left:WorkbenchStore,right:Work
     }
   }
   const result={...blankReviewStore(),attentionTasks:[...tasks.values()].sort((a,b)=>a.id.localeCompare(b.id))};
-  const checked=mergeCommentStores(project,retained,retained,result,sharedThreads);
+  // Every input edge was checked above; copies preserve its replyTo verbatim.
+  // Check the assembled graph again for absent parents, cycles, project/root
+  // mismatches, without requiring the chosen parent variant's old capture.
+  const checked=mergeCommentStores(project,retained,retained,result,result);
   if(checked.held.length)throw Error('Invalid/protected comment thread: '+checked.held.map(h=>h.reason).join('; '));
   return {store:result,duplicates};
 }

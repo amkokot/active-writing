@@ -493,13 +493,20 @@ export async function syncReadingRecords(home:string,id:string,peerId:string,run
    const raw=Buffer.from(JSON.stringify(base));if(syncHash(raw)!==prior)prior=await saveGuardedFile(path.dirname(file),path.basename(file),prior,raw,2*1024**2);
    continue;
   }
-  if(key==='comments'&&l&&r&&(!b||l.digest!==b&&r.digest!==b)){
+  if(key==='comments'&&l&&r&&l.digest!==r.digest){
    try{
     const localPacket=await readingPacket(home,id,l),remotePacket:Packet=(await send('reading-get',{item:r,budget:limit})).packet;
     if(remotePacket.item.key!==key||remotePacket.item.raw!==r.raw||remotePacket.item.digest!==r.digest||remotePacket.item.binding!==r.binding)throw Error('Reading comments moved.');
     bytes(remotePacket);
-    const union=unionCommentStores(id,JSON.parse(Buffer.from(localPacket.data,'base64').toString()),JSON.parse(Buffer.from(remotePacket.data,'base64').toString()));
+    const localComments=JSON.parse(Buffer.from(localPacket.data,'base64').toString()),remoteComments=JSON.parse(Buffer.from(remotePacket.data,'base64').toString());
+    // Keep ordinary one-sided body edits/resolutions as updates. Only use the
+    // lossless variant path when strict merging cannot represent the change.
+    const single=b&&(l.digest===b||r.digest===b);
+    const strict=single?mergeCommentStores(id,l.digest===b?localComments:remoteComments,l.digest===b?localComments:remoteComments,l.digest===b?remoteComments:localComments):undefined;
+    const clean=strict&&!strict.held.length;
+    const union=clean?strict:unionCommentStores(id,localComments,remoteComments);
     const targetLocal=unionPacket(localPacket,union.store),targetRemote=unionPacket(remotePacket,union.store);
+    if(clean){delete targetLocal.commentUnion;delete targetRemote.commentUnion;}
     if(transferredBytes+localPacket.item.bytes+remotePacket.item.bytes+targetRemote.item.bytes>32*1024**2)throw Error('Reading batch budget reached');
     if(options.mayWrite&&!await options.mayWrite())throw Error('Sync settings changed; no comment write started.');
     // Each side saves with its existing exact-byte/revision guard and before

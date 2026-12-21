@@ -17,6 +17,8 @@ import {listReadingSourceReviews,readReadingSourceReview,chooseReadingSource} fr
 import {bulkEnabled} from './syncBulkCapture.ts';
 import { run } from "./commands.ts";
 import { checked } from "./commands.ts";
+import { compareSource, markPass } from "./compareSource.ts";
+import { comparePdf } from "./comparePdf.ts";
 import { editableProject, getProject, hash, inside, parseProject, publicDocument, readSourceFile, registerProject, registry, saveEdits } from "./projects.ts";
 import { changeEnvironment } from "./environmentEditing.ts";
 import { joinParagraphs, undoParagraphJoin } from "./paragraphEditing.ts";
@@ -52,7 +54,8 @@ import { readExperimentMonitor } from "./experimentMonitor.ts";
 import {readCentralExperimentMonitor} from './centralExperimentMonitor.ts';
 import { readResearchCell } from "./researchCell.ts";
 import {desktopInboxStatus,startInboxTransfer,openInboxFolder} from './desktopInbox.ts';
-import {desktopGitState,startDesktopGit} from './desktopGit.ts';
+import {desktopGitState,startDesktopGit,collectOriginal} from './desktopGit.ts';
+import {saveOriginal} from './comparisonOriginal.ts';
 import { readWorkbench, writeWorkbench, WorkbenchConflict, workbenchByteLimit } from "./workbenchStore.ts";
 import { createHandoff, readHandoff, readHandoffTicket } from "./handoffs.ts";
 import { finishResearch } from "./researchFinish.ts";
@@ -982,6 +985,44 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
         if (req.method === "POST") { const request = JSON.parse(await requestBody(req)); json(res, 200, await saveSourceDraftCopy(workspaceRoot, request.projectId, request)); return; }
         json(res, 405, { error: "Use GET or POST for source draft copies." });
       } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : String(error) }); }
+      return;
+    }
+    if(url.pathname==="/api/paperfocus/compare/pass"&&req.method==="POST"){
+      if(req.headers.origin!=="http://"+req.headers.host){json(res,403,{error:"Use the local editor."});return;}
+      try{
+        const {projectId,file,name,key,digest,before}=JSON.parse(await requestBody(req,8192));
+        json(res,200,await markPass(workspaceRoot,projectId,file,name,key,digest,before));
+      }catch{json(res,400,{error:"Could not save this pass. Reopen Compare changes and check both copies."});}
+      return;
+    }
+    if(url.pathname==="/api/paperfocus/compare/pdf"&&req.method==="POST"){
+      if(req.headers.origin!=="http://"+req.headers.host){json(res,403,{error:"Use the local editor."});return;}
+      try{
+        const {projectId,file,key,digest}=JSON.parse(await requestBody(req,8192));
+        const {pdf,recovered,cached}=await comparePdf(workspaceRoot,projectId,file,key,digest);
+        res.writeHead(200,{"Content-Type":"application/pdf","Cache-Control":"no-store","X-Aw-Recovered":String(recovered),"X-Aw-Cache":cached?"hit":"miss"});
+        res.end(pdf);
+      }catch(e){json(res,400,{error:(e as Error).message});}
+      return;
+    }
+    if(url.pathname==="/api/paperfocus/compare"&&req.method==="POST"){
+      if(req.headers.origin!=="http://"+req.headers.host){json(res,403,{error:"Use the local editor."});return;}
+      try{
+        const {projectId,file,source}=JSON.parse(await requestBody(req,8*1024*1024));
+        const key=source===undefined?await collectOriginal(workspaceRoot,projectId,file):
+          await saveOriginal(workspaceRoot,projectId,{file,source,author:"Imported file",at:Date.now()});
+        json(res,200,{key});
+      }catch{json(res,400,{error:"Original unavailable."});}
+      return;
+    }
+    if (url.pathname === "/api/paperfocus/compare" && req.method==="GET") {
+      res.setHeader("Cache-Control","no-store");
+      const field=(k:string)=>url.searchParams.get(k)??"";
+      try {
+        const v=await compareSource(workspaceRoot,field("projectId"),field("file"),field("key"));
+        json(res,200,v.source===undefined?v:{...v,digest:hash(v.source)});
+      }
+      catch { json(res,400,{error:"Cannot read this saved copy. Choose another TeX file or snapshot."}); }
       return;
     }
     if (url.pathname === "/api/paperfocus/document") {

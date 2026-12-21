@@ -1,7 +1,9 @@
-import { memo,useEffect, useRef, useState } from "react";
+import { useContext,memo,useEffect, useRef, useState } from "react";
 import { TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import type {pdfWorkQueue} from '../pdfViewport';
 import {usePdfComments} from './PreviewComments';
+
+import {PdfDifferences} from "../pdfDifferences";
 
 /** Native, selectable text aligned with the same CSS-pixel viewport as the canvas. */
 export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, scale, onSourcePosition, work }: {
@@ -13,6 +15,31 @@ export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, sca
   const [error, setError] = useState(false);
   const [ready,setReady] = useState<{document:PDFDocumentProxy;pageNumber:number;scale:number}>();
   usePdfComments(containerRef,pageNumber,scale,ready?.document===document && ready.pageNumber===pageNumber && ready.scale===scale);
+  const changes=useContext(PdfDifferences);
+  useEffect(()=>{
+    const host=containerRef.current;
+    if(!changes||!host||ready?.document!==document||ready.pageNumber!==pageNumber||ready.scale!==scale||typeof Highlight==="undefined"||!CSS.highlights)return;
+    const walker=window.document.createTreeWalker(host,NodeFilter.SHOW_TEXT);
+    const runs:{node:Text;start:number}[]=[];
+    let text="";
+    while(walker.nextNode()){
+      const node=walker.currentNode as Text;
+      if(node.length){runs.push({node,start:text.length});text+=node.data;}
+    }
+    const group=CSS.highlights.get(changes.name)??new Highlight();
+    CSS.highlights.set(changes.name,group);
+    const ranges:Range[]=[];
+    let pos=0;
+    for(const [a,b] of changes.match(text)){
+      while(runs[pos+1]?.start<=a)pos++;
+      const range=window.document.createRange();
+      range.setStart(runs[pos].node,a-runs[pos].start);
+      while(runs[pos+1]?.start<b)pos++;
+      range.setEnd(runs[pos].node,b-runs[pos].start);
+      group.add(range);ranges.push(range);
+    }
+    return ()=>{for(const r of ranges)group.delete(r);};
+  },[changes,ready,document,pageNumber,scale]);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;

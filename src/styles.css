@@ -2426,6 +2426,9 @@ textarea[data-review-comment-highlight="block"] { background: #f8dfa0; color: #3
   color: var(--danger);
 }
 
+.editor-toolbar button.build-issue { display:grid;place-items:center;color:var(--danger);background:var(--danger-soft);padding:3px;cursor:pointer }
+button.toast { display:flex;align-items:center;text-align:left;gap:8px;cursor:pointer }
+button.toast svg { flex:none }
 .compile-log {
   margin: 0 0 12px;
   border: 1px solid light-dark(#e1c8c8, var(--line));

@@ -25,7 +25,7 @@ export interface ProjectGitStatus {
 }
 const options=['--no-optional-locks','-c','gc.auto=0','-c','maintenance.auto=false','-c','core.hooksPath=/dev/null'];
 const git=(root:string,args:string[])=>checked('git',[...options,...args],root,{timeoutMs:60000});
-async function repositoryRoot(home:string,id:string){
+export async function repositoryRoot(home:string,id:string){
   const {root}=await getProject(home,id),paper=await realpath(root),workspace=await realpath(home);
   const binding=await savedGitBinding(home,id);
   if(binding){

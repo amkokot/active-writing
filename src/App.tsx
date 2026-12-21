@@ -401,6 +401,7 @@ export default function App() {
   }, [mobileOutlineOpen]);
   const [activeHandoff, setActiveHandoff] = useState<"chatgpt" | "codex">();
   const [latexAssistantOpen, setLatexAssistantOpen] = useState(false);
+  const buildIssue=compileResult&&(!compileResult.success||compileResult.recovered||compileResult.diagnostics?.some(d=>d.severity==="error"));
   const [searchQuery, setSearchQuery] = useState("");
   const [referenceRequest, setReferenceRequest] = useState<ReferenceRequest>();
   const [jumpTarget, setJumpTarget] = useState<SourceJumpTarget>();
@@ -780,6 +781,7 @@ export default function App() {
       }));
   }, [searchQuery, state.paragraphEdits, document]);
 
+  function acceptPlainSave(after:ProjectDocument){const before=latestDocument.current;if(!before || before.project.id!==after.project.id || before.project.mainFile!==after.project.mainFile)return;const next=refreshSourceState(latestState.current,before,after);latestState.current=next;latestDocument.current=after;setState(next);setDocument(after);setCompileStale(true);announceSaved(after.project.id,"source");}
   function activateDocument(incoming: ProjectDocument, preserveState = false, openManuscript = false, diskNavigationSaved = false) {
     const previous = latestDocument.current;
     let previousState = latestState.current;
@@ -2931,19 +2933,14 @@ export default function App() {
       manuscriptBuildCache.current.remember(saved, result);
       if (mode === "focus" && !originalPages && requestedScope !== renderedCompileScope.current) return;
       setCompileResult(result);
-      if (!result.success || result.diagnostics?.some((item) => item.severity === "error")) {
-        setLatexAssistantOpen(true);
-      }
       if (result.success) {
         setPreviewFormat("pdf");
         announceSaved(saved.project.id, "compile");
         setCompileStale(Boolean(Object.keys(latestState.current.paragraphEdits).length));
         if (mode === "full") setLastFullCompile(result);
-        if (!automatic) setToast(
+        if (!automatic && !result.recovered && !result.diagnostics?.some(d=>d.severity==="error")) setToast(
           `${result.recovered ? "PDF with errors" : result.draft ? "Quick PDF" : originalPages ? "Original pages" : mode === "full" ? "Full document" : "Focused view"} ${result.cacheHit ? "reused from cache" : "compiled"} in ${(result.durationMs / 1000).toFixed(1)}s.`,
         );
-      } else {
-        setToast("LaTeX found an error. Diagnostics are open in the preview.");
       }
       return result;
     } catch (error) {
@@ -2960,7 +2957,6 @@ export default function App() {
         log: error instanceof Error ? error.message : String(error),
       };
       setCompileResult(failed);
-      setToast(failed.log ?? "The local compile service could not complete the build.");
     } finally {
       compileInFlight.current = false;
       setCompiling(false);
@@ -3078,6 +3074,11 @@ export default function App() {
           <ResearchInbox key={document?.project.id ?? "workspace"} project={document?.project.id ?? "workspace"} />
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
             recent={recentDocument?.projectId===document.project.id?recentDocument.value:undefined} followRecent={followRecent} onFollowRecent={changeFollowRecent} onRefreshRecent={refreshRecentDocument}
+            prepareCompare={()=>savePaper()} onCompareSaved={acceptPlainSave}
+            onCompareComment={(tasks,body)=>{
+              if(tasks.length+latestState.current.attentionTasks.length>2000)throw Error("Too many linked passages. Select a smaller range.");
+              setState(current=>tasks.reduce((saved,task)=>editReviewComment(queueAttentionTask(saved,task),task.id,body),current));
+            }}
             getSourceFile={() => {
               const position = sourcePositionReader.current?.();
               return currentSourceFile(document, { raw: preambleEditing, file: plainFile,
@@ -3366,6 +3367,9 @@ export default function App() {
               <label className="manuscript-view-control">Preview<select aria-label="Preview format" title="Rendered text or compiled PDF" disabled={!document || state.previewMode === "hidden"} value={previewFormat} onChange={event => setPreviewFormat(event.target.value as typeof previewFormat)}>
                 <option value="reading">Rendered text</option><option value="pdf">LaTeX PDF</option>
               </select></label>
+              {buildIssue&&<button type="button" className="build-issue" aria-label="Compilation errors" aria-expanded={latexAssistantOpen}
+                title={compileResult?.success?"PDF compiled with errors · Show details":"Compile failed · Show details"}
+                onClick={()=>{if(latexAssistantOpen)setLatexAssistantOpen(false);else openPassageTool("latex");}}><TriangleAlert size={15}/></button>}
               <div className="compile-control" ref={compileControlRef}>
                 <button className="primary-button compile-main" disabled={compiling || !document} aria-label={compiling ? "Compiling…" : "Compile"}
                   title="Compile · Ctrl+Enter (⌘+Enter on Mac) · slide editing can use one pass; choose a full build from the arrow menu" onClick={() => void compileCurrent()} type="button">
@@ -3539,7 +3543,7 @@ export default function App() {
           ) : preambleEditing && document ? (
             <PlainSourceEditor key={`plain:${document.project.id}:${plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile}`} document={document} file={plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile} flushRef={plainSourceFlush} jump={jumpTarget} preamble={jumpTarget?.nodeId==="preamble"} readOnly={environmentBusy || reviewOpen && !reviewEditing || manuscriptBusy} onClose={async()=>{try{await savePaper();setPreambleEditing(false);}catch(reason){setToast((reason as Error).message);}}}
               onSyncToPreview={syncToPreview} onFile={async file=>{await openPlainSource(file);}} onFocus={(paragraphId,nodeId)=>{if(!state.turbo.enabled)patchState({activeParagraphId:paragraphId,activeNodeId:nodeId});}}
-              onSaved={after=>{const before=latestDocument.current;if(!before || before.project.id!==after.project.id || before.project.mainFile!==after.project.mainFile)return;const next=refreshSourceState(latestState.current,before,after);latestState.current=next;latestDocument.current=after;setState(next);setDocument(after);setCompileStale(true);announceSaved(after.project.id,"source");}}/>
+              onSaved={acceptPlainSave}/>
           ) : (
             <Manuscript
               sectionNavigation={sectionNavigation}
@@ -3743,7 +3747,7 @@ onPrepare={prepareWriting} onFullNote={instruction => askInManuscript(true, unde
           onSavedDrafts={() => { setRepositoryOpen(false); void checkSourceFiles(); }}
           onCompiled={(result) => {
             setCompileResult(result); setCompileStale(!result.success);
-            if (result.success) { setPreviewFormat("pdf"); setLastFullCompile(result); } else setLatexAssistantOpen(true);
+            if (result.success) { setPreviewFormat("pdf"); setLastFullCompile(result); }
           }}
           onActivate={(next) => { phaseOpening.current = { projectId: next.project.id }; activateDocument(next, next.project.id === document?.project.id, true); notebookStorage.recover(); setCompileStale(true); }}
           onClose={() => { navigationArchive.current = undefined; setRepositoryOpen(false); }}
@@ -3753,7 +3757,7 @@ onPrepare={prepareWriting} onFullNote={instruction => askInManuscript(true, unde
       {document && !repositoryOpen && state.handoffResume && <div className="handoff-return-bar"><button onClick={resumeHandoffWork}>Resume other work →</button><button aria-label="Dismiss return button" title="Your work stays saved" onClick={() => patchState({ handoffResume: undefined })}><X size={13} /></button></div>}
       {document && !repositoryOpen && <HandoffNotice waiting={waitingChats} ready={receivedTasks} onPaste={openReplyImport} onReturn={returnReadyResponse} onFinishWithoutImport={finishExternalTask}
         onHideWaiting={() => setState((current) => ({ ...current, hiddenWaitingNoticeIds: [...new Set([...(current.hiddenWaitingNoticeIds ?? []), ...waitingChats.map((task) => task.id)])].slice(-2000) }))} onDismissReady={() => setReadyReturns([])} />}
-      {toast && <div className={`toast ${waitingChats.length || receivedTasks.length ? "with-handoff-notice" : ""}`}>{toast}</div>}
+      {toast && <button type="button" title="Dismiss notification" onClick={()=>setToast(undefined)} className={`toast ${waitingChats.length || receivedTasks.length ? "with-handoff-notice" : ""}`}>{toast} <X size={12}/></button>}
     </div>
   );
 }

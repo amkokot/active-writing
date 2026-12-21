@@ -52,6 +52,37 @@ test('shared historical replies with revised captures cannot block new comments'
  assert.throws(()=>unionCommentStores('project',store([cyclic,reply]),store([cyclic,reply])),/Cyclic/);
 });
 
+test('receiver replay preserves copied replies after the whole thread is re-highlighted',()=>{
+ const parent=task('parent'),reply=makeReviewCommentReply(parent,'Existing reply');
+ const left=store([parent,reply]),right=structuredClone(left);
+ // Cover either hash ordering of parent and reply variants.
+ for(let n=0;n<12;n++){
+   for(const t of right.attentionTasks)t.sourceSnapshot!.revision='changed-'+n;
+   const union=unionCommentStores('project',left,right).store;
+   assert.equal(union.attentionTasks.length,4);
+   for(const prior of [left,right,union]){
+     assert.deepEqual(unionCommentStores('project',prior,union).store.attentionTasks.map(commentContent),union.attentionTasks.map(commentContent));
+   }
+   const copy=union.attentionTasks.find(t=>t.id.startsWith('comment-copy-')&&t.review?.kind==='comment'&&t.review.replyTo)!;
+   copy.sourceSnapshot!.revision='unrelated';
+   assert.throws(()=>unionCommentStores('project',left,union),/source identity/);
+ }
+});
+test('re-highlighting an existing parent preserves both captures and its existing reply thread',()=>{
+ const parent=task('parent'),reply=makeReviewCommentReply(parent,'Existing reply');
+ const expanded=structuredClone(parent);assert.ok(expanded.review?.kind==='comment');
+ Object.assign(expanded.review,{start:0,end:10,quote:'The claim.'});
+ const left=store([parent,reply]),right=store([expanded,structuredClone(reply),task('new')]);
+ const union=unionCommentStores('project',left,right).store;
+ assert.equal(union.attentionTasks.length,4);
+ assert.equal(union.attentionTasks.filter(t=>t.review?.kind==='comment'&&t.review.replyTo==='parent').length,1);
+ const contents=(s:WorkbenchStore)=>s.attentionTasks.map(commentContent);
+ assert.deepEqual(contents(unionCommentStores('project',right,left).store),contents(union));
+ for(const prior of [left,right,union])assert.deepEqual(contents(unionCommentStores('project',prior,union).store),contents(union));
+ const invalid=structuredClone(reply);invalid.sourceSnapshot!.revision='unknown';
+ assert.throws(()=>unionCommentStores('project',store([parent]),store([expanded,invalid])),/source identity/);
+});
+
 test('own-save navigation anchors do not create comment edits or alter another device navigation',()=>{
  const a=task('same'),b=structuredClone(a);
  b.sourceSnapshot!.returnAnchor={paragraphId:'moved',paragraphText:'The claim. More context.',file:'main.tex',revision:'new',start:4,end:9};

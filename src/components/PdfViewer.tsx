@@ -46,6 +46,8 @@ function claimPdfWorker() {
 }
 
 interface PdfViewerProps {
+  comparisonWarning?:ReactNode;
+  comparisonTitle?: string;
   continuous?: boolean;
   active?: boolean;
   darkDisplay?: boolean;
@@ -72,7 +74,7 @@ interface SearchMatch { page: number; snippet: string }
 const textCache = new Map<string, string[]>();
 const normalize = (value: string) => value.normalize("NFKC").replace(/-\s+/g, "").replace(/\s+/g, " ").toLowerCase();
 
-function PdfViewerView({ continuous = false, active = true, darkDisplay = false, zoomFactor, onZoomFactorChange, url, readingIdentity, initialPage = 1, initialSearch = "", onPageChange, onSearchChange, alwaysShowSearch = false, unavailableDestinations, renderControls, visiblePages, jumpTarget, onSourcePosition, sectionParts, loadRevision }: PdfViewerProps) {
+function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false, active = true, darkDisplay = false, zoomFactor, onZoomFactorChange, url, readingIdentity, initialPage = 1, initialSearch = "", onPageChange, onSearchChange, alwaysShowSearch = false, unavailableDestinations, renderControls, visiblePages, jumpTarget, onSourcePosition, sectionParts, loadRevision }: PdfViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRevision = useViewportRevision();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -223,7 +225,7 @@ function PdfViewerView({ continuous = false, active = true, darkDisplay = false,
         const page = await document.getPage(continuous ? selectedPages?.[0] ?? 1 : pageNumber);
         if (cancelled || liveDocument.current !== document || !readingPaneVisible(scroll)) return;
         const natural = page.getViewport({ scale: 1 });
-        setFitScale(pdfFitScale(scroll.clientWidth, natural.width));
+        setFitScale(comparisonTitle ? Math.max(.1,(scroll.clientWidth-8)/natural.width) : pdfFitScale(scroll.clientWidth, natural.width));
       } catch (reason: unknown) {
         if (!cancelled && liveDocument.current === document) setError(reason instanceof Error ? reason.message : String(reason));
       }
@@ -235,7 +237,7 @@ function PdfViewerView({ continuous = false, active = true, darkDisplay = false,
       cancelled = true;
       observer.disconnect();
     };
-  }, [active, document, continuous ? 0 : pageNumber, viewportRevision]);
+  }, [active, document, continuous ? 0 : pageNumber, viewportRevision, comparisonTitle]);
 
   const scale = fitScale * zoom;
 
@@ -416,7 +418,8 @@ function PdfViewerView({ continuous = false, active = true, darkDisplay = false,
   const controls = <>
       <div className="pdf-controls">
         {!renderControls && pagination}
-        <span className="pdf-control-spacer" />
+        {comparisonTitle?<strong className="compare-pdf-label" title={comparisonTitle}>{comparisonTitle}</strong>:<span className="pdf-control-spacer" />}
+        {comparisonWarning}
         <button aria-label="Search PDF text" aria-expanded={searchOpen} onClick={() => setSearchOpen((open) => !open)}><Search size={14} /></button>
         <button
           aria-label="Zoom out"

@@ -1,0 +1,87 @@
+.aw-compare-open {width:100%;margin:4px 0;color:var(--accent)}
+.aw-compare footer form{display:flex;gap:5px;flex-wrap:wrap}
+.aw-compare footer select{max-width:min(310px,80vw);text-overflow:ellipsis}
+.aw-compare footer form input{border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--paper);padding:6px;font:inherit}
+::highlight(aw-removed){background-color:rgba(244,99,81,.38)}
+::highlight(aw-added){background-color:rgba(46,189,119,.4)}
+dialog.aw-compare {padding:0;border:1px solid var(--line);border-radius:12px;width:96vw;height:92dvh;max-width:none;max-height:none;background:var(--paper);color:var(--ink);box-shadow:0 12px 64px #0003;margin:auto}
+.aw-compare[open]{display:flex;flex-direction:column}
+.aw-compare::backdrop{background:#12131c80}
+.aw-compare header,.aw-compare footer,.aw-compare section,.aw-compare header label,.aw-compare section>div{display:flex;align-items:center;gap:8px;min-width:0}
+.aw-compare header,.aw-compare section,.aw-compare footer{padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap}
+.aw-compare header small,.aw-compare footer{color:var(--muted)}
+.aw-compare header label{margin-left:auto}
+.aw-compare header span{font-variant-numeric:tabular-nums}
+.aw-compare section{background:var(--panel);gap:44px;position:relative}
+.aw-compare section>div{flex:1}
+.aw-compare select,.aw-compare button{border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--paper);padding:6px;min-width:0;font:inherit}
+.aw-compare button{display:grid;place-items:center;cursor:pointer}
+.aw-compare button:hover{background:var(--accent-soft)}
+.aw-compare footer button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-strong);border-color:var(--accent)}
+.aw-compare section button{position:absolute;left:50%;transform:translateX(-50%)}
+.aw-compare section select{flex:1; text-overflow:ellipsis}
+.aw-compare section select.compare-mode{flex:0 0 auto;color:var(--accent);font-weight:600}
+.aw-comparison-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-height:0;flex:1;grid-template-rows:minmax(0,1fr)}
+.compare-pane{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.compare-pane+.compare-pane{border-left:1px solid var(--line)}
+.compare-pane{position:relative}
+.compare-pane .current-preview{position:absolute;inset:0;background:var(--paper)}
+.aw-compare header small[role=status]{max-width:30em;overflow-wrap:anywhere}
+.comparison-copy{display:flex;flex-direction:column;min-height:0;flex:1}
+.comparison-copy>p{margin:auto;padding:20px;overflow-wrap:anywhere}
+.comparison-failure{display:flex;align-items:center;justify-content:center;gap:8px;margin:auto}
+.aw-compare button.build-issue{padding:2px;flex:none;color:var(--danger);background:var(--danger-soft);border:0}
+.aw-compare .build-message{margin:auto;padding:14px;border:1px solid var(--line);border-radius:8px;max-width:min(420px,90vw);max-height:60dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;background:var(--paper);color:var(--ink);box-shadow:0 6px 25px #0003;font:13px/1.5 system-ui}
+.aw-compare .build-message button{float:right;margin-left:10px;padding:3px}
+.compare-edit{position:absolute;inset:0;background:var(--paper);display:flex;flex-direction:column}
+.compare-edit .plain-source-editor{flex:1;padding:0 4px;gap:0}
+.compare-edit .plain-source-heading{height:29px;padding:0 6px;font-size:12px;border-bottom:1px solid var(--line)}
+.compare-edit>small{padding:3px 8px;color:var(--muted)}
+.compare-comment{border-top:1px solid var(--line);background:var(--panel);padding:6px 10px;display:grid;gap:5px}
+.compare-comment>div{display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:12px;min-width:0}
+.compare-comment span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.compare-comment textarea{font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px;resize:vertical;max-height:30dvh;width:100%}
+.compare-comment button{padding:3px 8px}
+.compare-comment .primary-button{background:var(--accent);color:white}
+.compare-pane .plain-source-heading strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.aw-comparison-pages .aw-diff.single-side>div{grid-template-columns:minmax(0,1fr)}
+.single-side.side-0>div>div:nth-child(2),.single-side.side-1>div>div:first-child,.single-side>div:has(>.absent:only-child){display:none}
+.single-side>div>div.absent{display:none}
+.aw-comparison-pages .pdf-controls{overflow-x:auto;flex-shrink:0}
+.aw-compare footer select{max-width:75%}
+.aw-diff{overflow:auto;overscroll-behavior:contain;flex:1;font:14px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.aw-diff>p{text-align:center;margin:3rem 12px;font:14px system-ui}
+.aw-diff>div{display:grid;grid-template-columns:1fr 1fr}
+.aw-diff>div>div{display:flex;min-width:0;padding:3px 8px;gap:10px;border-right:1px solid var(--line)}
+.aw-diff>div>div small{flex:0 0 4ch;text-align:right;color:var(--muted);user-select:none}
+.aw-diff>div>div span{min-width:0}
+.aw-diff .changed>div{background:var(--danger-soft);--highlight:#e4645b45}
+.aw-diff .changed>div+div{background:var(--green-soft);--highlight:#2eb47750}
+.aw-diff .changed>div.absent{background:var(--panel)}
+.aw-diff mark{color:inherit;background:var(--highlight);border-radius:2px}
+.aw-diff>button{width:100%;border-radius:0;background:var(--panel);color:var(--accent);font:12px system-ui}
+@media(max-width:950px){.aw-compare section>div{flex-direction:column}.aw-compare section select{width:100%;flex:auto}.aw-diff{font-size:12px}}
+.compare-content{display:flex;flex-direction:column;flex:1;min-height:0}
+dialog.aw-compare.reading-pair{width:100%;height:100dvh;border:0;border-radius:0;margin:0}
+.reading-pair header{gap:6px;padding:4px 8px;min-height:36px;font-size:12px;background:var(--panel)}
+.reading-pair header button{padding:3px 8px;min-height:26px;white-space:nowrap}
+.reading-pair header .compare-versions{display:flex;gap:4px;color:var(--accent);font-weight:600}
+.reading-pair header label{gap:4px;margin:0 6px}
+.reading-pair header button[aria-label="Close comparison"]{margin-left:auto;border:0;background:transparent}
+.reading-pair header small{font-size:11px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reading-pair .compare-options-anchor{position:relative;z-index:20;height:0}
+.reading-pair .compare-options{position:absolute;inset:0 0 auto;background:var(--paper);box-shadow:0 8px 18px #0002;max-height:75dvh;overflow:auto}
+.compare-options-title{display:flex;align-items:center;justify-content:space-between;padding:6px 14px 0;color:var(--muted);font-size:12px}
+.reading-pair .pdf-controls{min-height:29px;padding:2px 5px;gap:3px;font-size:11px}
+.reading-pair .pdf-controls button{flex:none;padding:0;min-height:23px;height:23px;width:23px}
+.reading-pair .pdf-controls .pdf-fit-button{font-size:10px;min-width:34px}
+.reading-pair .pdf-controls .pdf-page-input input{font-size:11px;padding:1px 2px}
+.compare-pdf-label{flex:1;min-width:0;font-size:12px;font-weight:500;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--ink);text-align:center}
+.aw-comparison-pages .pdf-canvas-scroll{padding:4px}
+@media(max-width:700px){
+ .reading-pair header{gap:3px;padding:3px}
+ .reading-pair header button{padding:3px 4px}
+ .reading-pair .pdf-controls{gap:1px;padding:2px}
+ .reading-pair .pdf-controls button{width:20px}
+ .reading-pair .pdf-controls .pdf-page-input{font-size:0}
+}

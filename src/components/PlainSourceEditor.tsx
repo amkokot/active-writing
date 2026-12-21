@@ -7,8 +7,9 @@ import { usePaneZoomGestures, useStoredPaneZoom } from "../usePaneZoom";
 import { textareaCaretTop } from "../textareaViewport";
 import { SourceLineNumbers } from "./SourceLineNumbers";
 interface SourceFile {file:string;source:string;revision:string;mainFile:string;positions:Array<{paragraphId:string;nodeId?:string;start:number;end:number}>}
-interface Props {document:ProjectDocument;file:string;onFile:(file:string)=>Promise<void>;onSaved:(document:ProjectDocument)=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:{paragraphId?:string;nodeId?:string;sequence:number;sourceOffset?:number;paragraphOffset?:number};preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;onSyncToPreview?:(paragraphId:string)=>void;readOnly?:boolean;onClose:()=>Promise<void>}
-export function PlainSourceEditor({document:paper,file,onFile,onSaved,flushRef,jump,preamble,onFocus,onSyncToPreview,readOnly,onClose}:Props){
+import {comparisonPosition,type ComparisonHit} from "../comparisonJump";
+interface Props {comparison?:ComparisonHit;document:ProjectDocument;file:string;onFile:(file:string)=>Promise<void>;onSaved:(document:ProjectDocument)=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:{paragraphId?:string;nodeId?:string;sequence:number;sourceOffset?:number;paragraphOffset?:number};preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;onSyncToPreview?:(paragraphId:string)=>void;readOnly?:boolean;onClose:()=>Promise<void>}
+export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved,flushRef,jump,preamble,onFocus,onSyncToPreview,readOnly,onClose}:Props){
   const [text,setText]=useState(""),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState<string>();
   const [keptDrafts,setKeptDrafts]=useState<Array<{at:string;text:string}>>([]);
   const [incomingConflict,setIncomingConflict]=useState<string>();
@@ -74,18 +75,18 @@ export function PlainSourceEditor({document:paper,file,onFile,onSaved,flushRef,j
     const key=`${file}:${jump?.sequence}:${Boolean(preamble)}`;
     if(appliedJump.current===key)return;
     const passage=baseline.current?.positions.find(p=>jump?.paragraphId?p.paragraphId===jump.paragraphId:p.nodeId===jump?.nodeId);
-    const position=preamble?0:jump?.sourceOffset ?? (passage ? Math.min(passage.end,passage.start+(jump?.paragraphOffset ?? 0)) : undefined);
+    const position=comparison?comparisonPosition(comparison,draft.current):preamble?0:jump?.sourceOffset ?? (passage ? Math.min(passage.end,passage.start+(jump?.paragraphOffset ?? 0)) : undefined);
     if(position===undefined)return;
     appliedJump.current=key;
     const editor=input.current;editor.focus();editor.setSelectionRange(position,position);
     editor.scrollTop=Math.max(0,textareaCaretTop(editor,position)-40);
   },[jump?.sequence,preamble,loaded,file,text,paper.revision]);
   return <div className="plain-source-editor">
-    <div className="plain-source-heading"><select aria-label="Source file" value={file} onChange={event=>{void onFile(event.target.value);}}>{paper.files.filter(f=>f.endsWith(".tex")).map(f=><option key={f}>{f}</option>)}</select><small>{saving?"Saving…":error?"Draft kept":loaded?"Saved locally":"Opening source…"}</small><button onClick={()=>{void onClose();}}>Return to manuscript</button><button disabled={!loaded || draft.current!==baseline.current?.source} onClick={()=>{
+    {comparison?<div className="plain-source-heading"><strong title={file}>Current manuscript · {file}</strong><small>{saving?"Saving…":error?"Draft kept":!loaded?"Opening…":draft.current!==baseline.current?.source?"Editing…":"Saved locally"}</small></div>:<div className="plain-source-heading"><select aria-label="Source file" value={file} onChange={event=>{void onFile(event.target.value);}}>{paper.files.filter(f=>f.endsWith(".tex")).map(f=><option key={f}>{f}</option>)}</select><small>{saving?"Saving…":error?"Draft kept":loaded?"Saved locally":"Opening source…"}</small><button onClick={()=>{void onClose();}}>Return to manuscript</button><button disabled={!loaded || draft.current!==baseline.current?.source} onClick={()=>{
       const caret=input.current?.selectionStart ?? 0, positions=baseline.current?.positions ?? [];
       const position=positions.find(p=>caret>=p.start && caret<=p.end) ?? positions.filter(p=>p.start<=caret).at(-1) ?? positions[0];
       if(position)onSyncToPreview?.(position.paragraphId);
-    }}>Show in preview</button></div>
+    }}>Show in preview</button></div>}
     {error && <div className="plain-source-error" role="alert">{error} <button onClick={()=>{setError(undefined);void flush(true).catch(()=>undefined);}}>Retry save</button><button onClick={()=>{void navigator.clipboard.writeText(draft.current);}}>Copy draft</button><button onClick={()=>{void loadSavedFile();}}>Keep draft & load saved file</button></div>}
     {incomingConflict!==undefined && <details className="plain-source-error" open><summary>Saved text from the other editor</summary><textarea aria-label="Incoming LaTeX source" readOnly rows={5} value={incomingConflict}/><small>Your editable draft remains below. Neither version was overwritten.</small></details>}
     {!!keptDrafts.length && <details className="plain-source-error"><summary>Kept drafts ({keptDrafts.length})</summary>{keptDrafts.map((copy,i)=><div key={`${copy.at}:${i}`}><small>{new Date(copy.at).toLocaleString()}</small><button onClick={()=>{void navigator.clipboard.writeText(copy.text);}}>Copy</button><pre>{copy.text}</pre></div>)}</details>}

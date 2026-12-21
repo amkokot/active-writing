@@ -222,12 +222,6 @@ const PreviewContent = memo(function PreviewContent({
             blocked: blockWindowNavigation.blocked || event.ctrlKey || event.metaKey || !window.getSelection()?.isCollapsed });
           wheelIntent.current = step.intent; if (step.direction) blockWindowNavigation.onMove(step.direction);
         }}>
-          {compileResult && !compileResult.success && (
-            <details className="compile-log" open>
-              <summary>LaTeX diagnostics</summary>
-              <pre>{compileResult.log}</pre>
-            </details>
-          )}
           <article className="preview-page pane-zoom-content" style={{ zoom }}>
             <ReadingComments pane={scrollRef} layout={lens === "themes" ? theme : previewNodes} />
             {sectionNavigation?.previous && <button className="section-edge-link" disabled={sectionNavigation.blocked} title="Pause at the top, then scroll farther upward" onClick={() => sectionNavigation.onMove(-1)}>↑ {sectionNavigation.previous}</button>}

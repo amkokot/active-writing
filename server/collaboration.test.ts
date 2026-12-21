@@ -52,7 +52,7 @@ test("reject path escapes, agent traffic marked human, and links outside the che
     }),
   );
   await mkdir(join(root, "outside"));
-  await symlink(join(root, "outside"), join(root, "aw"), "dir");
+  await symlink(join(root, "outside"), join(root, "aw"), process.platform==="win32"?"junction":"dir");
   await assert.rejects(save(root, make("agent", { ...input, kind: "claim" })));
   assert.deepEqual(await readdir(join(root, "outside")), []);
 });

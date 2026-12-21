@@ -5,6 +5,29 @@ import {requireSyncNetwork} from './syncNetwork.ts';
 import {safeSyncId} from './syncProtocol.ts';
 import type {ProjectGitStatus} from './projectGit.ts';
 import {desktopGitSlot} from "./desktopGitSlot.ts";
+import {gitOriginal,saveOriginal} from "./comparisonOriginal.ts";
+import {hash} from "./projects.ts";
+import {getProject} from "./projects.ts";
+
+export async function collectOriginal(home:string,id:string,file:string){
+  const config=await readAutoSyncConfig(home,id);
+  if(!config?.enabled||!config.readingOnly){
+    const v=await gitOriginal(home,id,file);
+    return v?await saveOriginal(home,id,v):null;
+  }
+  const peer=await pairing(home,id);
+  await requireSyncNetwork(home);
+  sshPeerCommand(peer.options,id);
+  if(peer.options.platform!=="posix")return null;
+  const quote=(s:string)=>"'"+s.replaceAll("'","'\"'\"'")+"'";
+  const tool=path.posix.join(path.posix.dirname(peer.options.tool),"awComparison.ts");
+  const command=["exec node",quote(tool),"read",quote(peer.options.workspace),quote(id)].join(" ");
+  const raw=await runSshMessage(peer.options.host,command,Buffer.from(JSON.stringify({device:peer.options.deviceId,file})),8*1024*1024,18000);
+  const {original,digest}=JSON.parse(raw.toString());
+  if(!original)return null;
+  if(original.file!==file||hash(original.source)!==digest||(await pairing(home,id)).id!==peer.id)throw Error("Comparison changed.");
+  return saveOriginal(home,id,original);
+}
 
 interface Job {state:'working'|'complete'|'failed';action:string;startedAt:string;finishedAt?:string;status?:ProjectGitStatus;message?:string;error?:string;receipt?:string;commitPreview?:import('./projectGitCommit.ts').GitCommitPreview;commentPreview?:unknown;commentSharing?:{enabled:boolean}}
 const jobs=new Map<string,Job>();
@@ -47,6 +70,11 @@ export async function startDesktopGit(home:string,id:string,action:string,remote
         return value;
       });
       Object.assign(job,result,{state:'complete',finishedAt:new Date().toISOString()});
+      if(action==="pull"){
+        // Outside the sync slot. The next comparison retries a missed copy.
+        try{await collectOriginal(home,id,(await getProject(home,id)).project.mainFile);}
+        catch{job.message=(job.message??"Pull complete.")+" Open Compare changes when connected to check the original.";}
+      }
     }catch(e){Object.assign(job,{state:'failed',error:(e as Error).message+(action==='status'?'':' If the connection ended during the command, check desktop status before retrying; it may already have finished.'),finishedAt:new Date().toISOString()});}
   })();
   return {configured:true,host:peer.options.host,job};
