@@ -1432,6 +1432,35 @@
     }
     const watchPrefix = "aw-watch-v1/",
       activityByRepo = new Map();
+    const mailCachePrefix = "aw-mail-cache-v1/";
+    function saveMail(key, data) {
+      try {
+        const state = localStorage.getItem(key);
+        if (!state || !data?.events || data.error) return;
+        const value = JSON.stringify({state, at:Date.now(), data});
+        if (value.length > 150000) return;
+        const id = mailCachePrefix + key;
+        const previous=JSON.parse(localStorage.getItem(id)||"null");
+        if (previous?.state===state && JSON.stringify(previous.data)===JSON.stringify(data)) return;
+        const entries = Object.keys(localStorage).filter(k=>k.startsWith(mailCachePrefix))
+          .map(k=>({key:k,value:localStorage.getItem(k)}))
+          .sort((a,b)=>{try{return JSON.parse(a.value).at-JSON.parse(b.value).at}catch{return 0}});
+        let size = entries.filter(e=>e.key!==id).reduce((n,e)=>n+e.value.length,0);
+        let count=entries.filter(e=>e.key!==id).length;
+        for (const entry of entries) {
+          if (size+value.length<=1500000 && count<100) break;
+          if (entry.key!==id) {localStorage.removeItem(entry.key);size-=entry.value.length;count--;}
+        }
+        localStorage.setItem(id,value);
+      } catch { /* Cached mail is optional; watches and read state remain intact. */ }
+    }
+    function restoreMail(key) {
+      try {
+        const saved=JSON.parse(localStorage.getItem(mailCachePrefix+key));
+        if(saved?.state===localStorage.getItem(key)&&Array.isArray(saved.data?.events))
+          activityByRepo.set(key,saved.data);
+      } catch { /* A fresh check replaces unavailable cache entries. */ }
+    }
     let watching = false,
       lastWatch = 0,
       personalView = false;
@@ -1478,9 +1507,11 @@
         delete item.read;
       }
       localStorage.setItem(key, JSON.stringify(item));
+      saveMail(key, data);
       drawWatches();
     }
     function drawWatches() {
+      for (const key of watchKeys()) if(!activityByRepo.has(key)) restoreMail(key);
       const keys = watchKeys(),
         target = el("watchRows"),
         projects = el("projectFilter"),
@@ -1511,6 +1542,7 @@
         const line = text("div", "", "row spread subscription");
         const stop = action("Stop watching", () => {
           localStorage.removeItem(key);
+          localStorage.removeItem(mailCachePrefix + key);
           activityByRepo.delete(key);
           takes.delete(key);
           drawWatches();
@@ -1825,7 +1857,7 @@
           if (!raw) continue;
           try {
             const item = JSON.parse(raw);
-            if (item.pending) activityByRepo.set(key, { pending: true });
+            if (item.pending && !activityByRepo.has(key)) activityByRepo.set(key, { pending: true });
             const data = await request({
               ...item,
               read: undefined,
@@ -1847,8 +1879,9 @@
             if (updated !== raw) localStorage.setItem(key, updated);
             data.since = item.seen;
             activityByRepo.set(key, data);
+            saveMail(key, data);
           } catch (e) {
-            if (localStorage.getItem(key) === raw)
+            if (localStorage.getItem(key) === raw && !activityByRepo.get(key)?.events)
               activityByRepo.set(key, {
                 error: e.message,
                 pending:
@@ -2135,7 +2168,7 @@
         e.origin === location.origin &&
         (e.data === "refresh-inbox" || e.data === "open-inbox")
       )
-        void check(e.data === "open-inbox");
+        void check();
     });
     window.addEventListener("storage", (e) => {
       if (localApp && e.key?.startsWith(watchPrefix)) {

@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-21T13:58:12.652Z",
+  "createdAt": "2026-12-21T17:03:30.780Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -348,8 +348,8 @@
     },
     {
       "path": "docs/RESEARCH_INBOX.md",
-      "size": 12897,
-      "sha256": "126871d0e6bf484dc050155d565cc3e7119848d5609a77555aefe6766e898c49"
+      "size": 13209,
+      "sha256": "3f5017e640b9c41234685f6eb0934ed10897a10465cb8bc961b077628c6c7099"
     },
     {
       "path": "docs/RESEARCH_VISUALS.md",
@@ -418,8 +418,8 @@
     },
     {
       "path": "public/ResearchInbox.html",
-      "size": 72365,
-      "sha256": "9d79b6676fd13343289568bf6533f7b74597c5c47cfe7d1bf34ca0aaa7d1fc58"
+      "size": 74203,
+      "sha256": "9261fccb4848d4f577984d7a30fcc811f1c61e33ff9a23da3cf428d69dcd9659"
     },
     {
       "path": "scripts/awAgentState.ts",
