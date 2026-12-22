@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Integrate comparison into editing, with selectable baselines and saved positions.
+- Add PDF selection comments through Ctrl+M in editor and comparison views.
+- Apply the main theme to comparison PDFs, with an Advanced override, preserved
+  embedded figures and improved colored text and highlight contrast.
+- Simplify notebook views and comment navigation with search, filters and bulk
+  resolution.
+
+
 - Share open comments and replies as portable files in a paper's Git repository.
   Import previews preserve competing edits and existing resolution decisions.
   Offline agent commands support the same workflow.
