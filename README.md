@@ -145,3 +145,10 @@ research records or a bundled subscription.
 Ask your assistant to read [the update guide](docs/UPDATING.md). It should merge
 the new guidance with your existing instructions and preferences, keep your
 projects and notebooks, and leave optional features you do not use inactive.
+
+Comparison highlights follow words across line breaks and moved passages. In
+LaTeX, line numbers identify changed lines and highlights mark individual edits.
+PDF comparison recognizes common Greek letters, operators, adjacent variables,
+and simple subscripts and superscripts. It checks shorter mathematical matches
+only with unique context. Complex nested formulas and custom macros can remain
+unmatched. The source comparison retains the literal TeX changes for review.

@@ -1,7 +1,8 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {capture,restore,previewSelector,type Place} from "../panePosition";
 import {ChevronDown,ChevronUp,Settings2} from "lucide-react";
-import {lineDiff} from "../lineDiff";
+import {markedLine} from "./MarkedLine";
+import {lineDiff,sourceMarks} from "../lineDiff";
 import {differenceIndex,PdfDifferences} from "../pdfDifferences";
 import {changeReaders} from "../pdfChangeNavigation";
 import {ComparisonPdf,useComparisonCache,useComparisonScroll} from "./ComparisonPages";
@@ -98,6 +99,7 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
     onChanges(changes?.now??null);setIndex(-1);setFinding(false);
     return ()=>{selection.current++;onChanges(null)};
   },[changes,onChanges]);
+  const marks=useMemo(()=>changes&&!showPdf?sourceMarks(changes.diff)[0]:undefined,[changes,showPdf]);
   useComparisonScroll(root,!!changes&&locked&&split,true);
   useLayoutEffect(()=>{
     const pane=root.current,stage=pane?.parentElement;
@@ -193,7 +195,7 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
       ready&&changes&&<div className="revision-copy" onDoubleClick={e=>{if(!(e.target as Element).closest("button,input,select"))onEdit()}}>
         {showPdf?<PdfDifferences.Provider value={changes.old}><ComparisonPdf darkPdf={darkPdf} controlsTarget={pdfTools} key={key} title="Earlier version" cache={cache} request={{projectId,file,key,digest:ready.before.digest}}/></PdfDifferences.Provider>:
           <div className="aw-diff" tabIndex={0}>{changes.diff.rows.map(([a,b],row)=><div key={row} data-row={row} className={a===null||b===null||changes.diff.a[a]!==changes.diff.b[b]?"changed":""}>
-            <div className={a===null?"absent":""}><small>{a===null?"+":a+1}</small><span>{a===null?"":changes.diff.a[a]}</span></div>
+            <div className={a===null?"absent":""}><small>{a===null?"+":a+1}</small><span>{a===null?"":markedLine(changes.diff.a[a],marks?.get(row))}</span></div>
           </div>)}</div>}
       </div>}
   </div>

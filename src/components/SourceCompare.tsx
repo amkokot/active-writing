@@ -1,8 +1,9 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {ArrowLeftRight,ChevronDown,ChevronUp,X} from "lucide-react";
-import {align,lineDiff} from "../lineDiff";
+import {sourceMarks,lineDiff} from "../lineDiff";
 import "./SourceCompare.css";
+import {markedLine} from "./MarkedLine";
 import {ComparisonPages,ComparisonPdf,fetchComparisonPdf,useComparisonCache} from "./ComparisonPages";
 import {differenceIndex,PdfDifferences} from "../pdfDifferences";
 import {changeReaders} from "../pdfChangeNavigation";
@@ -20,15 +21,6 @@ type Choice={file:string;key:string;at?:number;author?:string;commit?:string;pas
 type List={files:string[];sync:Choice[];saves:Choice[];incoming:Choice[];passes?:Choice[]};
 const label=(c:Choice)=>c.key==="current"?"Saved now":c.author?c.author+" · "+new Date(c.at!).toLocaleString()+(c.commit?" · "+c.commit.slice(0,7):""):(c.key.endsWith(".tex")?"Before save · ":"Before sync · ")+new Date(c.at!).toLocaleString();
 const current=(file:string):Choice=>({file,key:"current"});
-function words(a:string,b:string){
- const split=(s:string)=>s.match(/\\[a-zA-Z]+|[\p{L}\p{M}\p{N}]+|\s+|./gu)??[];
- const l=split(a),r=split(b),result:React.ReactNode[][]=[[],[]];
- for(const [x,y] of align(l,r)){
-   if(x!==null)result[0].push(y===null?<mark key={x}>{l[x]}</mark>:l[x]);
-   if(y!==null)result[1].push(x===null?<mark key={y}>{r[y]}</mark>:r[y]);
- }
- return result;
-}
 export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,prepare,onSaved}:{darkPdf:boolean;projectId:string;initial:string;close:()=>void;paper:ProjectDocument;onComment:(tasks:AttentionTask[],body:string)=>void;prepare:()=>Promise<ProjectDocument>;onSaved:(after:ProjectDocument,reason?:"reload")=>void}){
  const [edit,setEdit]=useState<{side:number;hit:ComparisonHit;sequence:number}>();
  const flush=useRef<(()=>Promise<void>)|undefined>(undefined),busy=useRef(false);
@@ -214,11 +206,12 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
    if(body.current)body.current.scrollTop=0;
    body.current?.querySelector('[data-change="'+index+'"]')?.scrollIntoView({block:"center"});
  },[diff,index,full]);
+ const marks=useMemo(()=>diff&&!both?sourceMarks(diff):undefined,[diff,both]);
  const rows=useMemo(()=>{
    if(!diff||both)return null;
    const {a,b,rows,changes}=diff;
    const output:React.ReactNode[]=[];
-   let group=-1,hidden=0,wordBudget=80000;
+   let group=-1,hidden=0;
    function fold(i:number){
      if(hidden)output.push(<button key={"gap"+i} onClick={()=>setFull(true)}>{hidden} unchanged lines · Show full text</button>);
      hidden=0;
@@ -230,14 +223,13 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
      if(!pages&&!full&&!changed&&i-(changes[group]??-10)>2&&(changes[group+1]??Infinity)-i>2&&
        [1,2].every(k=>{const p=rows[i-k];return !p||(p[0]!==null&&p[1]!==null&&a[p[0]]===b[p[1]])})){hidden++;continue;}
      fold(i);
-     const size=l.length+r.length;
-     const text=changed&&l&&r&&size<3500&&(wordBudget-=size)>0?words(l,r):[l,r];
+     const text=[l,r].map((line,k)=>markedLine(line,marks?.[k].get(i)));
      output.push(<div key={i} data-row={changed?i:undefined} data-change={start?group:undefined} className={changed?"changed":""}>
        {[x,y].map((n,k)=><div key={k} className={n===null?"absent":""}><small>{n===null?"":n+1}</small><span>{text[k]}</span></div>)}
      </div>);
    }
    fold(rows.length);return output;
- },[diff,full,pages,both]);
+ },[diff,full,pages,both,marks]);
  function choose(k:number,c:Choice){setPair(pair.map((v,i)=>i===k?c:v))}
  const list=lists[initial];
  const touched=useRef(false),picker=useRef<HTMLInputElement>(null);

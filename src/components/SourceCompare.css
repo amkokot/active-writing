@@ -101,8 +101,9 @@ dialog.aw-compare {padding:0;border:1px solid var(--line);border-radius:12px;wid
 .aw-diff>div>div{display:flex;min-width:0;padding:3px 8px;gap:10px;border-right:1px solid var(--line)}
 .aw-diff>div>div small{flex:0 0 4ch;text-align:right;color:var(--muted);user-select:none}
 .aw-diff>div>div span{min-width:0}
-.aw-diff .changed>div{background:var(--danger-soft);--highlight:#e4645b45}
-.aw-diff .changed>div+div{background:var(--green-soft);--highlight:#2eb47750}
+.aw-diff .changed>div{--highlight:#e4645b45}
+.aw-diff .changed>div+div{--highlight:#2eb47750}
+.aw-diff .changed>div small{background:var(--highlight);border-radius:3px;align-self:flex-start}
 .aw-diff .changed>div.absent{background:var(--panel)}
 .aw-diff mark{color:inherit;background:var(--highlight);border-radius:2px}
 :root[data-theme="dark"] .aw-diff .changed>div{--highlight:#773442}
