@@ -32,9 +32,8 @@ editing at its original location. Exact typesetting still needs a full compile.
 
 Click a passage to reveal its small tools. Try a comment, a saved highlight, a
 rephrase request, or a question. Quick rephrase suggestions need no model; a local
-model is optional. Suggestions are saved, not silently applied. Comments remain
-in **Next ▾**, the priority queue, until explicitly resolved. You can reorder the
-queue and choose this project or all projects.
+model is optional. Suggestions are saved, not silently applied. Use the toolbar Comments button to search, filter and navigate threads.
+Resolve them individually or in bulk. Replies stay within their thread.
 
 Comments open beside the source and preview, so split view can show three
 columns. In **Advanced**, turn off **Keep preview beside comments** if you prefer
@@ -61,9 +60,9 @@ Desktop reports reflect the latest sync, not a live process check.
 
 | Shortcut | Action |
 | --- | --- |
-| **Ctrl+M** | Comment on highlighted source text or the active block. In a title/heading field, comment on its selection or whole command. |
+| **Ctrl+M** | Comment on selected source or PDF text, or the active block. In a title/heading field, comment on its selection or whole command. |
 | **Ctrl+Space** | Show citation, reference or figure suggestions inside the command's braces. Enter/Tab inserts; Escape closes. |
-| **Esc** | Close the comment panel; unsaved comment or reply text asks before discarding. |
+| **Esc** | Close the comment panel; unsaved comment or reply text is discarded. |
 | **Ctrl+Enter** | Compile the PDF; in a comment or reply, save instead. Notebook cells keep their run/preview shortcut. |
 | **Shift+Up / Left** | Previous comment from the reply field or focused comment panel. |
 | **Shift+Down / Right** | Next comment from the reply field or focused comment panel. Unsent reply text is retained. |
@@ -144,3 +143,46 @@ the passage currently visible or being edited. **Show in folder** and **Copy ful
 path** use that file. Choose another included source file there when needed;
 **Master file** remains available separately for compiling the whole manuscript.
 Only the current manuscript's source graph is listed, rather than older versions.
+
+
+## Compare while editing
+
+Click the main toolbar's Compare changes icon to swap source for an earlier
+copy beside the current manuscript. Click again to return to source. Both views
+remember their positions. The adjacent arrow opens comparison controls.
+
+Aw suggests a baseline using editing and comment history, writing passes and
+available Git revisions. Check the selected copy. Manual, automated and unmarked
+activity describe recorded evidence. Unmarked activity does not establish
+authorship. Mark start saves a baseline before a series of revisions. Choose
+another baseline in the dropdown, or More comparison options to compare different
+files and import a collaborator's copy.
+
+Choose PDF or TeX for the earlier copy. The lock button links scrolling; unlock
+it to move each pane independently. Change arrows jump between differences.
+Recompile refreshes PDFs and reuses an applicable saved build. Double-click a
+PDF passage to edit current source, then return to comparison. Comments also
+work here, including the three-column layout.
+
+## Comment from a PDF
+
+Select PDF text and press Ctrl+M in the editor or either comparison view.
+Selection alone opens nothing. Aw records the quote, page and version side,
+then anchors it to current LaTeX. Check anchors marked approximate, especially
+when reviewing an earlier copy. Save comment or Ctrl+Enter saves; Escape
+discards unsaved text. Alt+click opens an existing highlighted comment.
+
+Comment highlights also appear in rendered text. The active comment stands out;
+comparison changes remain visible beneath inactive comments. Jump to commented
+text moves source and preview while keeping the comment panel open.
+
+## PDF appearance
+
+The sun/moon button changes the editor and comparison theme. PDF appearance
+follows it by default. Advanced settings offer PDF appearance choices of
+Match Aw, Always light and Always dark for preview and comparison.
+
+Dark display brightens text and softens colored lettering. Embedded images and
+imported PDF figure regions retain their colors. Drawings made directly on the
+page may change colors because their boundaries cannot always be identified.
+Downloads and printing retain the original PDF colors.

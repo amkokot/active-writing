@@ -1,7 +1,7 @@
 # Active Writing
 
 A local LaTeX editor with a research notebook beside it. Work through a section,
-keep comments and questions in a queue, and save experiments close to the text
+review comments beside successive drafts, and save experiments close to the text
 they explain. Ordinary `.tex` files stay usable in Overleaf and other editors.
 
 This is an early, Windows-first release. Back up work you care about. The included
@@ -17,6 +17,10 @@ new manuscript revisions and notes from people. Choose **Watch a repository** to
 pushes without adding anything to the repository. Collaborators using another editor
 can run just the inbox with Node 24 and GitHub CLI via `node scripts/awInbox.ts`.
 Agent coordination stays separate. Nothing connects until you opt in.
+
+Compare drafts, comment on selected PDF text with Ctrl+M, and keep source,
+PDF and comments visible together. The [walkthrough](docs/GETTING_STARTED.md)
+covers comparison baselines, shortcuts, notebook views and PDF appearance.
 
 ## Install
 

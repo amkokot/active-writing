@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-22T16:49:18.023Z",
+  "createdAt": "2026-12-22T16:51:49.079Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -113,8 +113,8 @@
     },
     {
       "path": "distribution/agent-guidance/WRITING.md",
-      "size": 2507,
-      "sha256": "f2f1dee64889f0422f719e1172fd0acc11fa966bbd1d2ce108d788aec0c4d308"
+      "size": 2808,
+      "sha256": "124fbbd12cd939ab07cc7dc1be4cf298ea2b0856873827b7281336454a336088"
     },
     {
       "path": "distribution/AGENTS.md",
@@ -128,8 +128,8 @@
     },
     {
       "path": "distribution/CHANGELOG.md",
-      "size": 8196,
-      "sha256": "f54b44e273cbd44a2c7d8b272a815062c3d6ee54ff1750d34c49ddb1bd36157f"
+      "size": 8600,
+      "sha256": "9eff985f10239b9a17817ed8ec48fd11fd043c0b862c0010750870eadc18b07f"
     },
     {
       "path": "distribution/check.yml",
@@ -183,8 +183,8 @@
     },
     {
       "path": "distribution/GETTING_STARTED.md",
-      "size": 8689,
-      "sha256": "a88bede8ef99f0078344cedfa2b351087cd951ed155f363275f4f2ad99c13e1d"
+      "size": 10880,
+      "sha256": "41916e7bbc03ff372e54b523cab30bb3d61dc23aa3551e0d8050e7f391db607a"
     },
     {
       "path": "distribution/MAINTENANCE.md",
@@ -213,8 +213,8 @@
     },
     {
       "path": "distribution/README.md",
-      "size": 7300,
-      "sha256": "1429ad4f68e7488ddddb64e07475a2d27b1a81786cf74b7bc146479ce9a52fec"
+      "size": 7531,
+      "sha256": "890f8d58274afd606a86eac86cde9802fe0b841cf2059152edcdf852b397524f"
     },
     {
       "path": "distribution/REMOTE_RESEARCH.md",
@@ -263,8 +263,8 @@
     },
     {
       "path": "docs/agent-guidance/WRITING.md",
-      "size": 2507,
-      "sha256": "f2f1dee64889f0422f719e1172fd0acc11fa966bbd1d2ce108d788aec0c4d308"
+      "size": 2808,
+      "sha256": "124fbbd12cd939ab07cc7dc1be4cf298ea2b0856873827b7281336454a336088"
     },
     {
       "path": "docs/ASSISTANT_SETUP.md",
@@ -293,8 +293,8 @@
     },
     {
       "path": "docs/GETTING_STARTED.md",
-      "size": 8689,
-      "sha256": "a88bede8ef99f0078344cedfa2b351087cd951ed155f363275f4f2ad99c13e1d"
+      "size": 10880,
+      "sha256": "41916e7bbc03ff372e54b523cab30bb3d61dc23aa3551e0d8050e7f391db607a"
     },
     {
       "path": "docs/MAINTENANCE.md",
@@ -3218,8 +3218,8 @@
     },
     {
       "path": "README.md",
-      "size": 7300,
-      "sha256": "1429ad4f68e7488ddddb64e07475a2d27b1a81786cf74b7bc146479ce9a52fec"
+      "size": 7531,
+      "sha256": "890f8d58274afd606a86eac86cde9802fe0b841cf2059152edcdf852b397524f"
     },
     {
       "path": ".gitignore",
@@ -3228,8 +3228,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 8196,
-      "sha256": "f54b44e273cbd44a2c7d8b272a815062c3d6ee54ff1750d34c49ddb1bd36157f"
+      "size": 8600,
+      "sha256": "9eff985f10239b9a17817ed8ec48fd11fd043c0b862c0010750870eadc18b07f"
     },
     {
       "path": ".gitattributes",

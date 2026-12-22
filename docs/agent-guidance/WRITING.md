@@ -34,3 +34,9 @@ or padding a note with generic commentary. State assumptions, evidence and limit
   compilation and agent proposals are not positive labels. Training is separate.
 
 External review is optional: see ../OUTSIDE_REVIEW.md. Obtain permission for the chosen recipient and excerpts; no provider credentials or personal authorization ship with Aw.
+
+
+For editor controls, read [the walkthrough](../GETTING_STARTED.md). Verify the
+selected comparison baseline; history is evidence, not approval. PDF comments
+retain the quote and source anchor, with an approximate flag when necessary.
+Read both before revising. Leave comment resolution to the user.
