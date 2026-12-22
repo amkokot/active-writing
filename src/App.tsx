@@ -65,6 +65,7 @@ import {
   X,
 } from "lucide-react";
 import { Manuscript } from "./components/Manuscript";
+import { sourceSelection } from "./comparisonComments";
 import { PlainSourceEditor } from "./components/PlainSourceEditor";
 import { Outline } from "./components/Outline";
 import { defaultHandoff, initialCollapsed } from "./workspaceTools";
@@ -852,6 +853,13 @@ export default function App() {
   }, [state.turbo.enabled, turboParagraph?.id, state.activeNodeId, state.activeParagraphId]);
   const displayMode =
     displayModes.find((mode) => mode.id === state.displayMode) ?? displayModes[0];
+  const sectionHits=useMemo(()=>{
+    const q=searchQuery.trim().replace(/^§\s*/,"").toLowerCase().replace(/\.$/,"");
+    if(!q)return [];
+    const sections=manuscriptNodes.filter(n=>n.id!=="document"&&!n.environment&&(n.kind==="section"||n.kind==="subsection"));
+    const exact=sections.filter(n=>n.number?.toLowerCase()===q);
+    return [...exact,...sections.filter(n=>!exact.includes(n)&&(n.number?.toLowerCase().startsWith(q+".")||q.length>=2&&n.title.toLowerCase().includes(q)))].slice(0,8);
+  },[searchQuery,document]);
   const searchResults = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
     if (query.length < 2) return [];
@@ -1613,9 +1621,8 @@ export default function App() {
     patchState({ destination });
   }
 
-  function exploreSelection() {
+  function exploreSelection(selection=pendingSelection) {
     if (!document) return;
-    const selection = pendingSelection;
     if (selection && !captureSelection(selection)) return;
     const paragraph = paragraphs.find((p) => p.id === (selection?.paragraphId ?? (state.turbo.enabled ? turboParagraph?.id : state.activeParagraphId))) ?? paragraphs.find((p) => p.nodeId === activeNode.id);
     const text = paragraph ? flushParagraph(paragraph.id) : undefined;
@@ -2102,7 +2109,7 @@ export default function App() {
     }
   }
 
-  function createThemeFromSelection() {
+  function createThemeFromSelection(pendingSelection=undefined as PendingSelection|undefined) {
     if (!pendingSelection || !captureSelection(pendingSelection)) return;
     const themeId = `theme-${Date.now()}`;
     const theme = {
@@ -3145,8 +3152,26 @@ export default function App() {
   const foldOutline = useStableEvent(() => patchState({ collapsedNodeIds: manuscriptNodes.filter((node) => manuscriptNodes.some((child) => child.parentId === node.id)).map((node) => node.id) }));
   const toggleOutline = useStableEvent((nodeId: string) => setState((current) => ({ ...current, collapsedNodeIds: (current.collapsedNodeIds ?? []).includes(nodeId) ? (current.collapsedNodeIds ?? []).filter((id) => id !== nodeId) : [...(current.collapsedNodeIds ?? []), nodeId] })));
   const selectOutline = useStableEvent((nodeId: string) => {
-    if(preambleEditing){void savePaper().then(()=>{setPreambleEditing(false);navigateNode(nodeId);}).catch(reason=>setToast((reason as Error).message));return;}
-    if (state.turbo.enabled) navigateNode(nodeId); else { const paragraphId = paragraphs.find((paragraph) => paragraph.nodeId === nodeId)?.id; patchState({ activeNodeId: nodeId, activeParagraphId: paragraphId, ...(state.focusedNodeId && !state.blockWindow ? { focusedNodeId: nodeId } : {}), ...(state.blockWindow ? { focusedNodeId: undefined, blockWindow: { ...state.blockWindow, paragraphId } } : {}) }); setJumpTarget({ nodeId, paragraphId, sequence: Date.now() }); }
+    const node=manuscriptNodes.find(n=>n.id===nodeId);
+    if(!node)return;
+    const branch=new Set([nodeId]);
+    for(const child of manuscriptNodes)if(child.parentId&&branch.has(child.parentId))branch.add(child.id);
+    const paragraphId=paragraphs.find(p=>branch.has(p.nodeId))?.id;
+    const reveal=new Set([nodeId]);
+    for(let parent=node.parentId;parent&&!reveal.has(parent);parent=manuscriptNodes.find(n=>n.id===parent)?.parentId)reveal.add(parent);
+    if(preambleEditing&&node.sourceOpening){
+      void openPlainSource(node.sourceOpening.file,false,node.sourceOpening.start);
+    }else if(state.turbo.enabled)navigateNode(nodeId);
+    else {
+      patchState({activeNodeId:nodeId,activeParagraphId:paragraphId,
+        hiddenNodeIds:state.hiddenNodeIds.filter(id=>!reveal.has(id)),
+        ...(state.lens==="themes"?{lens:"paper" as const}:{}),
+        ...(state.focusedNodeId&&!state.blockWindow?{focusedNodeId:nodeId}:{}),
+        ...(state.blockWindow?{focusedNodeId:undefined,blockWindow:{...state.blockWindow,paragraphId}}:{})});
+      setJumpTarget({nodeId,paragraphId:node.paragraphIds[0],sequence:Date.now()});
+    }
+    if(paragraphId&&effectivePreviewMode!=="hidden"&&document)
+      setForwardSyncRequest({identity:manuscriptBuildIdentity(document),paragraphId,sequence:++forwardSyncSequence.current});
     setMobileOutlineOpen(false);
   });
   const focusOutline = useStableEvent(async (nodeId?: string) => {
@@ -3329,17 +3354,24 @@ export default function App() {
             <input
               ref={searchRef}
               aria-label="Search paper"
-              placeholder="Search paper"
+              placeholder="Section or text" title="Jump to 2, A, A.1 or a heading"
+              onKeyDown={e=>{
+                if(e.key==="Escape"){setSearchQuery("");e.currentTarget.blur();}
+                if(e.key==="Enter"&&!e.nativeEvent.isComposing&&sectionHits.length){
+                  e.preventDefault();selectOutline(sectionHits[0].id);setSearchQuery("");e.currentTarget.blur();
+                }
+              }}
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />
             <kbd title="Ctrl+K on Windows/Linux, ⌘K on Mac">Ctrl/⌘ K</kbd>
           </div>
-          {searchQuery.trim().length >= 2 && (
+          {(sectionHits.length>0||searchQuery.trim().length >= 2) && (
             <div className="search-results">
-              <div className="search-results-caption">
+              {sectionHits.map((node,i)=><button key={node.id} className="jump-section" onClick={()=>{selectOutline(node.id);setSearchQuery("");}}><strong>{node.number} {node.title}</strong>{i===0&&<kbd>Enter</kbd>}</button>)}
+              {searchResults.length>0&&<div className="search-results-caption">
                 <span>Matches</span><small>{searchResults.length}</small>
-              </div>
+              </div>}
               {searchResults.length > 0 ? searchResults.map(({ paragraph, node, text }) => (
                 <button
                   key={paragraph.id}
@@ -3353,7 +3385,7 @@ export default function App() {
                   <strong>{node?.title ?? paragraph.nodeId}</strong>
                   <span>{text}</span>
                 </button>
-              )) : <p>No passage contains “{searchQuery.trim()}”.</p>}
+              )) : sectionHits.length?null:<p>No passage contains “{searchQuery.trim()}”.</p>}
             </div>
           )}
           <Outline
@@ -3686,7 +3718,21 @@ export default function App() {
           ) : state.lens === "themes" ? (
             <div className="empty-editor"><Sparkles size={24} /><strong>No saved themes yet</strong><span>Select a passage in Manuscript view and choose Theme.</span></div>
           ) : preambleEditing && document ? (
-            <PlainSourceEditor key={`plain:${document.project.id}:${plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile}`} document={document} file={plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile} flushRef={plainSourceFlush} jump={jumpTarget} preamble={jumpTarget?.nodeId==="preamble"} readOnly={environmentBusy || reviewOpen && !reviewEditing || manuscriptBusy} onClose={async()=>{try{await savePaper();setPreambleEditing(false);}catch(reason){setToast((reason as Error).message);}}}
+            <PlainSourceEditor key={`plain:${document.project.id}:${plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile}`} document={document} file={plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile} flushRef={plainSourceFlush} jump={jumpTarget} preamble={jumpTarget?.nodeId==="preamble"} readOnly={environmentBusy || reviewOpen && !reviewEditing || manuscriptBusy} onAction={(action,saved,value,start,end)=>{
+                const doc=latestDocument.current;
+                if(!doc)return;
+                const {spans,command}=sourceSelection(doc,saved,value,start,end,saved.file);
+                if(command){
+                  if(action!=="comment")throw Error("Select paragraph text for this action.");
+                  openReview(command);setUnsavedComments([command]);return;
+                }
+                const selection={...spans[0],x:0,y:0,...(spans.length>1?{spans,text:spans.map(s=>s.text).join("\n\n")}:{})};
+                if(action==="preview")return syncToPreview(selection.paragraphId);
+                if(action==="notebook")return exploreSelection(selection);
+                if(action==="theme"){setPreambleEditing(false);return createThemeFromSelection(selection);}
+                if(action==="focus"){setPreambleEditing(false);patchState({activeParagraphId:selection.paragraphId,activeNodeId:selection.nodeId});}
+                void useChunk(action,selection);
+              }}
               onSyncToPreview={syncToPreview} onFile={async file=>{await openPlainSource(file);}} onFocus={(paragraphId,nodeId)=>{if(!state.turbo.enabled)patchState({activeParagraphId:paragraphId,activeNodeId:nodeId});}}
               onSaved={acceptPlainSave}/>
           ) : (
@@ -3718,7 +3764,7 @@ export default function App() {
               onSelection={setPendingSelection}
               onBeginRewrite={beginRewrite}
               onOpenRewrite={openSavedRewrite}
-              onCreateTheme={createThemeFromSelection}
+              onCreateTheme={()=>createThemeFromSelection(pendingSelection)}
               onExplore={exploreSelection}
               onComment={() => addReviewComment()} onReviewLater={() => toggleLater()}
               blockCommentCounts={blockCommentCounts} onOpenBlockComments={id => { const first = blockComments[id]?.[0]; if (first) openReview(first, id); }}

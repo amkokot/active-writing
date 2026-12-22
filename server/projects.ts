@@ -220,6 +220,7 @@ export async function parseProject(workspace: string, id?: string, editing = fal
   const nodeHeadings: Record<string, string> = {};
   const counts: Record<string, number> = {};
   const counterValues: Record<string, number> = {};
+  let appendix=false;
   const sectionCounters: Record<string, number> = Object.fromEntries(sectionCommands.map(command => [command, 0]));
   const sectionStack: Array<{ id: string; depth: number }> = [];
   const incompleteSnippets: Array<{ file: string; start: number; message: string }> = [];
@@ -270,7 +271,7 @@ export async function parseProject(workspace: string, id?: string, editing = fal
     const masked = maskComments(source);
     const opaque = sourceBoundaries(source.slice(start, end ?? source.length)).opaque.map(range => ({ start: start + range.start, end: start + range.end }));
     const limit = end ?? source.length;
-    const tokens = new RegExp(`\\\\(${sectionCommands.join("|")})(\\*)?\\s*(?:\\[[^\\]]*\\]\\s*)?\\{|\\\\(input|include${project.researchCorpus?'|researchproject':''})\\s*\\{|\\\\(begin|end)\\s*\\{(${environmentPattern})\\}`, "g");
+    const tokens = new RegExp(`\\\\(${sectionCommands.join("|")})(\\*)?\\s*(?:\\[[^\\]]*\\]\\s*)?\\{|\\\\(input|include${project.researchCorpus?'|researchproject':''})\\s*\\{|\\\\(begin|end)\\s*\\{(${environmentPattern})\\}|\\\\appendix(?![a-zA-Z@])`, "g");
     tokens.lastIndex = start;
     let cursor = start;
     let expanded = "";
@@ -283,6 +284,11 @@ export async function parseProject(workspace: string, id?: string, editing = fal
     let match: RegExpExecArray | null;
     while ((match = tokens.exec(masked)) && match.index < limit) {
       if (opaque.some(range => match!.index > range.start && match!.index < range.end)) continue;
+      if(match[0]==="\\appendix"){
+        appendix=true;
+        for(const name of sectionCommands)sectionCounters[name]=0;
+        continue;
+      }
       consume(match.index);
       let tokenEnd = tokens.lastIndex;
       if (match[1]) {
@@ -302,7 +308,10 @@ export async function parseProject(workspace: string, id?: string, editing = fal
         }
         while (sectionStack.length && sectionStack.at(-1)!.depth >= depth) sectionStack.pop();
         const nodeId = `n-${hash(`${file}:${match[1]}:${title.text}`).slice(0, 14)}-${counts[title.text] = (counts[title.text] ?? 0) + 1}`;
-        nodes.push({ id: nodeId, title: title.text, kind: depth ? "subsection" : "section", depth,
+        const numbering=sectionCommands.slice(0,depth+1).map(name=>String(sectionCounters[name]));
+        if(appendix && sectionCounters.section>0)numbering[0]=String.fromCharCode(64+sectionCounters.section);
+        const number=match[2]||depth>2?undefined:numbering.join(".");
+        nodes.push({ id: nodeId, number, title: title.text, kind: depth ? "subsection" : "section", depth,
           parentId: sectionStack.at(-1)?.id, paragraphIds: [], sectionCounters: { ...sectionCounters }, sourceInsertion: { file, offset: tokenEnd + (source.slice(tokenEnd).match(/^\r?\n/)?.[0].length ?? 0) } });
         nodes.at(-1)!.sourceOpening={file,start:match.index,end:tokenEnd,text:source.slice(match.index,tokenEnd)};
         nodeHeadings[nodeId] = source.slice(match.index, tokenEnd);

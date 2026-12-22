@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import {Scan,Focus,CircleHelp,WandSparkles,Sparkles,Notebook,MessageSquareText,BookmarkPlus,Copy} from "lucide-react";
+import {isNewCommentShortcut} from "../commentKeyboard";
+import type {ChunkAction} from "../sourceChunks";
 import { useStableEvent } from "../useStableEvent";
 import { initialWindowRequest, windowStateCache } from "../windowCache";
 import { useSavedReadingPosition } from "../useSavedReadingPosition";
@@ -8,12 +11,24 @@ import { textareaCaretTop } from "../textareaViewport";
 import { SourceLineNumbers } from "./SourceLineNumbers";
 interface SourceFile {file:string;source:string;revision:string;mainFile:string;positions:Array<{paragraphId:string;nodeId?:string;start:number;end:number}>}
 import {comparisonPosition,type ComparisonHit} from "../comparisonJump";
-interface Props {comparison?:ComparisonHit;document:ProjectDocument;file:string;onFile:(file:string)=>Promise<void>;onSaved:(document:ProjectDocument,reason?:"reload")=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:{paragraphId?:string;nodeId?:string;sequence:number;sourceOffset?:number;paragraphOffset?:number};preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;onSyncToPreview?:(paragraphId:string)=>void;readOnly?:boolean;onClose:()=>Promise<void>}
-export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved,flushRef,jump,preamble,onFocus,onSyncToPreview,readOnly,onClose}:Props){
+type Action=ChunkAction|"theme"|"notebook"|"preview";
+const tools=[
+  ["preview","Show highlighted text in preview",Scan],["focus","Focus highlighted blocks",Focus],
+  ["ask","Ask about highlighted blocks",CircleHelp],["rewrite","Rephrase highlighted blocks",WandSparkles],
+  ["theme","Find related passages",Sparkles],["notebook","Open highlighted blocks in the notebook",Notebook],
+  ["comment","Comment on highlighted blocks",MessageSquareText],["later","Return to highlighted blocks later",BookmarkPlus]
+] as const;
+interface Props {onAction?:(action:Action,saved:SourceFile,value:string,start:number,end:number)=>void;onCompareComment?:()=>void;comparison?:ComparisonHit;document:ProjectDocument;file:string;onFile:(file:string)=>Promise<void>;onSaved:(document:ProjectDocument,reason?:"reload")=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:{paragraphId?:string;nodeId?:string;sequence:number;sourceOffset?:number;paragraphOffset?:number};preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;onSyncToPreview?:(paragraphId:string)=>void;readOnly?:boolean}
+export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved,flushRef,jump,preamble,onFocus,onSyncToPreview,readOnly,onAction,onCompareComment}:Props){
   const [text,setText]=useState(""),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState<string>();
   const [keptDrafts,setKeptDrafts]=useState<Array<{at:string;text:string}>>([]);
   const [incomingConflict,setIncomingConflict]=useState<string>();
   const baseline=useRef<SourceFile|undefined>(undefined),draft=useRef(""),running=useRef<Promise<void>|undefined>(undefined),input=useRef<HTMLTextAreaElement>(null);
+  const [toolsAt,showTools]=useState<{left:number;top:number}>();
+  const [notice,setNotice]=useState("");
+  const pointer=useRef(false);
+  const positionsFor=useRef<SourceFile|undefined>(undefined);
+  const dispatch=useStableEvent((...args:Parameters<NonNullable<Props["onAction"]>>)=>onAction?.(...args));
   const registration=useRef(0);
   const appliedJump=useRef<string|undefined>(undefined);
   const [zoom,setZoom]=useStoredPaneZoom("editor");
@@ -51,7 +66,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
       const copies=[...previous,{at:new Date().toISOString(),text:draft.current}];
       // Keep a recoverable copy before replacing the editor, including on quota failure.
       localStorage.setItem(`${cacheKey}.kept`,JSON.stringify(copies));windowStateCache().clearOwn(cacheKey);
-      setKeptDrafts(copies);baseline.current=incoming;draft.current=incoming.source;setText(incoming.source);setLoaded(true);setError(undefined);setIncomingConflict(undefined);saved(document,"reload");
+      setKeptDrafts(copies);positionsFor.current=incoming;baseline.current=incoming;draft.current=incoming.source;setText(incoming.source);setLoaded(true);setError(undefined);setIncomingConflict(undefined);saved(document,"reload");
     }catch(reason){setError((reason as Error).message);}
   }
   useEffect(()=>{const owner=++registration.current;flushRef.current=flush;return()=>{void flush().catch(()=>undefined).finally(()=>{if(registration.current===owner && flushRef.current===flush)flushRef.current=undefined;});};},[flush,flushRef]);
@@ -60,7 +75,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     void fetch(`/api/paperfocus/document?projectId=${encodeURIComponent(paper.project.id)}&sourceFile=${encodeURIComponent(file)}`).then(async response=>{
       const incoming=await response.json() as SourceFile & {error?:string};if(!response.ok || typeof incoming.source!=="string")throw new Error(incoming.error || "Restart Aw to load the plain-source editor.");
       if(cancelled)return;
-      const old=baseline.current;
+      positionsFor.current=incoming;const old=baseline.current;
       if(old && draft.current!==old.source){if(incoming.source===old.source){baseline.current=incoming;return;}setIncomingConflict(incoming.source);setError("This file changed in another editor. Your draft is kept; compare the saved text before replacing it.");return;}
       let recovered:{draft:string;source:string;revision:string}|undefined;try{const cached=JSON.parse(windowStateCache().read(cacheKey,Boolean(initialWindowRequest))||"null");if(cached && typeof cached.draft==="string" && typeof cached.source==="string" && typeof cached.revision==="string" && cached.mainFile===incoming.mainFile && cached.file===file && cached.draft!==cached.source)recovered=cached;}catch{ /* ignore invalid recovery, never erase it */ }
       baseline.current=recovered && recovered.source!==incoming.source?{...incoming,source:recovered.source,revision:recovered.revision}:incoming;
@@ -81,8 +96,35 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     const editor=input.current;editor.focus();editor.setSelectionRange(position,position);
     editor.scrollTop=Math.max(0,textareaCaretTop(editor,position)-40);
   },[jump?.sequence,preamble,loaded,file,text,paper.revision]);
+  function locate(x?:number,y?:number){
+    const el=input.current;
+    if(!el||pointer.current||el.selectionStart===el.selectionEnd||(!onAction&&!onCompareComment)){showTools(undefined);return;}
+    const r=el.getBoundingClientRect();
+    const endpoint=el.selectionDirection==="backward"?el.selectionStart:el.selectionEnd;
+    const lineHeight=parseFloat(getComputedStyle(el).lineHeight)||20;
+    const bottom=y===undefined?textareaCaretTop(el,endpoint)-el.scrollTop+lineHeight:y-r.top+lineHeight/2;
+    showTools({left:Math.max(0,Math.min(r.width-232,(x??r.right)-r.left+16)),
+      top:Math.max(0,Math.min(r.height-38,bottom+6))});
+  }
+  async function act(action:Action){
+    const el=input.current;if(!el)return;
+    const {value,selectionStart:start,selectionEnd:end}=el;
+    showTools(undefined);setNotice("");
+    if(comparison){onCompareComment?.();return;}
+    try{
+      await flush();
+      let saved=positionsFor.current;
+      if(!saved||saved!==baseline.current){
+        const res=await fetch("/api/paperfocus/document?"+new URLSearchParams({projectId:paper.project.id,sourceFile:file}));
+        if(!res.ok)throw Error("Could not locate the saved passage.");
+        saved=await res.json() as SourceFile;
+      }
+      if(input.current!==el||el.value!==value)return;
+      dispatch(action,saved,value,start,end);
+    }catch(e){setNotice((e as Error).message);}
+  }
   return <div className="plain-source-editor">
-    {comparison?<div className="plain-source-heading"><strong title={file}>Current manuscript · {file}</strong><small>{saving?"Saving…":error?"Draft kept":!loaded?"Opening…":draft.current!==baseline.current?.source?"Editing…":"Saved locally"}</small></div>:<div className="plain-source-heading"><select aria-label="Source file" value={file} onChange={event=>{void onFile(event.target.value);}}>{paper.files.filter(f=>f.endsWith(".tex")).map(f=><option key={f}>{f}</option>)}</select><small>{saving?"Saving…":error?"Draft kept":loaded?"Saved locally":"Opening source…"}</small><button onClick={()=>{void onClose();}}>Return to manuscript</button><button disabled={!loaded || draft.current!==baseline.current?.source} onClick={()=>{
+    {comparison?<div className="plain-source-heading"><strong title={file}>Current manuscript · {file}</strong><small>{saving?"Saving…":error?"Draft kept":!loaded?"Opening…":draft.current!==baseline.current?.source?"Editing…":"Saved locally"}</small></div>:<div className="plain-source-heading"><select aria-label="Source file" value={file} onChange={event=>{void onFile(event.target.value);}}>{paper.files.filter(f=>f.endsWith(".tex")).map(f=><option key={f}>{f}</option>)}</select><small>{saving?"Saving…":error?"Draft kept":loaded?"Saved locally":"Opening source…"}</small><button disabled={!loaded || draft.current!==baseline.current?.source} onClick={()=>{
       const caret=input.current?.selectionStart ?? 0, positions=baseline.current?.positions ?? [];
       const position=positions.find(p=>caret>=p.start && caret<=p.end) ?? positions.filter(p=>p.start<=caret).at(-1) ?? positions[0];
       if(position)onSyncToPreview?.(position.paragraphId);
@@ -90,6 +132,18 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     {error && <div className="plain-source-error" role="alert">{error} <button onClick={()=>{setError(undefined);void flush(true).catch(()=>undefined);}}>Retry save</button><button onClick={()=>{void navigator.clipboard.writeText(draft.current);}}>Copy draft</button><button onClick={()=>{void loadSavedFile();}}>Keep draft & load saved file</button></div>}
     {incomingConflict!==undefined && <details className="plain-source-error" open><summary>Saved text from the other editor</summary><textarea aria-label="Incoming LaTeX source" readOnly rows={5} value={incomingConflict}/><small>Your editable draft remains below. Neither version was overwritten.</small></details>}
     {!!keptDrafts.length && <details className="plain-source-error"><summary>Kept drafts ({keptDrafts.length})</summary>{keptDrafts.map((copy,i)=><div key={`${copy.at}:${i}`}><small>{new Date(copy.at).toLocaleString()}</small><button onClick={()=>{void navigator.clipboard.writeText(copy.text);}}>Copy</button><pre>{copy.text}</pre></div>)}</details>}
-    <div className="plain-source-input"><SourceLineNumbers target={input} text={text} start={loaded?1:undefined}/><textarea ref={input} aria-label="Plain LaTeX source" wrap="soft" style={{fontSize:15*zoom}} spellCheck={false} readOnly={!loaded || readOnly} value={text} onChange={event=>{draft.current=event.target.value;setText(draft.current);keep(draft.current);}} onSelect={()=>{if(draft.current!==baseline.current?.source)return;const caret=input.current?.selectionStart,position=baseline.current?.positions.find(p=>caret!==undefined && caret>=p.start && caret<=p.end);if(position?.nodeId)onFocus(position.paragraphId,position.nodeId);}}/></div>
+    {notice&&<small role="status">{notice}</small>}
+    <div className="plain-source-input" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))showTools(undefined);}}>
+    {toolsAt&&<div className="selection-actions selected-block-actions" role="group" aria-label="Highlight actions" style={{...toolsAt,position:"absolute",maxWidth:"100%"}} onMouseDown={e=>e.preventDefault()}>
+      {tools.map(([action,label,Icon])=>comparison&&action!=="comment"?null:<button key={action} aria-label={label} title={label+(action==="comment"?" · Ctrl+M":"")} onClick={()=>void act(action)}><Icon size={12}/></button>)}
+      <button title="Copy selection" aria-label="Copy selection" onClick={()=>{const el=input.current;if(el)void navigator.clipboard.writeText(el.value.slice(el.selectionStart,el.selectionEnd)).catch(()=>setNotice("Press Ctrl+C to copy."));}}><Copy size={12}/></button>
+    </div>}<SourceLineNumbers target={input} text={text} start={loaded?1:undefined}/><textarea ref={input} aria-label="Plain LaTeX source" wrap="soft" style={{fontSize:15*zoom}} spellCheck={false} readOnly={!loaded || readOnly} value={text}
+    onPointerDown={()=>{pointer.current=true;showTools(undefined);setNotice("");}}
+    onPointerUp={e=>{pointer.current=false;locate(e.clientX,e.clientY);}}
+    onPointerCancel={()=>{pointer.current=false;}}
+    onScroll={()=>showTools(undefined)}
+    onKeyDown={e=>{if(e.key==="Escape")showTools(undefined);if(onAction&&isNewCommentShortcut(e)){e.preventDefault();void act("comment");}}}
+    onKeyUp={e=>{if(e.shiftKey||((e.ctrlKey||e.metaKey)&&e.key==="a"))locate();}}
+    onChange={event=>{showTools(undefined);setNotice("");draft.current=event.target.value;setText(draft.current);keep(draft.current);}} onSelect={()=>{if(input.current?.selectionStart===input.current?.selectionEnd)showTools(undefined);if(draft.current!==baseline.current?.source)return;const caret=input.current?.selectionStart,position=baseline.current?.positions.find(p=>caret!==undefined && caret>=p.start && caret<=p.end);if(position?.nodeId)onFocus(position.paragraphId,position.nodeId);}}/></div>
   </div>;
 }

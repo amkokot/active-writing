@@ -394,7 +394,7 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
        {preview&&edit?.side!==k&&<div className="comparison-copy current-preview"><PdfDifferences.Provider value={previewHighlights}><ComparisonPdf darkPdf={darkPdf} title="Current manuscript" cache={cache} version={version} initialPage={preview.page} request={{projectId,file:initial,key:"current",digest:preview.digest}}/></PdfDifferences.Provider></div>}
        {edit?.side===k&&<div className="compare-edit">
          <PlainSourceEditor comparison={edit.hit} document={paper} file={initial} flushRef={flush}
-         jump={{sequence:edit.sequence}} readOnly={leaving} onClose={back} onFile={async()=>{}} onFocus={()=>{}}
+         jump={{sequence:edit.sequence}} readOnly={leaving} onCompareComment={()=>void startComment()} onFile={async()=>{}} onFocus={()=>{}}
          onSaved={(after,reason)=>{setUpdated(true);onSaved(after,reason);setCommentNote("")}}/>
          {comment&&<div className="compare-comment">
            <div><span>{comment.length>1?comment.length+" passages":comment[0].review?.kind==="comment"?comment[0].review.quote:"Comment"}</span><button onClick={cancelComment}>Cancel</button></div>

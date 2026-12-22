@@ -10,6 +10,32 @@ import { collaborationPages } from "./collaboratorExport.ts";
 import type { ManuscriptNode } from "../src/types.ts";
 import { makeCommandReviewComment } from "../src/review.ts";
 
+test("section navigation numbers appendices across included files and ignores starred headings", async () => {
+  const workspace = await mkdtemp(path.join(process.cwd(), ".paperfocus/trials/appendix-navigation-"));
+  const root = path.join(workspace, "paper"); await mkdir(root);
+  await writeFile(path.join(root,"main.tex"), String.raw`\documentclass{article}
+\begin{document}
+\section{First}
+Text.
+\section*{Interlude}
+Text.
+\section{Second}
+Text.
+\appendix
+\input{appendix}
+\end{document}`);
+  await writeFile(path.join(root,"appendix.tex"),String.raw`\section{Details}
+Text.
+\subsection{Calculation}
+Text.
+\section{More}
+Text.`);
+  const project=await registerProject(workspace,root);
+  const parsed=await parseProject(workspace,project.id);
+  assert.deepEqual(parsed.nodes.filter(n=>!n.environment).map(n=>[n.title,n.number]),
+    [["First","1"],["Interlude",undefined],["Second","2"],["Details","A"],["Calculation","A.1"],["More","B"]]);
+});
+
 test("title navigation stays in the main editor and special views leave the sidebar",async()=>{
   const app=await readFile('src/App.tsx','utf8'),manuscript=await readFile('src/components/Manuscript.tsx','utf8'),outline=await readFile('src/components/Outline.tsx','utf8');
   assert.doesNotMatch(app,/<nav[^>]*aria-label="Manuscript view"/);

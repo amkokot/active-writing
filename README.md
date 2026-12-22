@@ -1,5 +1,15 @@
 # Active Writing
 
+The contents sidebar starts with sections. Expand branches to reach subsections,
+or use **Contents detail** to show subsections or all entries. Press **Ctrl+K**,
+enter a section number such as 2, A or A.1, or part of its title, then press Enter.
+Standard appendix numbering follows literal section commands across included
+files. Custom numbering macros may differ from the PDF.
+
+The main toolbar's **Plain TeX** toggle opens the complete source and returns to
+passage editing. Selection tools remain available in that source view.
+
+
 A local LaTeX editor with a research notebook beside it. Work through a section,
 review comments beside successive drafts, and save experiments close to the text
 they explain. Ordinary `.tex` files stay usable in Overleaf and other editors.

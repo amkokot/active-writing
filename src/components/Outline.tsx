@@ -18,7 +18,7 @@ import type {
 } from "../types";
 import { outlineRows } from "../workspaceTools";
 import { sectionHeadingLevel } from "../headingHierarchy";
-import { memo, useRef } from "react";
+import { memo, useRef, useState, useEffect } from "react";
 import type { CSSProperties } from "react";
 
 interface OutlineProps {
@@ -72,6 +72,19 @@ function OutlineView({
   onCycleProgress,
   onSelectTheme,
 }: OutlineProps) {
+  const [detail,setDetail]=useState(()=>{try{return localStorage.getItem("aw.outline.detail")||"sections"}catch{return "sections"}});
+  const [expanded,setExpanded]=useState<string[]>([]);
+  function chooseDetail(value:string){
+    setDetail(value);setExpanded([]);try{localStorage.setItem("aw.outline.detail",value)}catch{/* session only */}
+  }
+  useEffect(()=>{
+    if(detail==="all"||lens!=="paper")return;
+    const node=nodes.find(n=>n.id===activeNodeId);
+    if(!node||sectionHeadingLevel(node)===undefined||!node.parentId)return;
+    const ancestors=new Set<string>();
+    for(let id:string|undefined=node.parentId;id&&!ancestors.has(id);id=nodes.find(n=>n.id===id)?.parentId)ancestors.add(id);
+    setExpanded(prev=>[...prev.filter(id=>!ancestors.has(id)),...nodes.filter(n=>ancestors.has(n.id)&&(detail==="sections"||n.depth>0)).map(n=>n.id)]);
+  },[activeNodeId,lens]);
   const progressAnchor=useRef<string | undefined>(undefined);
   if (lens === "themes") {
     return (
@@ -103,7 +116,10 @@ function OutlineView({
     );
   }
 
-  const displayedNodes = outlineRows(nodes, lens, collapsedNodeIds).filter(row=>!onTitle || row.node.id!=="document");
+  const compact=lens==="paper" && detail!=="all";
+  const outlineNodes=compact?nodes.filter(n=>sectionHeadingLevel(n)!==undefined):nodes;
+  const folded=compact?outlineNodes.filter(n=>(n.depth>=(detail==="sections"?0:1))!==expanded.includes(n.id)).map(n=>n.id):collapsedNodeIds;
+  const displayedNodes = outlineRows(outlineNodes, lens, folded).filter(row=>!onTitle || row.node.id!=="document");
   const visibleIds = new Set(displayedNodes.map(({ node }) => node.id));
   const visited = new Set<string>();
   let railCurrent = nodes.find(node => node.id === activeNodeId);
@@ -116,7 +132,8 @@ function OutlineView({
     <div className="outline-body">
       <div className="outline-caption">
         <span>{lens === "proofs" ? "Results & proofs" : "Contents"}</span>
-        <details className="outline-progress-menu"><summary aria-label="Section checkmarks" title="Contents actions"><MoreHorizontal size={14}/></summary><div><button aria-label="Collapse contents branches" onClick={onFold}>Fold branches</button>{onSetProgress && <><button onClick={()=>onSetProgress(displayedNodes.map(row=>row.node.id),true)}>Mark shown done</button><button onClick={()=>onSetProgress(nodes.filter(node=>node.id!=="document").map(node=>node.id),true)}>Mark all done</button><button onClick={()=>onSetProgress(nodes.map(node=>node.id),false)}>Clear all marks</button><small>Shift-click a checkmark to mark a range.</small></>}</div></details>
+        {lens==="paper"&&<select aria-label="Contents detail" value={detail} onChange={e=>chooseDetail(e.target.value)}><option value="sections">Sections</option><option value="subsections">Subsections</option><option value="all">All entries</option></select>}
+        <details className="outline-progress-menu"><summary aria-label="Section checkmarks" title="Contents actions"><MoreHorizontal size={14}/></summary><div><button aria-label="Collapse contents branches" onClick={()=>compact?chooseDetail("sections"):onFold()}>Fold branches</button>{onSetProgress && <><button onClick={()=>onSetProgress(displayedNodes.map(row=>row.node.id),true)}>Mark shown done</button><button onClick={()=>onSetProgress(nodes.filter(node=>node.id!=="document").map(node=>node.id),true)}>Mark all done</button><button onClick={()=>onSetProgress(nodes.map(node=>node.id),false)}>Clear all marks</button><small>Shift-click a checkmark to mark a range.</small></>}</div></details>
       </div>
       {onTitle && <button className="outline-preamble" aria-label="Edit document title" title="Edit the title in the main source pane" onClick={onTitle}><span className="outline-full-label">Title</span><span className="outline-rail-label" aria-hidden="true">T</span></button>}
       {onPreamble && <button className="outline-preamble" aria-label="Edit preamble" title="Preamble · document settings and theorem declarations" onClick={onPreamble}><span className="outline-full-label">Preamble</span><span className="outline-rail-label" aria-hidden="true">P</span></button>}
@@ -135,12 +152,12 @@ function OutlineView({
             data-heading-level={sectionHeadingLevel(node)}
             key={node.id}
           >
-            {expandable ? <button className="outline-disclosure" aria-label={`${collapsedNodeIds.includes(node.id) ? "Expand" : "Collapse"} ${label}`} aria-expanded={!collapsedNodeIds.includes(node.id)} onClick={() => onToggleCollapsed(node.id)}>
-              {collapsedNodeIds.includes(node.id) ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+            {expandable ? <button className="outline-disclosure" aria-label={`${folded.includes(node.id) ? "Expand" : "Collapse"} ${label}`} aria-expanded={!folded.includes(node.id)} onClick={() => compact?setExpanded(ids=>ids.includes(node.id)?ids.filter(id=>id!==node.id):[...ids,node.id]):onToggleCollapsed(node.id)}>
+              {folded.includes(node.id) ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
             </button> : <span className="outline-disclosure-spacer" />}
             <button className="outline-label" aria-label={label} aria-current={current ? "location" : undefined} onClick={() => onSelectNode(node.id)} title={label}>
               <span className="outline-full-label">{label}</span>
-              <span className="outline-rail-label" aria-hidden="true">{node.number ?? index + 1}</span>
+              <span className="outline-rail-label" aria-hidden="true">{node.number ?? (compact?"–":index + 1)}</span>
               {draftCount > 0 && <small>{draftCount} draft{draftCount > 1 ? "s" : ""}</small>}
             </button>
             <button
