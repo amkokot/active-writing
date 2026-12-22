@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { monitorAge, monitorProgress, type MonitoredExperiment } from "../experimentMonitor";
 
 interface MonitorRun extends MonitoredExperiment {projectId?:string;projectName?:string;projectUrl?:string;openLinked?:boolean}
@@ -43,8 +43,8 @@ export function ExperimentMonitor({ projectId, onNotebook }: { projectId: string
   const active=runs.filter(run=>run.status==='working'),finished=runs.filter(run=>run.status!=='working');
   const runKey=(run:MonitorRun)=>`${run.projectId??projectId}:${run.location}:${run.id}`;
   return <section className="experiment-monitor" aria-label="Experiment monitor">
-    <header><span><Activity size={16}/>Experiments</span><select aria-label="Filter experiments by project" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All projects</option><option value="current">This project</option>{snapshot?.projects?.filter(p=>p.id!==projectId).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button><button aria-label="Refresh experiment progress" title="Refresh progress" onClick={() => refresh.current()}><RefreshCw size={14}/></button></header>
-    <p className="monitor-caption">Latest saved reports. Desktop runs reflect the most recent sync; silence does not mean a run failed.</p>
+    <header><span>Experiments</span><select aria-label="Filter experiments by project" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All projects</option><option value="current">This project</option>{snapshot?.projects?.filter(p=>p.id!==projectId).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select><button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button><button aria-label="Refresh experiment progress" title="Refresh progress" onClick={() => refresh.current()}><RefreshCw size={14}/></button></header>
+    <p className="monitor-caption">Desktop results update on sync.</p>
     {error && <p role="status">{error} Previous reports stay visible.</p>}
     {!snapshot && !error && <p>Loading progress…</p>}
     {snapshot && !runs.length && <div className="monitor-empty"><h3>{snapshot.runs.length ? "No matching runs" : "No experiments reported yet"}</h3><p>Notebook runs appear here automatically. Standalone simulations can use the small Python helper below.</p></div>}

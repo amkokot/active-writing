@@ -7,8 +7,9 @@ import {repositoryRoot} from "./projectGit.ts";
 import {allowedGitFile,gitReadingMappings,savedGitBinding} from "./projectGitBinding.ts";
 import {guardedTarget,saveGuardedFile} from "./guardedFile.ts";
 import {readSyncBytes} from "./deviceSync.ts";
+import {passOrigin,type Origin} from "./passOrigin.ts";
 
-export type Original={file:string;source:string;at:number;author:string;commit?:string;gitPath?:string};
+export type Original={file:string;source:string;at:number;author:string;commit?:string;gitPath?:string;tracked?:boolean;origin?:Origin};
 const size=8*1024*1024;
 function directory(id:string,file:string){
  if(!/^[\w-]+$/.test(id)||!file.endsWith(".tex"))throw Error("Invalid manuscript.");
@@ -43,12 +44,12 @@ export async function originals(home:string,id:string,file:string){
  for(const n of names){
    if(!/^[a-f0-9]{64}\.json$/.test(n))continue;
    const key=n.slice(0,-5);
-   const {at,author,commit}=await readOriginal(home,id,file,key);
-   rows.push({file,at,author,commit,key:"saved-"+key});
+   const {at,author,commit,tracked,source,origin}=await readOriginal(home,id,file,key);
+   rows.push({file,at,author,commit,tracked,origin,digest:hash(source),key:"saved-"+key});
  }
  return rows.sort((a,b)=>b.at-a.at);
 }
-export async function gitOriginal(home:string,id:string,file:string,explicit?:{commit:string;gitPath:string}):Promise<Original|undefined>{
+export async function gitOriginal(home:string,id:string,file:string,explicit?:{commit:string;gitPath:string},tracked=false):Promise<Original|undefined>{
  const {root}=await getProject(home,id);
  if(!file.endsWith(".tex")||!(await projectFiles(root)).includes(file))return;
  const repo=await repositoryRoot(home,id),binding=await savedGitBinding(home,id);
@@ -66,16 +67,38 @@ export async function gitOriginal(home:string,id:string,file:string,explicit?:{c
  if(!gitPath||!gitPath.endsWith(".tex")||!allowedGitFile(gitPath,binding?.allow_paths))return;
  if(explicit&&!/^[a-f0-9]{40}$/.test(explicit.commit))throw Error("Use a full commit ID.");
  const identity=async(k:string)=>(await git("config","--get",k).catch(()=>Buffer.alloc(0))).toString().trim().toLowerCase();
- const email=await identity("user.email"),name=await identity("user.name");
- if(!explicit&&!email&&!name)return;
- const history=(await git("log","-100","--format=%H%x00%at%x00%an%x00%ae",explicit?.commit??"HEAD","--",gitPath)).toString().trim().split("\n");
+ let tip=explicit?.commit??"HEAD";
+ if(tracked){
+   // Only the already fetched branch. Comparing never fetches or merges.
+   const branch=(await git("branch","--show-current")).toString().trim();
+   if(!branch)return;
+   const remote=await identity("branch."+branch+".remote")||"origin";
+   if(!/^[a-z0-9][a-z0-9_.-]*$/i.test(remote))return;
+   const url=(await git("remote","get-url",remote)).toString().trim();
+   if(!/^(?:https:\/\/github\.com\/|git@github\.com:)[\w.-]+\/[\w.-]+$/.test(url))return;
+   tip="refs/remotes/"+remote+"/"+branch;
+ }
+ const email=tracked?"":await identity("user.email"),name=tracked?"":await identity("user.name");
+ if(!tracked&&!explicit&&!email&&!name)return;
+ const history=(await git("log",tracked?"-1":"-100","--format=%H%x00%ct%x00%an%x00%ae%x00%B%x00",tip,"--",gitPath)).toString().split("\0\n");
+ let fallback:Original|undefined,lookups=0;
  for(const line of history){
-   const [commit,date,author,mail]=line.split("\0");
-   if(!author||(!explicit&&(email&&mail?.toLowerCase()===email||name&&author.toLowerCase()===name)))continue;
+   const [commit,date,author,mail,message]=line.split("\0");
+   if(!author||!/^\w{40}$/.test(commit))continue;
+   const self=email&&mail?.toLowerCase()===email||name&&author.toLowerCase()===name;
+   if(!explicit&&self&&passOrigin(message,[])!=="human")continue;
+   if(++lookups>8)break;
+   const relay=(await git("diff-tree","--root","--no-commit-id","-r","--diff-filter=A","--name-only",commit,"--","aw/updates/agent")).toString().split("\n");
+   const origin=passOrigin(message,relay);
+   const automated=origin!=="human"&&origin!=="unknown";
+   if(!explicit&&!tracked&&automated&&fallback)continue;
    const ref=(explicit?.commit??commit)+":"+gitPath;
    if(!/^100(644|755) blob /.test((await git("ls-tree",explicit?.commit??commit,"--",gitPath)).toString()))return;
    const bytes=await git("cat-file","blob",ref);
    const source=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
-   return checked({file,source,author,commit:explicit?.commit??commit,gitPath,at:Number(date)*1000},file);
+   const copy=checked({file,source,author,commit:explicit?.commit??commit,gitPath,at:Number(date)*1000,...(tracked?{tracked:true}:{}),...(origin==="unknown"?{}:{origin})},file);
+   if(explicit||tracked||!automated)return copy;
+   fallback=copy;
  }
+ return fallback;
 }

@@ -148,7 +148,7 @@ export function placeWritingDraft(state: AppState, document: ProjectDocument, id
   validateWritingText(w.draftText);
   const p = writingTarget(task, document, state.paragraphEdits);
   if (!p) throw new Error("The target changed or is ambiguous. Keep this proposal and request a fresh round; no location was guessed.");
-  if (writingLocks(state.attentionTasks, document, state.paragraphEdits).has(p.id)) throw new Error("This paragraph was locked by human review. Unlock it explicitly before trying another draft.");
+  if (writingLocks(state.attentionTasks, document, state.paragraphEdits).has(p.id)) throw new Error("This paragraph was locked during review. Unlock it explicitly before trying another draft.");
   const before = state.paragraphEdits[p.id] ?? p.text, text = w.draftText.trim();
   const next = w.action === "replace" ? text : w.action === "before" ? `${text}\n\n${before}` : `${before}\n\n${text}`;
   const start = w.action === "after" ? before.length + 2 : 0;

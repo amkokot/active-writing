@@ -9,14 +9,39 @@
     content="default-src 'none'; img-src data:; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
   />
   <title>Research inbox</title>
+  <script>
+    (() => {
+      const key="active-writing.chrome.v1";
+      function apply(theme){
+        document.documentElement.dataset.theme=theme==="dark"?"dark":"light";
+      }
+      function restore(){
+        try {
+          if(parent!==window&&parent.location.origin===location.origin){
+            apply(parent.document.documentElement.dataset.theme);return;
+          }
+          apply(JSON.parse(localStorage.getItem(key)||"null")?.theme);
+        } catch { apply("light"); }
+      }
+      restore();
+      window.addEventListener("storage",event=>{if(event.key===key||event.key===null)restore()});
+      window.addEventListener("message",event=>{
+        if(parent!==window&&event.source===parent&&event.origin===location.origin
+          &&event.data?.type==="aw-theme"&&["light","dark"].includes(event.data.theme))apply(event.data.theme);
+      });
+    })();
+  </script>
   <style>
+    :root{color-scheme:light;--inbox-0:#f6f7f4;--inbox-1:#203530;--inbox-2:#50665e;--inbox-3:#d5dfd9;--inbox-4:white;--inbox-5:#cad7d0;--inbox-6:#e8f2ed;--inbox-7:#12634e;--inbox-8:#bfcec6;--inbox-9:#16805f;--inbox-10:#88420f;--inbox-11:#f5f7f6;--inbox-12:#1b332f;--inbox-13:#386858;--inbox-14:#e2eee8;--inbox-15:#175741;--inbox-16:#fff0d9;--inbox-17:#814214;--inbox-18:#14322605;--inbox-19:#48625a;--inbox-20:#d6e0d9;--inbox-21:#254e42;--inbox-22:#e3f1ea;--inbox-23:#fff1df;--inbox-24:#dae3de;--inbox-25:#edf1fb;--inbox-26:#d2dbee;--inbox-27:#243c60;--inbox-28:#355887;--inbox-29:#49675d;--inbox-30:#4d9887;--inbox-31:#e1e7e4;--inbox-32:#4075c4;--inbox-33:#f4f7fc;--inbox-34:#202b3e;--inbox-35:#335dad;--inbox-36:#dfe5ef;--inbox-37:#19344a05;--inbox-38:#2456a2;--inbox-39:#d6dfea;--inbox-40:#155bc0;--inbox-41:#f1f5fb;--inbox-42:#eaf1fb;--inbox-43:#2457a6;--inbox-44:#dee5ee;--inbox-45:#f7f9fc;--inbox-46:#3476cf;--inbox-47:#1f406722;--inbox-48:#40516a;--inbox-49:#5a6c85;--inbox-50:#12213a;--inbox-51:#2274db;--inbox-52:#006149;--inbox-53:#d6f4eb;--inbox-54:#6534a3;--inbox-55:#eee3fc;--inbox-56:#1f55a2;--inbox-57:#eff5ff;--inbox-58:#e8edf5;--inbox-59:#546782;--inbox-60:#e0e6ef;--inbox-61:#435875;--inbox-62:#dce9ff;--inbox-63:#154e9e;--inbox-64:#b6c8e4;}
+    :root[data-theme="dark"]{color-scheme:dark;--inbox-0:#202228;--inbox-1:#e7e5e0;--inbox-2:#b0ada7;--inbox-3:#41444e;--inbox-4:#24262b;--inbox-5:#41444e;--inbox-6:#283a31;--inbox-7:#9bc7ac;--inbox-8:#41444e;--inbox-9:#9bc7ac;--inbox-10:#dfbc7f;--inbox-11:#202228;--inbox-12:#e7e5e0;--inbox-13:#9bc7ac;--inbox-14:#283a31;--inbox-15:#9bc7ac;--inbox-16:#3d3326;--inbox-17:#dfbc7f;--inbox-18:#0002;--inbox-19:#b0ada7;--inbox-20:#41444e;--inbox-21:#9bc7ac;--inbox-22:#283a31;--inbox-23:#3d3326;--inbox-24:#41444e;--inbox-25:#293344;--inbox-26:#41444e;--inbox-27:#b4cef2;--inbox-28:#b4cef2;--inbox-29:#b0ada7;--inbox-30:#9bc7ac;--inbox-31:#41444e;--inbox-32:#a7c8fa;--inbox-33:#202228;--inbox-34:#e7e5e0;--inbox-35:#a7c8fa;--inbox-36:#41444e;--inbox-37:#0002;--inbox-38:#a7c8fa;--inbox-39:#41444e;--inbox-40:#a7c8fa;--inbox-41:#292c34;--inbox-42:#293344;--inbox-43:#a7c8fa;--inbox-44:#41444e;--inbox-45:#22252c;--inbox-46:#a7c8fa;--inbox-47:#0004;--inbox-48:#b0ada7;--inbox-49:#b0ada7;--inbox-50:#f2f0eb;--inbox-51:#a7c8fa;--inbox-52:#9bc7ac;--inbox-53:#283a31;--inbox-54:#cdb7ed;--inbox-55:#343048;--inbox-56:#a7c8fa;--inbox-57:#293344;--inbox-58:#41444e;--inbox-59:#b0ada7;--inbox-60:#41444e;--inbox-61:#b0ada7;--inbox-62:#293344;--inbox-63:#a7c8fa;--inbox-64:#41444e;}
+
     * {
       box-sizing: border-box;
     }
     body {
       margin: 0;
-      background: #f6f7f4;
-      color: #203530;
+      background: var(--inbox-0);
+      color: var(--inbox-1);
       font:
         15px/1.5 system-ui,
         sans-serif;
@@ -43,7 +68,7 @@
     }
     small,
     .hint {
-      color: #50665e;
+      color: var(--inbox-2);
       font-size: 13px;
     }
     article,
@@ -51,9 +76,9 @@
     .panel {
       padding: 21px;
       margin: 14px 0;
-      border: 1px solid #d5dfd9;
+      border: 1px solid var(--inbox-3);
       border-radius: 14px;
-      background: white;
+      background: var(--inbox-4);
       overflow-wrap: anywhere;
     }
     button,
@@ -71,18 +96,18 @@
       font-size: 14px;
     }
     button {
-      background: white;
-      border: 1px solid #cad7d0;
+      background: var(--inbox-4);
+      border: 1px solid var(--inbox-5);
       padding: 8px 13px;
       border-radius: 8px;
     }
     button:hover {
-      background: #e8f2ed;
+      background: var(--inbox-6);
     }
     button.primary {
-      color: white;
-      background: #12634e;
-      border-color: #12634e;
+      color: var(--inbox-4);
+      background: var(--inbox-7);
+      border-color: var(--inbox-7);
     }
     button:disabled {
       opacity: 0.55;
@@ -92,10 +117,10 @@
     select {
       width: 100%;
       margin: 4px 0 12px;
-      border: 1px solid #bfcec6;
+      border: 1px solid var(--inbox-8);
       padding: 10px;
       border-radius: 7px;
-      background: white;
+      background: var(--inbox-4);
     }
     .row {
       display: flex;
@@ -107,7 +132,7 @@
       justify-content: space-between;
     }
     article.unread {
-      border-left: 4px solid #16805f;
+      border-left: 4px solid var(--inbox-9);
     }
     article p {
       white-space: pre-wrap;
@@ -117,7 +142,7 @@
       margin-bottom: 8px;
     }
     #status {
-      color: #88420f;
+      color: var(--inbox-10);
     }
     #preview {
       white-space: pre-wrap;
@@ -131,8 +156,8 @@
       display: none !important;
     }
     body {
-      background: #f5f7f6;
-      color: #1b332f;
+      background: var(--inbox-11);
+      color: var(--inbox-12);
     }
     main {
       max-width: 780px;
@@ -149,7 +174,7 @@
         serif;
     }
     .kicker {
-      color: #386858;
+      color: var(--inbox-13);
       letter-spacing: 1.75px;
       font-size: 10px;
       font-weight: 750;
@@ -162,20 +187,20 @@
     .pill {
       display: inline-block;
       border-radius: 20px;
-      background: #e2eee8;
-      color: #175741;
+      background: var(--inbox-14);
+      color: var(--inbox-15);
       font: 600 12px system-ui;
       padding: 5px 10px;
     }
     .decision,
     .correction {
-      background: #fff0d9;
-      color: #814214;
+      background: var(--inbox-16);
+      color: var(--inbox-17);
     }
     article {
       border-radius: 12px;
       padding: 20px;
-      box-shadow: 0 2px 6px #14322605;
+      box-shadow: 0 2px 6px var(--inbox-18);
     }
     article p {
       line-height: 1.6;
@@ -190,14 +215,14 @@
     .quiet {
       border-color: transparent;
       background: transparent;
-      color: #48625a;
+      color: var(--inbox-19);
     }
     #where {
       font-weight: 650;
       overflow-wrap: anywhere;
     }
     #bar {
-      border-top: 1px solid #d6e0d9;
+      border-top: 1px solid var(--inbox-20);
       padding: 12px 0 6px;
     }
     #bar button {
@@ -209,8 +234,8 @@
       gap: 4px;
     }
     #filters button[aria-pressed="true"] {
-      color: white;
-      background: #254e42;
+      color: var(--inbox-4);
+      background: var(--inbox-21);
     }
     #filter {
       margin: 0 0 0 auto;
@@ -229,12 +254,12 @@
     #status:not(:empty),
     #context:not(:empty) {
       border-radius: 10px;
-      background: #e3f1ea;
+      background: var(--inbox-22);
       padding: 12px 14px;
       margin: 12px 0;
     }
     #status:not(:empty) {
-      background: #fff1df;
+      background: var(--inbox-23);
     }
     #context {
       white-space: pre-wrap;
@@ -245,7 +270,7 @@
       margin: 12px 0 0;
     }
     #setup details {
-      border-top: 1px solid #dae3de;
+      border-top: 1px solid var(--inbox-24);
       padding-top: 14px;
       margin-top: 18px;
     }
@@ -261,16 +286,16 @@
       margin: 8px 0 16px;
     }
     #revisions.changed {
-      background: #edf1fb;
-      border: 1px solid #d2dbee;
+      background: var(--inbox-25);
+      border: 1px solid var(--inbox-26);
       border-radius: 12px;
       padding: 15px;
-      color: #243c60;
+      color: var(--inbox-27);
       overflow-wrap: anywhere;
     }
     #revisions a {
       font-size: 13px;
-      color: #355887;
+      color: var(--inbox-28);
     }
     #revisions ul {
       margin: 8px 0 12px;
@@ -292,16 +317,16 @@
       font-weight: 550;
     }
     #items details {
-      border-top: 1px solid #dae3de;
+      border-top: 1px solid var(--inbox-24);
       padding-top: 12px;
       margin: 12px 0;
     }
     #items summary {
       font-size: 13px;
-      color: #49675d;
+      color: var(--inbox-29);
     }
     :focus-visible {
-      outline: 3px solid #4d9887;
+      outline: 3px solid var(--inbox-30);
       outline-offset: 3px;
     }
     @media (max-width: 500px) {
@@ -329,8 +354,8 @@
     #watcher {
       padding: 16px 18px;
       margin: 12px 0;
-      background: white;
-      border: 1px solid #d5dfd9;
+      background: var(--inbox-4);
+      border: 1px solid var(--inbox-3);
       border-radius: 12px;
       overflow-wrap: anywhere;
     }
@@ -340,16 +365,16 @@
       border: none;
     }
     #watcher summary {
-      color: #175741;
+      color: var(--inbox-15);
       font-size: 14px;
     }
     #watcher .watchRow {
-      border-top: 1px solid #e1e7e4;
+      border-top: 1px solid var(--inbox-31);
       margin-top: 12px;
       padding-top: 12px;
     }
     #watcher .watchRow.fresh {
-      border-left: 3px solid #4075c4;
+      border-left: 3px solid var(--inbox-32);
       padding-left: 13px;
     }
     #watcher .watchRow p {
@@ -365,7 +390,7 @@
       font-size: 14px;
     }
     #watcher .watchRow a {
-      color: #355887;
+      color: var(--inbox-28);
     }
     #watcher #watchInput {
       margin-top: 12px;
@@ -385,8 +410,8 @@
       margin-top: 8px;
     }
     body {
-      background: #f4f7fc;
-      color: #202b3e;
+      background: var(--inbox-33);
+      color: var(--inbox-34);
       font-family: system-ui, sans-serif;
     }
     main {
@@ -402,26 +427,26 @@
       margin-bottom: 20px;
     }
     .kicker {
-      color: #335dad;
+      color: var(--inbox-35);
     }
     #watcher {
-      border: 1px solid #dfe5ef;
+      border: 1px solid var(--inbox-36);
       padding: 0;
       border-radius: 18px;
       overflow: hidden;
-      box-shadow: 0 2px 6px #19344a05;
+      box-shadow: 0 2px 6px var(--inbox-37);
     }
     #watcher summary,
     #watcher a {
-      color: #2456a2;
+      color: var(--inbox-38);
     }
     #watcher button {
-      border-color: #d6dfea;
+      border-color: var(--inbox-39);
       border-radius: 18px;
     }
     button.primary {
-      background: #155bc0;
-      border-color: #155bc0;
+      background: var(--inbox-40);
+      border-color: var(--inbox-40);
     }
     .mailHead,
     #mailTools,
@@ -441,33 +466,33 @@
       width: 100%;
       margin: 0;
       min-width: 0;
-      background: #f1f5fb;
+      background: var(--inbox-41);
       border-color: transparent;
       border-radius: 24px;
       font: 14px system-ui;
       padding: 10px 14px;
     }
     #watcher #mailSearch {
-      background: #eaf1fb;
+      background: var(--inbox-42);
     }
     #mailCount {
       font-size: 12px;
-      color: #2457a6;
+      color: var(--inbox-43);
     }
     #watcher .mail {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 92px;
       align-items: center;
-      border-top: 1px solid #dee5ee;
-      background: #f7f9fc;
+      border-top: 1px solid var(--inbox-44);
+      background: var(--inbox-45);
     }
     #watcher .new {
-      background: white;
+      background: var(--inbox-4);
     }
     #watcher .mail:hover {
       box-shadow:
-        inset 3px 0 #3476cf,
-        0 1px 5px #1f406722;
+        inset 3px 0 var(--inbox-46),
+        0 1px 5px var(--inbox-47);
       position: relative;
     }
     #watcher .summary {
@@ -482,7 +507,7 @@
       background: transparent;
       padding: 14px 12px 14px 18px;
       font: 14px/1.5 system-ui;
-      color: #40516a;
+      color: var(--inbox-48);
     }
     #watcher .summary:focus-visible {
       outline-offset: -3px;
@@ -515,7 +540,7 @@
     .summary time,
     #watchStatus {
       font-size: 12px;
-      color: #5a6c85;
+      color: var(--inbox-49);
     }
     .summary time {
       text-align: right;
@@ -524,7 +549,7 @@
     .new .summary .title,
     .new .summary time {
       font-weight: 650;
-      color: #12213a;
+      color: var(--inbox-50);
     }
     .dot {
       flex: none;
@@ -533,7 +558,7 @@
       border-radius: 100%;
     }
     .new .dot {
-      background: #2274db;
+      background: var(--inbox-51);
     }
     .tag {
       font: 600 11px/1.6 system-ui;
@@ -541,26 +566,26 @@
       border-radius: 5px;
     }
     .Writing {
-      color: #006149;
-      background: #d6f4eb;
+      color: var(--inbox-52);
+      background: var(--inbox-53);
     }
     .Research {
-      color: #6534a3;
-      background: #eee3fc;
+      color: var(--inbox-54);
+      background: var(--inbox-55);
     }
     #watcher button.seen {
       padding: 6px;
-      color: #1f55a2;
+      color: var(--inbox-56);
       margin-right: 10px;
-      background: #eff5ff;
+      background: var(--inbox-57);
       border: 0;
       font-size: 12px;
     }
     .detail {
       grid-column: 1/-1;
-      background: white;
+      background: var(--inbox-4);
       padding: 18px 34px;
-      border-top: 1px solid #e8edf5;
+      border-top: 1px solid var(--inbox-58);
       font-size: 14px;
     }
     .detail li {
@@ -571,15 +596,15 @@
     .warning {
       padding: 18px 20px;
       display: block;
-      color: #546782;
-      border-top: 1px solid #e0e6ef;
+      color: var(--inbox-59);
+      border-top: 1px solid var(--inbox-60);
     }
     .emptyMail {
       text-align: center;
       padding: 36px 12px;
     }
     .manageBar {
-      border-top: 1px solid #dee5ee;
+      border-top: 1px solid var(--inbox-44);
     }
     #watcher details {
       margin: 0;
@@ -599,7 +624,7 @@
     }
     #move {
       font-size: 13px;
-      color: #435875;
+      color: var(--inbox-61);
       margin-top: 16px;
     }
     @media (max-width: 750px) {
@@ -670,25 +695,29 @@
       border: 0;
       border-radius: 20px;
       padding: 8px 16px;
-      color: #40516a;
+      color: var(--inbox-48);
     }
     #mailTabs button[aria-pressed="true"] {
-      background: #dce9ff;
-      color: #154e9e;
+      background: var(--inbox-62);
+      color: var(--inbox-63);
     }
     #mailTabs button:hover {
-      box-shadow: inset 0 0 0 1px #b6c8e4;
+      box-shadow: inset 0 0 0 1px var(--inbox-64);
     }
     #watcher .mailHead h2 {
       font-weight: 550;
     }
-  </style>
+  
+    :root[data-theme="dark"] button.primary,:root[data-theme="dark"] #filters button[aria-pressed="true"],:root[data-theme="dark"] #watcher button.primary {color:#18211c}
+    :focus-visible {outline:2px solid var(--inbox-51);outline-offset:2px}
+</style>
   <main>
     <div class="row spread heading">
       <div>
         <p class="kicker">Collaboration</p>
         <h1>Research inbox</h1>
       </div>
+      <a id="openAwGit" href="/#aw-git" target="_blank" rel="noopener" hidden>Git in Aw ↗</a>
       <button id="newNote" class="primary" hidden>＋ Write a note</button>
     </div>
     <nav id="mailTabs" class="row" hidden aria-label="Inbox views">
@@ -933,7 +962,9 @@
       mailbox = "";
     let shown = 20,
       changed = false;
+    let displayedRevision;
     function revisionPanel(version) {
+      displayedRevision = version;
       const section = el("revisions");
       section.hidden = false;
       section.replaceChildren();
@@ -990,6 +1021,7 @@
           latest,
           action("Mark seen", () => {
             localStorage.setItem(profile("baseline"), current);
+            shareMarkers([revisionId(current)]);
             revisionPanel(version);
             render();
           }),
@@ -1098,6 +1130,7 @@
       lastCheck = Date.now();
       syncLabel();
       render();
+      refreshMarkers();
       message(
         result.invalid ? result.invalid + " invalid records skipped." : "",
       );
@@ -1302,6 +1335,7 @@
           unread = !sent && fresh(n),
           peer = sent ? n.to : n.from;
         const card = text("article", "", unread ? "unread" : "");
+        card.dataset.note=n.key;
         const meta = text("div", "", "row spread notehead");
         const kind = {
           review: "Review requested",
@@ -1334,7 +1368,7 @@
         if (trail.length) {
           const history = document.createElement("details");
           history.dataset.key = n.key;
-          history.open = expanded.has(n.key);
+          history.open = expanded.has(n.key)||!!resumeInbox?.notes?.includes(n.key);
           history.append(
             text("summary", "Related notes (" + trail.length + ")"),
           );
@@ -1364,6 +1398,7 @@
             action(unread ? "Mark read" : "Mark unread", () => {
               if (unread) localStorage.setItem(seen(n), "1");
               else localStorage.removeItem(seen(n));
+              if (remote) shareMarkers([noteId(n)], unread);
               render();
             }),
           );
@@ -1422,6 +1457,7 @@
         );
         target.append(blank);
       }
+      restoreInboxScroll();
     }
     function sourceLink(url) {
       const a = text("a", "Open source ↗");
@@ -1470,6 +1506,54 @@
         .sort();
     const takes = new Map(),
       expanded = new Set();
+    // Keep navigation private to this tab. The same row can move when a
+    // new push arrives above it, so prefer a row anchor over raw pixels.
+    const viewKey=scope+"/view-v1";
+    let resumeInbox,restoreFrame=0;
+    const inboxRows=()=>document.querySelectorAll("#watchRows .summary[data-row],#items article[data-note]");
+    const rowKey=row=>row.dataset.row||row.dataset.note;
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(viewKey)||"null");
+      if(saved&&Array.isArray(saved.expanded)&&Array.isArray(saved.notes)){
+        personalView=saved.personal===true;
+        if(["sent","unread","all"].includes(saved.view))view=saved.view;
+        shown=Math.max(20,Math.min(1000,Number(saved.shown)||20));
+        el("filter").value=saved.filter||"";
+        el("mailSearch").value=saved.search||"";
+        el("mailMode").value=saved.mode||"";
+        el("manage").open=!!saved.manage;
+        saved.expanded.forEach(id=>expanded.add(id));
+        for(const [key,n] of saved.takes||[])if(Number.isInteger(n)&&n>0&&n<=100)takes.set(key,n);
+        resumeInbox=saved;
+      }
+    }catch{/* Browser storage is optional. */}
+    function restoreInboxScroll(){
+      if(!resumeInbox)return;
+      cancelAnimationFrame(restoreFrame);
+      restoreFrame=requestAnimationFrame(()=>{
+        if(!resumeInbox||!innerHeight)return;
+        const row=resumeInbox.anchor&&Array.from(inboxRows()).find(r=>rowKey(r)===resumeInbox.anchor&&r.offsetHeight);
+        window.scrollTo(0,row?scrollY+row.getBoundingClientRect().top-resumeInbox.offset:resumeInbox.top);
+      });
+    }
+    if(resumeInbox){
+      for(const type of ["pointerdown","wheel","keydown","touchstart"])
+        window.addEventListener(type,()=>{resumeInbox=null},{once:true,passive:true,capture:true});
+      window.addEventListener("resize",restoreInboxScroll);
+    }
+    window.addEventListener("pagehide",()=>{
+      if(!innerHeight)return;
+      try{
+        const anchor=Array.from(inboxRows()).find(r=>r.offsetHeight&&r.getBoundingClientRect().bottom>0&&r.getBoundingClientRect().top<innerHeight);
+        sessionStorage.setItem(viewKey,JSON.stringify({
+          personal:personalView,view,shown,filter:el("filter").value,search:el("mailSearch").value,
+          mode:el("mailMode").value,project:el("projectFilter").value,manage:el("manage").open,
+          expanded:[...expanded].slice(-100),takes:[...takes].slice(-100),
+          notes:Array.from(document.querySelectorAll("#items details[open]"),d=>d.dataset.key),
+          top:scrollY,anchor:anchor&&rowKey(anchor),offset:anchor?.getBoundingClientRect().top
+        }));
+      }catch{/* Never block navigation. */}
+    });
     function eventKey(e) {
       return String(e.id || e.after);
     }
@@ -1487,6 +1571,8 @@
     function mark(key, data, e) {
       const item = mailState(key, data);
       if (!item) return;
+      shareMarkers(e ? [updateId(data,eventKey(e))] :
+        [...(data.activityIds || data.events.map(eventKey)).map(id=>updateId(data,id)),cursorId(data)]);
       if (e) {
         e.fresh = false;
         item.read = [...new Set([...(item.read || []), eventKey(e)])].slice(
@@ -1510,13 +1596,93 @@
       saveMail(key, data);
       drawWatches();
     }
+    // Local storage events cover tabs on this port. Other project ports
+    // share only hashed, account-scoped acknowledgements through Aw.
+    const updateId=(d,id)=>JSON.stringify(["event",d.user,d.identity,id]);
+    const cursorId=d=>JSON.stringify(["cursor",d.user,d.identity,!!d.all,d.cursor]);
+    const noteId=n=>JSON.stringify(["note",user,mailbox,n.key]);
+    const revisionId=id=>JSON.stringify(["revision",user,mailbox,id]);
+    const markers=new Map(), hashes=new Map();
+    let lastMarker=0, markerWork=Promise.resolve();
+    function digest(id){
+      if(!hashes.has(id)){
+        if(hashes.size>=4096)hashes.delete(hashes.keys().next().value);
+        hashes.set(id,crypto.subtle.digest("SHA-256",new TextEncoder().encode(id))
+          .then(bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("")));
+      }
+      return hashes.get(id);
+    }
+    async function applyMarkers(){
+      if(!markers.size)return;
+      let redraw=false;
+      for(const [key,data] of activityByRepo){
+        if(!data.events || !(data.gap||data.remainingFresh||data.events.some(e=>e.fresh)))continue;
+        const all=markers.get(await digest(cursorId(data)));
+        const ids=[...data.events.filter(e=>e.fresh).map(eventKey),...(data.hiddenFreshIds||[])];
+        const read=new Set();
+        await Promise.all(ids.map(async id=>{if(all||markers.get(await digest(updateId(data,id))))read.add(id)}));
+        if(activityByRepo.get(key)!==data)continue;
+        const item=mailState(key,data);
+        if(!item)continue;
+        const known=new Set(item.read||[]);
+        if(!all&&![...read].some(id=>!known.has(id)))continue;
+        for(const id of read)known.add(id);
+        for(const row of data.events)if(known.has(eventKey(row)))row.fresh=false;
+        if(all)data.gap=data.remainingFresh=false;
+        else if(data.hiddenFreshIds)data.remainingFresh=data.hiddenFreshIds.some(id=>!known.has(id));
+        item.pending=!!(data.gap||data.remainingFresh||data.events.some(e=>e.fresh));
+        if(item.pending)item.read=[...known].slice(-100);
+        else{item.seen=data.since=data.cursor;delete item.read}
+        localStorage.setItem(key,JSON.stringify(item));
+        saveMail(key,data);
+        redraw=true;
+      }
+      if(redraw)drawWatches();
+      if(!remote)return;
+      const owner=remote,version=displayedRevision;
+      let repaint=false;
+      for(const n of notes){
+        const value=markers.get(await digest(noteId(n)));
+        if(owner!==remote)return;
+        if(value===undefined||!!localStorage.getItem(seen(n))===value)continue;
+        if(value)localStorage.setItem(seen(n),"1");else localStorage.removeItem(seen(n));
+        repaint=true;
+      }
+      if(changed&&version&&markers.get(await digest(revisionId(version.current)))&&version===displayedRevision&&owner===remote){
+        localStorage.setItem(profile("baseline"),version.current);
+        revisionPanel(version);repaint=true;
+      }
+      if(repaint)render();
+    }
+    function shareMarkers(ids,value=true){
+      if(!localApp)return;
+      markerWork=markerWork.then(async()=>{
+        const marks=await Promise.all(ids.map(async id=>[await digest(id),value]));
+        const result=await request({action:"markers",since:lastMarker,marks});
+        for(const row of result.markers){
+          markers.delete(row.id);markers.set(row.id,!!row.seen);lastMarker=row.seq;
+          if(markers.size>4096)markers.delete(markers.keys().next().value);
+        }
+        // Cookies span loopback ports. This wake-up contains no inbox data.
+        if(marks.length)try{document.cookie="awInboxPulse="+crypto.randomUUID()+"; Path=/; Max-Age=30; SameSite=Strict"}catch{}
+        await applyMarkers();
+      }).catch(()=>{/* Standalone and older servers retain per-tab storage. */});
+    }
+    function refreshMarkers(){shareMarkers([])}
+    if(localApp){
+      window.cookieStore?.addEventListener("change",event=>{
+        if(event.changed.some(c=>c.name==="awInboxPulse"))refreshMarkers();
+      });
+      window.addEventListener("focus",refreshMarkers);
+      document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshMarkers()});
+    }
     function drawWatches() {
       for (const key of watchKeys()) if(!activityByRepo.has(key)) restoreMail(key);
       const keys = watchKeys(),
         target = el("watchRows"),
         projects = el("projectFilter"),
         admin = el("watchAdmin");
-      const selected = projects.value;
+      const selected = resumeInbox?.project||projects.value;
       projects.replaceChildren(new Option("All projects", ""));
       target.replaceChildren();
       admin.replaceChildren();
@@ -1603,7 +1769,7 @@
         (a, b) => Date.parse(b.e.at) - Date.parse(a.e.at),
       )) {
         const files = e.files || [],
-          labels = e.labels || [],
+          labels = [...(e.labels || []),...(["human","mixed","agent","agent-linked"].includes(e.origin)?[e.origin]:[])],
           id = key + "/" + eventKey(e);
         if (projects.value && projects.value !== key) continue;
         if (mode === "unread" ? !e.fresh : mode && !labels.includes(mode))
@@ -1754,8 +1920,10 @@
         target.append(older);
       }
       badge(personalCount);
+      restoreInboxScroll();
     }
     el("mailSearch").oninput = drawWatches;
+    if(window===parent && new URLSearchParams(location.search).has("awEditor") && ["localhost","127.0.0.1","[::1]"].includes(location.hostname)) el("openAwGit").hidden=false;
     el("mailMode").onchange = el("projectFilter").onchange = drawWatches;
     el("exportWatches").onclick = () => {
       const repositories = watchKeys().map((key) => {
@@ -1867,6 +2035,7 @@
             if (localStorage.getItem(key) !== raw) continue;
             for (const event of data.events)
               if (item.read?.includes(eventKey(event))) event.fresh = false;
+            if(data.hiddenFreshIds)data.remainingFresh=data.hiddenFreshIds.some(id=>!item.read?.includes(id));
             const pending = !!(
               data.gap ||
               data.remainingFresh ||
@@ -1898,6 +2067,7 @@
         watching = false;
         el("watchRefresh").disabled = false;
         drawWatches();
+        refreshMarkers();
       }
     }
     el("watchForm").onsubmit = async (e) => {
@@ -1950,6 +2120,7 @@
     if (localApp) {
       el("watcher").hidden = false;
       drawWatches();
+      refreshMarkers();
       void checkWatches(true);
       let installing = false;
       async function installWatches() {
@@ -2167,16 +2338,39 @@
         e.source === parent &&
         e.origin === location.origin &&
         (e.data === "refresh-inbox" || e.data === "open-inbox")
-      )
+      ){
+        refreshMarkers();
+        restoreInboxScroll();
         void check();
-    });
-    window.addEventListener("storage", (e) => {
-      if (localApp && e.key?.startsWith(watchPrefix)) {
-        activityByRepo.delete(e.key);
-        drawWatches();
-        void checkWatches(true);
       }
-      if (remote && e.key === profile("baseline")) void check(true);
+    });
+    // The watch position and its cache arrive as separate storage events.
+    // Never start another GitHub check just because the first arrived early.
+    const updatedWatches=new Set();
+    window.addEventListener("storage", (e) => {
+      if (localApp && (e.key?.startsWith(watchPrefix)||e.key?.startsWith(mailCachePrefix))) {
+        const key=e.key.startsWith(watchPrefix)?e.key:e.key.slice(mailCachePrefix.length);
+        if(!updatedWatches.size)setTimeout(()=>{
+          for(const k of updatedWatches){
+            const raw=localStorage.getItem(k);
+            if(!raw){activityByRepo.delete(k);continue}
+            restoreMail(k);
+            const data=activityByRepo.get(k),item=JSON.parse(raw);
+            if(!data?.events||item.user!==data.user||item.identity!==data.identity)continue;
+            if(!item.pending&&item.seen===data.cursor){
+              data.since=item.seen;
+              data.remainingFresh=data.gap=false;
+              for(const row of data.events)row.fresh=false;
+            }else for(const row of data.events)if(item.read?.includes(eventKey(row)))row.fresh=false;
+          }
+          updatedWatches.clear();
+          drawWatches();
+        },40);
+        updatedWatches.add(key);
+      }
+      if (remote && e.key === profile("baseline") && e.newValue===displayedRevision?.current){
+        revisionPanel(displayedRevision);render();
+      }
       if (user && e.key?.startsWith(profile("read/"))) render();
     });
     function compose(n) {
@@ -2377,7 +2571,10 @@
         }
         if (!outgoing.some((n) => n.key === key))
           outgoing.unshift({ ...draft, key });
-        if (replying) localStorage.setItem(seen(replying), "1");
+        if (replying) {
+          localStorage.setItem(seen(replying), "1");
+          if(remote)shareMarkers([noteId(replying)]);
+        }
         draft = null;
         replying = null;
         el("newNote").disabled = false;

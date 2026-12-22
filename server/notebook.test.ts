@@ -171,6 +171,25 @@ test("notebook reconciliation combines independent author, experiment and agent-
   assert.equal(merged[0].study!.turns[0].reply, "Agent deduction"); validateNotebookEntries(merged);
   assert.equal(reconcileNotebook(merged, [remote], notebookSync([remote], 2)).length, 1);
 });
+import { noteParts } from "../src/notebook.ts";
+test("generated phase links stay out of working notes without losing provenance", () => {
+  const header = "Research phase checkpoint; previous phase: http://127.0.0.1:4173/?awProject=test&awPanel=notebook&awNotebook=first\r\nFixed backup: C:\\data folder\\saved";
+  assert.equal(noteParts(header).body,"");
+  assert.equal(noteParts(header).edit(""),header);
+  const updated=noteParts(header).edit("New observations");
+  assert.equal(updated,header+"\r\nNew observations");
+  assert.equal(noteParts(updated).body,"New observations");
+  assert.equal(noteParts(updated).edit("Edited"),header+"\r\nEdited");
+  const own="My link: https://example.org/\nFixed backup: mine";
+  assert.equal(noteParts(own).body,own);
+});
+test("untitled notes use the first line without changing the saved title", () => {
+  const entry = {title:"New question",question:"",notes:"First idea\nMore detail"} as import("../src/types.ts").NotebookEntry;
+  assert.equal(notebookTitle(entry),"First idea");
+  assert.equal(notebookTitle({...entry,question:"Which bound?"}),"Which bound?");
+  assert.equal(notebookTitle({...entry,notes:""}),"Untitled note");
+  assert.equal(entry.title,"New question");
+});
 test("conversation disclosure never removes work; pins merge independently from replies", () => {
   const entry = newNotebookEntry(document, state()); entry.id = "conversation"; entry.question = "A useful question\nMore context";
   assert.equal(notebookTitle(entry), "A useful question");

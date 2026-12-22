@@ -88,7 +88,7 @@ export function studyPacket(entry: NotebookEntry, document: ProjectDocument, act
     `Explanation depth: ${study.depth}. This is independent of model effort.`,
     `Help level: ${studyGuidance[study.guidance ?? "walkthrough"]}. ${guidanceInstructions[study.guidance ?? "walkthrough"]}`,
     local ? "Use only the supplied passages; no browsing or proof verification. Keep each section to one or two short paragraphs."
-      : `External assistant: ${study.handoff?.label?.trim() || "your chosen client"}; requested effort: ${thinkingLevels[entry.effort]}. Choose the actual model/effort there. Not auto-submitted.`,
+      : `External tool: ${study.handoff?.label?.trim() || "your chosen client"}; requested effort: ${thinkingLevels[entry.effort]}. Choose the actual model/effort there. Not auto-submitted.`,
     "", "## Task", tasks[action],
     "For intuition explain the mechanism plainly; for example work through a small concrete case; for derivation spell out intermediate steps. Keep the explanation tied to this approach.",
     "Do not manufacture uncertainty when a valid elementary deduction settles the stated claim. Numerical examples illustrate an argument; they do not establish a universal claim. Identify the actual logical gap, or state that no gap was identified within the supplied argument without claiming formal verification.",
@@ -151,7 +151,7 @@ export function handoffSnapshot(entry: NotebookEntry) {
   const study = studyState(entry);
   return JSON.stringify({ question: entry.question || entry.title, notes: entry.notes, source: notebookExcerpt(entry.source),
     background: study.background, statement: study.benchmark?.statement ?? "", experiments: entry.experimentContext ?? "", comparison: study.benchmark?.phase === "compare" ? study.benchmark.referenceNotes : "", secondLook: secondLookContext(entry),
-    destinationRoute: entry.route, destinationLabel: study.handoff?.label?.trim() || "External assistant" });
+    destinationRoute: entry.route, destinationLabel: study.handoff?.label?.trim() || "External tool" });
 }
 
 /** Existing conversations already hold their history: include only the task and changed context. */
@@ -161,13 +161,13 @@ export function externalStudyPacket(entry: NotebookEntry, document: ProjectDocum
   const current = JSON.parse(handoffSnapshot(entry)) as Record<string, string>;
   const previous = [...study.turns].reverse().find((turn) => turn.handoffSnapshot);
   const latestReply = [...study.turns].reverse().find((turn) => turn.reply.trim());
-  const destinationLabel = study.handoff?.label?.trim() || "External assistant";
+  const destinationLabel = study.handoff?.label?.trim() || "External tool";
   let previousSnapshot: Record<string, string> = {};
   try {
     const parsed = JSON.parse(previous?.handoffSnapshot ?? "{}");
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) previousSnapshot = parsed;
   } catch { /* No reliable prior snapshot: supply current context. */ }
-  const sameDestination = previous?.route === entry.route && (previous.ticket?.label ?? previousSnapshot.destinationLabel ?? "External assistant") === destinationLabel;
+  const sameDestination = previous?.route === entry.route && (previous.ticket?.label ?? previousSnapshot.destinationLabel ?? "External tool") === destinationLabel;
   const prior = sameDestination ? previousSnapshot : {};
   const lines = [ `Continue: ${studyActions[study.action]} · ${entry.title}`, `Question: ${current.question}`,
     `Depth: ${study.depth}; help: ${studyGuidance[study.guidance ?? "walkthrough"]}; requested effort: ${thinkingLevels[entry.effort]}. Choose a suitable model in your client.`,

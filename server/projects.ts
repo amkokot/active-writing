@@ -525,7 +525,7 @@ export async function saveEdits(workspace: string, id: string | undefined, edits
 
 export function publicDocument(parsed: ParsedProject): ProjectDocument {
   const { project, files, rootFiles, slideFiles, nodes, paragraphs, revision, labels, citations, sourceFiles, appearance, structureIssue, environmentOptions } = parsed;
-  return { project, files, rootFiles, slideFiles, nodes, paragraphs, revision, labels, citations, sourceFiles, appearance, structureIssue, environmentOptions };
+  return { project, files, rootFiles, slideFiles, nodes, paragraphs, revision, mainDigest:hash(parsed.sources[project.mainFile]??""), labels, citations, sourceFiles, appearance, structureIssue, environmentOptions };
 }
 
 /** Lazy, revision-bound raw source for the file editor, including the preamble. */

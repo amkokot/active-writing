@@ -2,6 +2,8 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { encode, make, name, type Note } from "./collaboration.ts";
+import {passOrigin} from "./passOrigin.ts";
+import {installation,readPasses,updatePasses,type PassEntry} from "./passIndex.ts";
 
 const branch = "aw-inbox-v1";
 export const inboxPath = "/api/paperfocus/research-inbox";
@@ -224,6 +226,8 @@ async function describePush(
     : [...(writing ? ["Writing"] : []), ...(research ? ["Research"] : [])];
   return {
     subject: subject(message),
+    origin:passOrigin(message,raw.filter((f:any)=>f.status==="added").map((f:any)=>f.filename),
+      !tipOnly&&(!change||change.total_commits===1)),
     files,
     labels,
     partial,
@@ -285,7 +289,7 @@ export async function agentInbox(
   return { repo, rows, invalid, total: files.length };
 }
 
-export async function watchActivity(input: any, api: GitApi = github) {
+export async function watchActivity(input: any, api: GitApi = github, indexHome?:string) {
   const repo = validateRepo(input.repo),
     base = "repos/" + repo;
   const [account, info] = await Promise.all([api("user"), api(base)]);
@@ -319,7 +323,7 @@ export async function watchActivity(input: any, api: GitApi = github) {
   const first = input.seen === undefined;
   const gap =
     !first && index < 0 && (input.seen !== "empty" || items.length === 100);
-  const events = [];
+  const events = [],own=[];
   for (const [position, item] of items.entries()) {
     if (
       ![
@@ -334,7 +338,6 @@ export async function watchActivity(input: any, api: GitApi = github) {
       (!all && item.ref !== "refs/heads/" + branchName) ||
       item.actor?.type === "Bot" ||
       !item.actor?.login ||
-      item.actor.login.toLowerCase() === user ||
       /\[bot\]$/i.test(item.actor.login) ||
       !/^[0-9a-f]{40}$/.test(item.after) ||
       /^0+$/.test(item.after)
@@ -344,7 +347,7 @@ export async function watchActivity(input: any, api: GitApi = github) {
       /^[0-9a-f]{40}$/.test(item.before) && !/^0+$/.test(item.before)
         ? item.before
         : null;
-    events.push({
+    (item.actor.login.toLowerCase()===user?own:events).push({
       id: String(item.id),
       actor: item.actor.login,
       ref: item.ref.slice(11),
@@ -368,7 +371,12 @@ export async function watchActivity(input: any, api: GitApi = github) {
         Number.isInteger(input.take) ? input.take : 3,
       ),
     );
-    const selected = events.slice(0, take);
+    const saved=indexHome?await readPasses(repo,indexHome).catch(()=>undefined):undefined;
+    const prior=saved?.index?.identity===identity&&saved.index.user===user?saved.index.rows:[];
+    // Include own pushes for agent lookup, never for human notifications.
+    const self=indexHome?own.slice(0,3).filter(e=>!prior.some(p=>p.after===e.after&&p.ref===e.ref)):[];
+    const selected = [...events.slice(0, take),...self];
+    const passes:PassEntry[]=[];
     const rows = [];
     for (let i = 0; i < selected.length; i += 3) {
       const page = await Promise.all(
@@ -382,15 +390,21 @@ export async function watchActivity(input: any, api: GitApi = github) {
                 detailsCache.delete(detailsCache.keys().next().value!);
               detailsCache.set(cacheKey, detail);
             }
-            if (detail.agentOnly) return null;
+            if(indexHome)passes.push({after:event.after,before:event.before,ref:event.ref,at:event.at,
+              actor:event.actor,origin:detail.origin,agentOnly:detail.agentOnly,commits:detail.commits,
+              files:detail.files.slice(0,16).map(p=>p.slice(0,200)),
+              partial:detail.partial||detail.tipOnly||detail.files.length>16||detail.files.some(p=>p.length>200)});
+            if (detail.agentOnly||self.includes(event)) return null;
             return { ...event, ...detail, labels: aw ? detail.labels : [] };
           } catch {
+            if(self.includes(event))return null;
             return { ...event, unavailable: true, files: [], labels: [] };
           }
         }),
       );
       rows.push(...page.filter((x) => x !== null));
     }
+    if(indexHome)await updatePasses(indexHome,repo,identity,user,passes).catch(()=>{console.warn("Could not cache local pass history for "+repo)});
     return {
       repo,
       identity,
@@ -401,6 +415,8 @@ export async function watchActivity(input: any, api: GitApi = github) {
       gap,
       aw,
       events: rows,
+      activityIds: events.map(event=>event.id),
+      hiddenFreshIds: events.slice(take).filter(event=>event.fresh).map(event=>event.id),
       more: events.length > take,
       remainingFresh: events.slice(take).some((e) => e.fresh),
     };
@@ -594,8 +610,12 @@ export async function inboxEndpoint(req: IncomingMessage, res: ServerResponse) {
       if (raw.length > 20000) throw Error("Request too large.");
     }
     const input = JSON.parse(raw);
-    const handle = input.action === "watch" ? watchActivity : exchange;
-    res.end(JSON.stringify(await handle(input)));
+    if(input.action==="markers"){
+      const {inboxMarkers}=await import("./inboxMarkers.ts");
+      res.end(JSON.stringify(inboxMarkers(input)));
+      return;
+    }
+    res.end(JSON.stringify(input.action==="watch"?await watchActivity(input,github,installation):await exchange(input)));
   } catch (e) {
     res.writeHead(400).end(JSON.stringify({ error: (e as Error).message }));
   }

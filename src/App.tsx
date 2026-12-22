@@ -18,6 +18,13 @@ import { chromePreferencesKey, loadChromePreferences, saveChromePreferences } fr
 import { useStoredPaneZoom } from "./usePaneZoom";
 import { ToolbarDetails } from "./components/ToolbarDetails";
 import { ManuscriptSwitcher } from "./components/ManuscriptSwitcher";
+import {SourceCompare} from "./components/SourceCompare";
+import {RevisionPane} from "./components/RevisionPane";
+import {PdfCommentAction,pickPdfSelection} from "./components/PdfCommentAction";
+import {pdfComment,type PdfQuote,type PdfHint} from "./pdfComment";
+import {useComparisonScroll} from "./components/ComparisonPages";
+import {capture as capturePane,usePanePosition} from "./panePosition";
+import {PdfDifferences} from "./pdfDifferences";
 import { ResearchCorpusMenu } from './components/ResearchCorpusMenu';
 import { PdfDownload } from "./components/PdfDownload";
 import { SourceZipDownload } from "./components/SourceZipDownload";
@@ -34,12 +41,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Columns2,
+  Columns2, GitCompare,
   Eye,
   FileText,
   FolderOpen,
   ListTree,
-  Link2,
+  Link2, Unlink,
   MessageSquareText,
   Maximize2,
   Scan,
@@ -195,6 +202,7 @@ export default function App() {
   });
   const [editorTextZoom, setEditorTextZoom] = useStoredPaneZoom("editor");
   useEffect(() => { try { saveChromePreferences(chromePreferences, sessionStorage); saveChromePreferences(chromePreferences, localStorage); } catch { /* Appearance remains usable without browser storage. */ } }, [chromePreferences]);
+  const darkPdf = (chromePreferences.pdfTheme === "follow" ? chromePreferences.theme : chromePreferences.pdfTheme) === "dark";
   useLayoutEffect(() => { window.document.documentElement.dataset.theme = chromePreferences.theme; }, [chromePreferences.theme]);
   const [state, setState] = useState<AppState>(() => loadState());
   const latestState = useRef(state);
@@ -278,6 +286,36 @@ export default function App() {
   useReviewPackets(workbenchStorage.ready ? document?.project.id : undefined, state, setState);
   const [replyTaskId, setReplyTaskId] = useState<string>();
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [scrollLocked,setScrollLocked]=useState(true);
+  const [editorLocked,setEditorLocked]=useState(false);
+  const [comparing,setComparing]=useState(false);
+  const [advancedCompare,setAdvancedCompare]=useState(false);
+  const [currentChanges,setCurrentChanges]=useState<React.ContextType<typeof PdfDifferences>>(null);
+  const [compareSaving,setCompareSaving]=useState(false);
+  const reviewWrite=useRef(Promise.resolve());
+  function recordActivity(doc:ProjectDocument|undefined,kind:"edits"|"comments"|"replies",previous?:string){
+    if(!doc?.mainDigest||kind==="edits"&&previous===doc.mainDigest)return;
+    const body=JSON.stringify({projectId:doc.project.id,file:doc.project.mainFile,digest:doc.mainDigest,kind,previous});
+    reviewWrite.current=reviewWrite.current.then(async()=>{
+      const res=await fetch("/api/paperfocus/compare/activity",{method:"POST",headers:{"Content-Type":"application/json"},body,signal:AbortSignal.timeout(8000)});
+      if(!res.ok)throw Error();
+    }).catch(()=>{console.warn("Aw could not record this review checkpoint.")});
+  }
+  function toggleReview(){
+    if(!reviewOpen)openReview();
+    else window.document.querySelector<HTMLButtonElement>(".review-panel .inspector-header button[title*='Esc']")?.click();
+  }
+  async function beginCompare(){
+    if(comparing)return;
+    setCompareSaving(true);
+    try{
+      flushParagraph();
+      const saved=await savePaper();
+      await reviewWrite.current;
+      if(saved.project.id===latestDocument.current?.project.id&&saved.project.mainFile===latestDocument.current.project.mainFile&&latestState.current.destination==="manuscript"){ panePosition.remember();if(state.previewMode==="full")showLatexLayout("split");setComparing(true); }
+    }catch(error){setToast((error as Error).message)}finally{setCompareSaving(false)}
+  }
+  useEffect(()=>{setComparing(false);setAdvancedCompare(false)},[document?.project.id,document?.project.mainFile,state.destination]);
   const [reviewEditing, setReviewEditing] = useState(true);
   const [reviewTaskId, setReviewTaskId] = useState<string>();
   const [reviewBlockId, setReviewBlockId] = useState<string>();
@@ -652,9 +690,59 @@ export default function App() {
     if (reviewOpen || activeRewrite || activeHandoff || latexAssistantOpen || referenceRequest || replyTask || state.destination === "notebook") setWritingOpen(false);
   }, [reviewOpen, activeRewrite, activeHandoff, latexAssistantOpen, referenceRequest, replyTask, state.destination]);
   const commentColumnOpen = reviewOpen && chromePreferences.commentColumn && state.destination === "manuscript";
-  const effectivePreviewMode = state.destination === "notebook" ? "hidden" : phoneWorkspace
+  const effectivePreviewMode = state.destination === "notebook" ? "hidden" : comparing ? (state.previewMode==="split"?"split":"hidden") : phoneWorkspace
     ? phoneView === "source" ? phoneContext ? "split" : "hidden" : "full"
     : inspectorOpen && !commentColumnOpen ? "hidden" : state.previewMode;
+  const panePosition=usePanePosition([state.destination,document?.project.id,document?.project.mainFile].join("/"),
+    (comparing?"compare":effectivePreviewMode==="full"?"read":"edit")+effectivePreviewMode,previewFormat,preambleEditing?"plain":"blocks");
+  const restoredLayout=useRef(false);
+  const linkActive=comparing?scrollLocked:editorLocked;
+  const canLink=effectivePreviewMode==="split"&&(comparing||preambleEditing||(!blockWindow&&!state.turbo.enabled));
+  useComparisonScroll(panePosition.stage,canLink&&!comparing&&editorLocked,"editor");
+  const reloadLayout=useRef(false);
+  useEffect(()=>{
+    if(!document||restoredLayout.current)return;
+    restoredLayout.current=true;
+    try{
+      const saved=JSON.parse(sessionStorage.getItem("aw-tab-layout-v1")??"null");
+      sessionStorage.removeItem("aw-tab-layout-v1");
+      if(!saved||saved.project!==document.project.id||saved.file!==document.project.mainFile||
+        initialWindowRequest&&!hasSavedWindowState(document.project.id))return;
+      reloadLayout.current=(performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming)?.type==="reload";
+      if(state.destination!=="manuscript")return;
+      setEditorLocked(saved.editorLocked===true);
+      setScrollLocked(saved.locked!==false);
+      if(saved.compare&&!state.sourceSaveContinuation&&!Object.keys(state.paragraphEdits).length){
+        if(saved.place?.startsWith("earlier/")&&Number.isFinite(saved.position?.fraction))
+          panePosition.places.current.set(saved.place,saved.position);
+        setComparing(true);
+      }
+    }catch{/* Navigation state never blocks opening the paper. */}
+  },[document]);
+  useEffect(()=>{
+    if(!document)return;
+    function store(){
+      try{
+        const revisionPane=panePosition.stage.current?.querySelector<HTMLElement>(".revision-pane");
+        const earlier=revisionPane?.dataset.place;
+        const copy=revisionPane?.querySelector<HTMLElement>(".pdf-continuous-scroll,.aw-diff");
+        sessionStorage.setItem("aw-tab-layout-v1",JSON.stringify({
+          project:document!.project.id,file:document!.project.mainFile,
+          compare:comparing,locked:scrollLocked,editorLocked,place:earlier,position:copy?.clientHeight?capturePane(copy):earlier&&panePosition.places.current.get(earlier),
+        }));
+      }catch{/* Optional tab layout only. */}
+    }
+    window.addEventListener("pagehide",store);
+    return ()=>window.removeEventListener("pagehide",store);
+  },[document?.project.id,document?.project.mainFile,comparing,scrollLocked,editorLocked]);
+  async function selectManuscriptView(mode:"edit"|"read"|"split"|"source"){
+    try{
+      if(preambleEditing&&mode==="read")await savePaper();
+      panePosition.remember();
+      if(mode!=="split")setComparing(false);
+      showLatexLayout(mode==="read"?"full":mode==="split"?"split":mode==="source"?"hidden":effectivePreviewMode==="split"?"split":"hidden");
+    }catch(error){setToast((error as Error).message)}
+  }
   const turboBlocked = inspectorOpen || compiling || savingHandoff || repositoryOpen || state.destination === "notebook";
   const sectionNavigation = document && state.destination === "manuscript" && state.lens === "paper" && !preambleEditing && !state.blockWindow && !state.turbo.enabled && state.focusedNodeId ? {
     key: `${document.project.id}:${document.project.mainFile}:${state.focusedNodeId}`,
@@ -781,7 +869,7 @@ export default function App() {
       }));
   }, [searchQuery, state.paragraphEdits, document]);
 
-  function acceptPlainSave(after:ProjectDocument){const before=latestDocument.current;if(!before || before.project.id!==after.project.id || before.project.mainFile!==after.project.mainFile)return;const next=refreshSourceState(latestState.current,before,after);latestState.current=next;latestDocument.current=after;setState(next);setDocument(after);setCompileStale(true);announceSaved(after.project.id,"source");}
+  function acceptPlainSave(after:ProjectDocument,reason?:"reload"){const before=latestDocument.current;if(!before || before.project.id!==after.project.id || before.project.mainFile!==after.project.mainFile)return;if(!reason)recordActivity(after,"edits",before.mainDigest);const next=refreshSourceState(latestState.current,before,after);latestState.current=next;latestDocument.current=after;setState(next);setDocument(after);setCompileStale(true);announceSaved(after.project.id,"source");}
   function activateDocument(incoming: ProjectDocument, preserveState = false, openManuscript = false, diskNavigationSaved = false) {
     const previous = latestDocument.current;
     let previousState = latestState.current;
@@ -943,6 +1031,7 @@ export default function App() {
       latestState.current = clearSubmitted(latestState.current);
       setState(clearSubmitted);
       latestDocument.current = confirmed.document; setDocument(confirmed.document); setAutoSaveError(undefined);
+      recordActivity(result.document,"edits",source.mainDigest);
       announceSaved(source.project.id, "source");
       return result.document as ProjectDocument;
     })();
@@ -1110,7 +1199,7 @@ export default function App() {
       if(cancelled||!startup||!current||current.project.id!==before.project.id||current.project.mainFile!==before.project.mainFile||current.revision!==before.revision)return;
       recentStartupAttempt.current=true;
       const active=window.document.activeElement;
-      const target=recentRefreshTarget(recent,current,latestState.current,{follow:followsRecent(localStorage,current.project.id),linked:Boolean(initialWindowRequest),
+      const target=recentRefreshTarget(recent,current,latestState.current,{follow:followsRecent(localStorage,current.project.id)&&!reloadLayout.current,linked:Boolean(initialWindowRequest),
         editing:preambleEditing||active instanceof HTMLElement&&(active.isContentEditable||['INPUT','TEXTAREA'].includes(active.tagName))});
       if(target)void switchManuscript(target,undefined,true).then(()=>setToast(`Opened Recent · ${target}`)).catch(reason=>setToast(`Recent is available in the document menu. ${(reason as Error).message}`));
     }).catch(()=>{/* A recent-file hint must never block opening a saved document. */});
@@ -1164,7 +1253,7 @@ export default function App() {
         latestDocument.current = next; setDocument(next);
       }
       announceSaved(before.project.id, "source");
-      setToast(purpose === "overview" ? "Overview · keep it short, clear and linked to the main manuscript." : purpose === "notes" ? "Research notes · full explanations welcome. Existing reviews stay intact." : "Publication draft · small writing steps and human review.");
+      setToast(purpose === "overview" ? "Overview · keep it short, clear and linked to the main manuscript." : purpose === "notes" ? "Research notes · full explanations welcome. Existing reviews stay intact." : "Publication draft · small revisions for your approval.");
     } finally { manuscriptNavigationBusy.current = false; setManuscriptBusy(false); }
   }
 
@@ -1538,7 +1627,10 @@ export default function App() {
     setActiveRewriteId(undefined); setActiveHandoff(undefined); setLatexAssistantOpen(false); setReferenceRequest(undefined); setPendingSelection(undefined); window.getSelection()?.removeAllRanges();
   }
 
+  const [notebookTabs,setNotebookTabs]=useState<HTMLDivElement|null>(null);
+  const [notesRequest,setNotesRequest]=useState(0);
   function newQuestion() {
+    setNotesRequest(n=>n+1);
     if (!document) return;
     const entry = newNotebookEntry(document, state);
     setState((current) => ({ ...current, destination: "notebook", notebookEntries: [...current.notebookEntries, entry], activeNotebookId: entry.id }));
@@ -2229,6 +2321,7 @@ export default function App() {
           const confirmed = reconcileEditorSave(latestState.current, source, result.document, metadataEdits, result.saveAcknowledgement, caret);
           const next = { ...preserveEnvironmentMarks(confirmed.state, source, result.document, result.saveAcknowledgement,metadataEdits), ...(environment ? {} : { lens: "paper" as const }) };
           latestState.current = next; setState(next); latestDocument.current = confirmed.document; setDocument(confirmed.document);
+          recordActivity(result.document,"edits",source.mainDigest);
           announceSaved(source.project.id, "source");
           environmentCaret.current = confirmed.caret;
           return result.document as ProjectDocument;
@@ -2251,12 +2344,24 @@ export default function App() {
     ? { options: document.environmentOptions ?? [], labels: document.labels, onChange: changeBlockType } : undefined,
     [document?.environmentOptions, document?.labels, document?.structureIssue, changeBlockType]);
 
+  const reviewPositionKey="aw-review-position/"+document?.project.id+"/"+document?.project.mainFile;
+  useEffect(()=>{
+    if(!reviewOpen||!reviewTaskId||unsavedComments.length)return;
+    const active=state.attentionTasks.find(t=>t.id===reviewTaskId);
+    if(active?.review?.kind==="comment"&&active.status!=="reviewed"&&active.sourceSnapshot?.rootFile===document?.project.mainFile){
+      try{sessionStorage.setItem(reviewPositionKey,active.review.replyTo??active.id)}catch{/* optional */}
+    }
+  },[reviewOpen,reviewTaskId,reviewPositionKey,unsavedComments.length]);
   function openReview(task?: AttentionTask, blockId?: string) {
     setUnsavedComments([]);
     setReviewBlockId(blockId);
     setWritingOpen(false);
-    const first = !task && openTasks.find(t => t.review?.kind === "comment");
-    if (first) task = first;
+    if(!task){
+      let last="";
+      try{last=sessionStorage.getItem(reviewPositionKey)??""}catch{/* optional */}
+      const candidates=openTasks.filter(t=>t.review?.kind==="comment"&&!t.review.replyTo&&t.sourceSnapshot?.rootFile===document?.project.mainFile);
+      task=candidates.find(t=>t.id===last)??candidates.find(t=>t.paragraphId===handoffParagraphId)??candidates[0];
+    }
     setState(current => current.destination === "manuscript" ? current : { ...current, destination: "manuscript" });
     setReviewOpen(true);
     setReviewTaskId(task?.id ?? openTasks.find(t => t.review?.kind === "comment")?.id);
@@ -2317,6 +2422,36 @@ export default function App() {
     setState(current => ({ ...current, destination: "manuscript", lens: "themes", activeThemeId: theme.id,
       themeLenses: [...current.themeLenses.filter(t => t.id !== theme.id), theme], turbo: { ...current.turbo, enabled: false } }));
   }
+  const pdfCommentSequence=useRef(0);
+  async function commentOnPdf(quote:PdfQuote,surface:HTMLElement){
+    if(!document)return;
+    const token=++pdfCommentSequence.current;
+    const dirty=()=>unsavedComments.length||window.document.querySelector('.review-panel [data-comment-dirty="true"],.comment-reply-composer');
+    if(dirty()){setToast("Save or close your current comment first.");return}
+    try{
+      if(plainSourceFlush.current)await plainSourceFlush.current();
+      const make=(hint?:PdfHint)=>{
+        const doc=latestDocument.current;
+        if(!doc||doc.project.id!==document.project.id||doc.project.mainFile!==document.project.mainFile)throw Error("Manuscript changed. Select the text again.");
+        if(latestState.current.attentionTasks.length>=2000)throw Error("Too many open tasks. Archive earlier work first.");
+        return pdfComment(doc,latestState.current.paragraphEdits,quote,hint);
+      };
+      let task:AttentionTask;
+      try{task=make()}
+      catch(error){
+        if(quote.copy!=="current"||!compileResult?.success||quote.text.length>12000)throw error;
+        const {page,x,y}=quote;
+        const response=await fetch("/api/paperfocus/source-sync",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({projectId:document.project.id,revision:document.revision,compiledAt:compileResult.compiledAt,
+            hasDrafts:!!Object.keys(latestState.current.paragraphEdits).length,mode:compileResult.mode,artifactKey:compileResult.artifactKey,direction:"inverse",page,x,y})});
+        if(!response.ok)throw error;
+        task=make(await response.json());
+      }
+      if(!surface.isConnected||token!==pdfCommentSequence.current||dirty())return;
+      window.getSelection()?.removeAllRanges();setPendingSelection(undefined);setToast("");
+      openReview(task);setUnsavedComments([task]);
+    }catch(error){setToast(error instanceof Error?error.message:String(error))}
+  }
   function addReviewComment(selected?: PendingSelection) {
     if (!document) return;
     try {
@@ -2332,7 +2467,6 @@ export default function App() {
       setPendingSelection(undefined); window.getSelection()?.removeAllRanges();
       openReview(tasks[0]);
       setUnsavedComments(tasks);
-      setToast("Write your comment, then choose Save comment. Closing discards the unsaved comment.");
     } catch (error) { setToast(error instanceof Error ? error.message : String(error)); }
   }
   function resolveComment(id: string, resolved: boolean) {
@@ -2349,6 +2483,7 @@ export default function App() {
     if (!parent) return;
     try {
       const reply = makeReviewCommentReply(parent, body);
+      if(parent.sourceSnapshot?.rootFile===latestDocument.current?.project.mainFile)recordActivity(latestDocument.current,"replies");
       setState(current => queueAttentionTask(current, reply));
       setToast("Reply added. The original comment and its history are unchanged.");
     } catch (error) { setToast(error instanceof Error ? error.message : String(error)); }
@@ -2541,7 +2676,7 @@ export default function App() {
       try { await navigator.clipboard.writeText(ticket.copyText); } catch { /* Retained in Linked prompts. */ }
       setActiveRewriteId(undefined);
       continueUsefulWork(task);
-      setToast("Prompt saved. Use any assistant; check its alternatives before replacing text.");
+      setToast("Prompt saved. Check the alternatives before replacing text.");
     } catch (error) { setToast(error instanceof Error ? error.message : String(error)); }
     finally { setSavingHandoff(false); }
   }
@@ -2813,7 +2948,7 @@ export default function App() {
         setState(current => refreshHandoffTicket(current, task.id, refreshed));
       } catch (error) { setToast(error instanceof Error ? error.message : "Couldn't read this request. Nothing was copied."); return; }
     }
-    try { await navigator.clipboard.writeText(ticket?.copyText ?? task.packet); setToast(ticket?.transport === "files" ? "Instructions copied. Replies return through this task's shared file." : "Prompt copied. Use any assistant; paste its reply here if needed."); }
+    try { await navigator.clipboard.writeText(ticket?.copyText ?? task.packet); setToast(ticket?.transport === "files" ? "Instructions copied. Replies return through this task's shared file." : "Prompt copied. Paste the reply here if needed."); }
     catch { setToast("Clipboard unavailable. Open Linked prompts → Saved prompt to copy it."); }
   }
 
@@ -3071,14 +3206,9 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
-          <ResearchInbox key={document?.project.id ?? "workspace"} project={document?.project.id ?? "workspace"} />
+          <ResearchInbox key={document?.project.id ?? "workspace"} project={document?.project.id ?? "workspace"} name={document?.project.name} />
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
             recent={recentDocument?.projectId===document.project.id?recentDocument.value:undefined} followRecent={followRecent} onFollowRecent={changeFollowRecent} onRefreshRecent={refreshRecentDocument}
-            prepareCompare={()=>savePaper()} onCompareSaved={acceptPlainSave}
-            onCompareComment={(tasks,body)=>{
-              if(tasks.length+latestState.current.attentionTasks.length>2000)throw Error("Too many linked passages. Select a smaller range.");
-              setState(current=>tasks.reduce((saved,task)=>editReviewComment(queueAttentionTask(saved,task),task.id,body),current));
-            }}
             getSourceFile={() => {
               const position = sourcePositionReader.current?.();
               return currentSourceFile(document, { raw: preambleEditing, file: plainFile,
@@ -3130,8 +3260,8 @@ export default function App() {
                 </details>
                 <label><input type="checkbox" checked={chromePreferences.automaticCompilation} onChange={event => setChromePreferences(current => ({ ...current, automaticCompilation: event.target.checked }))} /> Automatic compilation</label>
                 <small>Updates the PDF after a pause. Block window waits for 4 seconds without scrolling or typing. Rendered text stays compile-free.</small>
-                <label><input type="checkbox" checked={chromePreferences.darkPdf} onChange={event => setChromePreferences(current => ({ ...current, darkPdf: event.target.checked }))} /> Dark PDF display</label>
-                <small>Inverts the preview only, including figures. Saved PDFs and printing are unchanged.</small>
+                <label>PDF appearance<select aria-label="PDF appearance" value={chromePreferences.pdfTheme} onChange={event => setChromePreferences(current => ({ ...current, pdfTheme: event.target.value as typeof current.pdfTheme }))}><option value="follow">Match Aw</option><option value="light">Always light</option><option value="dark">Always dark</option></select></label>
+                <small>Dark mode preserves figure colors in preview and comparison. Saved PDFs and printing are unchanged.</small>
               </details>
             </div>
           </ToolbarDetails>
@@ -3244,7 +3374,7 @@ export default function App() {
             activeThemeId={state.activeThemeId}
             onSelectNode={selectOutline} onFocusNode={focusOutline} onToggleHidden={hideOutline} onCycleProgress={progressOutline} onSelectTheme={selectThemeOutline}
           />
-          </> : <div className="notebook-contents"><header><strong>Conversations</strong><button aria-label="New conversation" onClick={newQuestion}><span aria-hidden="true">+</span><span className="outline-full-label"> New</span></button></header>{catalogueEntries.map((entry, index) => <button className={entry.id === activeNotebook?.id ? "is-active" : ""} key={entry.id} aria-label={notebookTitle(entry)} title={notebookTitle(entry)} onClick={() => { patchState({ activeNotebookId: entry.id }); setMobileOutlineOpen(false); }}><span className="outline-full-label">{entry.pinned ? "⌖ " : ""}{notebookTitle(entry)}</span><span className="outline-rail-label" aria-hidden="true">{entry.pinned ? "⌖" : index + 1}</span><small>{entry.source?.nodeTitle ?? "Independent question"} · {entry.status}</small></button>)}{!catalogueEntries.length && <p>Linked passages and standalone questions appear here automatically.</p>}</div>}
+          </> : <div className="notebook-contents"><header><strong>Notes</strong><button aria-label="New note from sidebar" onClick={newQuestion}><span aria-hidden="true">+</span><span className="outline-full-label"> New</span></button></header>{catalogueEntries.map((entry, index) => <button className={entry.id === activeNotebook?.id ? "is-active" : ""} key={entry.id} aria-label={notebookTitle(entry)} title={notebookTitle(entry)} onClick={() => { setNotesRequest(n=>n+1);patchState({ activeNotebookId: entry.id }); setMobileOutlineOpen(false); }}><span className="outline-full-label">{entry.pinned ? "⌖ " : ""}{notebookTitle(entry)}</span><span className="outline-rail-label" aria-hidden="true">{entry.pinned ? "⌖" : index + 1}</span><small>{entry.source?.nodeTitle ?? "Standalone note"} · {entry.status}</small></button>)}{!catalogueEntries.length && <p>Notes and linked passages appear here.</p>}</div>}
           <div className="outline-footer">
             <div className="sidebar-chrome"><button type="button" aria-label={chromePreferences.sidebarPinned ? "Let sidebar contract" : "Keep sidebar expanded"} aria-pressed={chromePreferences.sidebarPinned} title={chromePreferences.sidebarPinned ? "Unpin sidebar" : "Pin sidebar open"} onClick={() => setChromePreferences((current) => ({ ...current, sidebarPinned: !current.sidebarPinned }))}><Pin size={13} /></button></div>
             <div className="compatibility-badge">
@@ -3268,27 +3398,18 @@ export default function App() {
             </button>
             <button className="paper-files-button" aria-label="Open Paper & files" aria-haspopup="dialog" aria-expanded={repositoryOpen} title={`Paper & files · ${document?.project.name ?? "Choose a paper"}`} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating} onClick={openPaperFiles}><FolderOpen size={16} /></button>
             <button className="theme-toggle" type="button" aria-label={chromePreferences.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={chromePreferences.theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setChromePreferences(current => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" }))}>{chromePreferences.theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}</button>
-            <div className="breadcrumb">
+            {state.destination==="notebook"?<><div className="notebook-project">{document?.project.name}</div><div className="notebook-tab-slot" ref={setNotebookTabs}/></>:<div className="breadcrumb">
               {state.destination === "manuscript" && navigationHistory.length > 0 && <button aria-label="Back to previous paper view" title="Back to previous paper view" onClick={() => {
                 const { returnParagraphId, turboCursor, ...view } = navigationHistory.at(-1)!;
                 flushParagraph();
                 setState((current) => ({ ...current, ...view, turbo: { ...current.turbo, enabled: Boolean(turboCursor), activeParagraphId: turboCursor ?? current.turbo.activeParagraphId, atEnd: false } })); setNavigationHistory((previous) => previous.slice(0, -1));
                 setJumpTarget({ nodeId: view.activeNodeId, paragraphId: returnParagraphId, sequence: Date.now() });
               }}><ArrowLeft size={15} /></button>}
-              <span title={document?.project.name}>{document?.project.name ?? "Loading paper"}</span><span>/</span><span title="Current source file">{state.destination === "notebook" ? "Notebook" : paragraphs.find(p => p.id === handoffParagraphId)?.file ?? document?.project.mainFile}</span><strong>{state.destination === "notebook" ? activeNotebook?.title ?? "Questions" : activeNode.title}</strong>
-            </div>
+              <span title={document?.project.name}>{document?.project.name ?? "Loading paper"}</span><span>/</span><span title="Current source file">{paragraphs.find(p => p.id === handoffParagraphId)?.file ?? document?.project.mainFile}</span><strong>{activeNode.title}</strong>
+            </div>}
             {autoSaveError && saveNoticeCollapsed && <button className="save-warning-badge" title={autoSaveError} onClick={() => setSaveNoticeCollapsed(false)}>Save paused</button>}
             {incomingSource && sourcePlan?.conflicts.length ? <button className="save-warning-badge" title="Another editor changed this passage. Your draft is kept; compare both versions." onClick={() => setSourcePanelOpen(open => !open)}>Other edits · {sourcePlan.conflicts.length}</button> : null}
             <NotebookLink key={document?.project.id} destination={state.destination} entries={linkedNotebookEntries} readyEntries={readyNotebookEntries} openedEntryId={state.activeNotebookId} onOpen={openLinkedNotebook} />
-            <PriorityQueue settings={state.suggestions} tasks={queueTasks} suggestion={workSuggestion} onSettings={(suggestions) => patchState({ suggestions })}
-              scope={queueView.scope} onScope={scope => setQueueView(current => touchQueueView({ ...current, scope }))} queueLoading={projectQueue.loading} queueError={projectQueue.error} navigating={queueNavigating}
-              activeId={currentQueueTask && document ? projectQueueId(document.project.id, currentQueueTask.id) : queueCursor}
-              activeLabel={currentQueueTask ? `Finish: ${attentionTaskLocation(currentQueueTask, document)}` : currentCheckParagraph ? "Mark this block checked / unchecked; no mathematical verification" : undefined} activeChecked={!currentQueueTask && Boolean(currentCheckParagraph && reviewed(state.turbo, currentCheckParagraph.id, state.paragraphEdits[currentCheckParagraph.id] ?? currentCheckParagraph.text))} onFinishActive={currentQueueTask || currentCheckParagraph ? checkActiveItem : undefined}
-              onNext={nextUsefulPlace} onReturn={task => void useQueueItem(task, "return")} onCopy={task => void useQueueItem(task, "copy")} onDismiss={id => queueActionById(id, "finish")} onReopen={id => queueActionById(id, "reopen")}
-              onReady={task => void useQueueItem(task, "reply")} onResolveComment={(id, resolved) => queueActionById(id, "comment", resolved)} onFinishWithoutImport={id => queueActionById(id, "finish")}
-              resolveCommentsProjectId={document?.project.id} resolvableCommentIds={queueTasks.filter(task => task.projectId === document?.project.id).map(task => task.id)} onResolveComments={resolveProjectComments}
-              taskLabel={task => { const item = task as ProjectQueueTask; return `${queueView.scope === "all" ? `${item.projectName} · ` : ""}${item.location}`; }} onMove={moveQueueItem}
-              onResetColors={() => queueView.scope === "all" ? setQueueView(current => ({ ...touchQueueView(current), colorsResetAt: new Date().toISOString() })) : setState(current => resetQueueColors(current))} />
             {state.destination === "manuscript" && <select className="manuscript-scope-select" aria-label="Manuscript scope" title="All sections, one section, or a moving block window. Hidden sections stay hidden." disabled={!document || scopeChanging} value={preambleEditing ? "file" : state.lens === "themes" ? "themes" : state.turbo.enabled ? "turbo" : manuscriptScope(state)} onChange={event => {void changeManuscriptScope(event.target.value as ManuscriptScope);}}>
               {preambleEditing && <option value="file">Full-file source</option>}
               {state.lens === "themes" && <option value="themes">Theme excerpts</option>}
@@ -3297,14 +3418,36 @@ export default function App() {
             </select>}
             {state.destination === "manuscript" && (state.focusedNodeId || state.blockWindow || state.turbo.enabled || state.lens === "themes" || preambleEditing) && <button className="theme-toggle exit-focus-button" disabled={!document || scopeChanging} aria-label="Exit focus · Show all sections" title="Exit focus · Show all sections" onClick={() => void changeManuscriptScope("all")}><Maximize2 size={14} aria-hidden="true" /></button>}
             {state.destination === "manuscript" && <div className="view-controls">
-              <button className="reference-toolbar-button plain-tex-toggle" aria-label="Plain LaTeX" aria-pressed={preambleEditing} title={preambleEditing ? "Return to manuscript editing" : "Edit the complete literal LaTeX source"} disabled={!document || switchingSource || savingPaper || manuscriptBusy} onClick={() => void togglePlainSource()}>Plain TeX</button>
-              <button className="reference-toolbar-button manuscript-ask-button" aria-expanded={manuscriptPromptOpen} disabled={!document || savingHandoff} onClick={() => manuscriptPromptOpen ? setManuscriptPromptOpen(false) : askInManuscript()}><MessageSquareText size={14} /> Ask</button>
+              <button className="reference-toolbar-button plain-tex-toggle" aria-label="Plain LaTeX" aria-pressed={preambleEditing} title={preambleEditing ? "Return to manuscript editing" : "Edit the complete literal LaTeX source"} disabled={!document || switchingSource || savingPaper || manuscriptBusy} onClick={() => {setComparing(false);void togglePlainSource()}}>Plain TeX</button>
+              <button className="reference-toolbar-button aw-compare-open" aria-label="Compare changes" aria-pressed={comparing} title={comparing?"Return to editing":"Compare with an earlier version"} disabled={compareSaving||!document||(!comparing&&(manuscriptBusy||savingPaper||sourceRefreshing||environmentBusy))} onClick={()=>void (comparing?selectManuscriptView("edit"):beginCompare())}><GitCompare size={16}/></button>
+              {comparing&&<button className="reference-toolbar-button revision-dropdown" aria-label="Comparison controls" title="Comparison controls" popoverTarget="revision-controls" onClick={event=>{
+                const trigger=event.currentTarget.getBoundingClientRect();
+                const menu=window.document.getElementById("revision-controls");
+                if(menu){
+                  menu.style.left=Math.max(8,Math.min(trigger.right-180,window.innerWidth-368))+"px";
+                  menu.style.top=trigger.bottom+5+"px";
+                }
+              }}><ChevronDown size={13}/></button>}
+              {canLink&&<button className="reference-toolbar-button revision-lock" aria-label="Lock scrolling" aria-pressed={linkActive} title={linkActive?"Unlock scrolling":"Scroll both panes together"} onClick={()=>comparing?setScrollLocked(value=>!value):setEditorLocked(value=>!value)}>{linkActive?<Link2 size={16}/>:<Unlink size={16}/>}</button>}
+              <button className="reference-toolbar-button split-layout" aria-label="Manuscript view" title={effectivePreviewMode==="split"?"Preview only":"Split view"} aria-pressed={effectivePreviewMode==="split"} disabled={!document||compareSaving} onClick={()=>void selectManuscriptView(effectivePreviewMode==="split"?"read":"split")}><Columns2 size={14}/></button>
+              <button className="reference-toolbar-button toolbar-comments" aria-label="Comments" title="Comments and replies · Ctrl+M to add" aria-pressed={reviewOpen} disabled={!document} onClick={toggleReview}><MessageSquareText size={15}/>{<small>{openTasks.filter(t=>t.review?.kind==="comment"&&!t.review.replyTo).length||""}</small>}</button>
               <button className="reference-toolbar-button source-preview-button" aria-label="Show source in preview" title="Show the current source passage in the PDF or rendered text" disabled={!document || !state.activeParagraphId || compiling} onClick={() => {
                 const paragraphId = pendingSelection?.paragraphId ?? sourcePositionReader.current?.()?.paragraphId ?? state.activeParagraphId;
                 if (paragraphId) syncToPreview(paragraphId);
               }}><Scan size={14} /> Show in preview</button>
               {document?.project.researchCorpus && <ResearchCorpusMenu key={document.project.id} projectId={document.project.id} onSave={savePaper} notebookRevision={()=>latestState.current.notebookRevision??0} />}
               <div className="toolbar-secondary-controls" id="manuscript-toolbar-controls">
+            {toolbarControlsOpen&&<PriorityQueue settings={state.suggestions} tasks={queueTasks} suggestion={workSuggestion} onSettings={(suggestions) => patchState({ suggestions })}
+              scope={queueView.scope} onScope={scope => setQueueView(current => touchQueueView({ ...current, scope }))} queueLoading={projectQueue.loading} queueError={projectQueue.error} navigating={queueNavigating}
+              activeId={currentQueueTask && document ? projectQueueId(document.project.id, currentQueueTask.id) : queueCursor}
+              activeLabel={currentQueueTask ? `Finish: ${attentionTaskLocation(currentQueueTask, document)}` : currentCheckParagraph ? "Mark this block checked / unchecked; no mathematical verification" : undefined} activeChecked={!currentQueueTask && Boolean(currentCheckParagraph && reviewed(state.turbo, currentCheckParagraph.id, state.paragraphEdits[currentCheckParagraph.id] ?? currentCheckParagraph.text))} onFinishActive={currentQueueTask || currentCheckParagraph ? checkActiveItem : undefined}
+              onNext={nextUsefulPlace} onReturn={task => void useQueueItem(task, "return")} onCopy={task => void useQueueItem(task, "copy")} onDismiss={id => queueActionById(id, "finish")} onReopen={id => queueActionById(id, "reopen")}
+              onReady={task => void useQueueItem(task, "reply")} onResolveComment={(id, resolved) => queueActionById(id, "comment", resolved)} onFinishWithoutImport={id => queueActionById(id, "finish")}
+              resolveCommentsProjectId={document?.project.id} resolvableCommentIds={queueTasks.filter(task => task.projectId === document?.project.id).map(task => task.id)} onResolveComments={resolveProjectComments}
+              taskLabel={task => { const item = task as ProjectQueueTask; return `${queueView.scope === "all" ? `${item.projectName} · ` : ""}${item.location}`; }} onMove={moveQueueItem}
+              onResetColors={() => queueView.scope === "all" ? setQueueView(current => ({ ...touchQueueView(current), colorsResetAt: new Date().toISOString() })) : setState(current => resetQueueColors(current))} />}
+
+              <button className="reference-toolbar-button" aria-expanded={manuscriptPromptOpen} disabled={!document || savingHandoff} onClick={() => {setToolbarControlsOpen(false);manuscriptPromptOpen ? setManuscriptPromptOpen(false) : askInManuscript()}}><MessageSquareText size={14} /> Ask</button>
               <WorkspaceTools context={state.turbo.enabled ? "the active paragraph" : activeNode.title} disabled={!document || savingHandoff}
                 onExplore={exploreSelection} onRewrite={rephraseCurrentParagraph} onChat={() => openPassageTool("chatgpt")} onAgent={() => openPassageTool("codex")} onReview={() => openReview()} onWrite={() => openWriting()} />
               <ToolbarDetails key={document?.project.id} className="view-more" onClose={() => setDisplayMenuOpen(false)} summary={<>View <ChevronDown size={12} /></>}><div className="view-more-panel">
@@ -3360,11 +3503,7 @@ export default function App() {
               </div>
               </div></ToolbarDetails>
               </div>
-              <label className="manuscript-view-control">View<select aria-label="Manuscript view" title="Editor and preview layout" disabled={!document} value={state.previewMode} onChange={event => showLatexLayout(event.target.value as AppState["previewMode"])}>
-                <option value="hidden">Source</option>
-                <option value="split">Split</option><option value="full">Preview</option>
-              </select></label>
-              <label className="manuscript-view-control">Preview<select aria-label="Preview format" title="Rendered text or compiled PDF" disabled={!document || state.previewMode === "hidden"} value={previewFormat} onChange={event => setPreviewFormat(event.target.value as typeof previewFormat)}>
+              <label className="manuscript-view-control">Preview<select aria-label="Preview format" title="Rendered text or compiled PDF" disabled={!document || !comparing&&state.previewMode === "hidden"} value={previewFormat} onChange={event => setPreviewFormat(event.target.value as typeof previewFormat)}>
                 <option value="reading">Rendered text</option><option value="pdf">LaTeX PDF</option>
               </select></label>
               {buildIssue&&<button type="button" className="build-issue" aria-label="Compilation errors" aria-expanded={latexAssistantOpen}
@@ -3391,13 +3530,14 @@ export default function App() {
                 </div>}
               </div>
               <div className="latex-control" ref={latexControlRef} aria-label="LaTeX editor and tools">
-                <button className="latex-editor-button" aria-label="LaTeX editor" title="Open LaTeX source editing" disabled={!document} onClick={() => showLatexLayout(state.previewMode === "full" ? "split" : state.previewMode)} type="button">
+                <button className="latex-tools-toggle" aria-label="LaTeX options" aria-expanded={latexMenuOpen} aria-controls="latex-options" disabled={!document} title="LaTeX editor, PDF controls and warnings" onClick={() => setLatexMenuOpen(open => !open)} type="button">
                   <span className="latex-logo" aria-hidden="true">L<span className="latex-logo-a">A</span>T<span className="latex-logo-e">E</span>X</span>
+                  <ChevronDown size={12}/>
                 </button>
-                <button className="latex-menu-button" aria-label="LaTeX options" aria-expanded={latexMenuOpen} aria-controls="latex-options" disabled={!document} title="PDF controls, build details, and warnings" onClick={() => setLatexMenuOpen(open => !open)} type="button"><ChevronDown size={12} /></button>
                 {latexMenuOpen && <div className="compile-menu latex-menu" id="latex-options" aria-label="LaTeX options">
+                  <button aria-label="LaTeX editor" onClick={()=>{setLatexMenuOpen(false);void selectManuscriptView("source")}}>Source only</button>
                   <div className="preview-options-host" ref={setPreviewControlsTarget} />
-                  {state.previewMode === "hidden" && <p className="latex-menu-hint">Choose a preview from View to see PDF controls.</p>}
+                  {state.previewMode === "hidden" && <p className="latex-menu-hint">Choose Split view to see PDF controls.</p>}
                   <button className="latex-warnings-button" aria-label="LaTeX warnings and fixes" onClick={() => { setLatexMenuOpen(false); setReviewOpen(false); openPassageTool("latex"); }}><TriangleAlert size={14} /><span>Warnings & fixes</span></button>
                 </div>}
               </div>
@@ -3413,12 +3553,17 @@ export default function App() {
           {state.destination === "manuscript" && !preambleEditing && blockWindow && <BlockWindowBar index={blockWindow.index} total={blockWindow.total} radius={blockWindow.radius} disabled={turboBlocked} onMove={moveBlockWindow} onRadius={radius => setState(current => ({ ...current, blockWindow: { ...current.blockWindow, radius } }))} />}
           {phoneWorkspace && <MobileWorkspaceBar view={phoneView === "source" ? "source" : previewFormat === "pdf" ? "pdf" : "reading"} notebook={state.destination === "notebook"} disabled={!document || manuscriptBusy}
             onView={view => { flushParagraph(); setPhoneView(view); if(view !== "source")setPreviewFormat(view === "pdf" ? "pdf" : "reading"); switchDestination("manuscript"); }}
-            onNotebook={() => switchDestination("notebook")} onComment={() => addReviewComment()} onReview={() => openReview()}
+            onNotebook={() => switchDestination("notebook")} onComment={() => {
+              const pdf=panePosition.stage.current&&pickPdfSelection(panePosition.stage.current);
+              if(pdf)void commentOnPdf(pdf.quote,pdf.surface);else addReviewComment();
+            }} onReview={() => openReview()}
             onMore={() => setToolbarControlsOpen(open => !open)} context={phoneContext} onContext={()=>setPhoneContext(value=>!value)} contextSize={phoneContextSize} onContextSize={setPhoneContextSize} onCompile={()=>void compileCurrent()} compiling={compiling} zoom={phoneZoom} onZoom={setPhoneZoom} />}
-          <DirectPan.Provider value={!chromePreferences.nativePan}><PanePinch.Provider value={!chromePreferences.browserPinch}><EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div className={`editor-stage preview-${effectivePreviewMode}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
+          <DirectPan.Provider value={!chromePreferences.nativePan}><PanePinch.Provider value={!chromePreferences.browserPinch}><EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div ref={panePosition.stage} className={`editor-stage preview-${effectivePreviewMode}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
+          {document&&state.destination==="manuscript"&&!advancedCompare&&(comparing||previewFormat==="pdf")&&
+            <PdfCommentAction root={panePosition.stage} onComment={commentOnPdf}/>}
           {effectivePreviewMode !== "full" && (
-          <section className="editing-surface">
-          {state.destination === "notebook" && document ? <Suspense fallback={toolLoading}><ResearchNotebook key={document.project.id} entry={activeNotebook} entries={manuscriptNotebookEntries.some(e => e.id === activeNotebook?.id) || !activeNotebook ? manuscriptNotebookEntries : [...manuscriptNotebookEntries, activeNotebook]} collapsedIds={state.collapsedNotebookIds ?? []}
+          <section className="editing-surface" inert={comparing} style={comparing?{visibility:"hidden",gridArea:"1 / 1"}:undefined}>
+          {state.destination === "notebook" && document ? <Suspense fallback={toolLoading}><ResearchNotebook tabsHost={notebookTabs} notesRequest={notesRequest} key={document.project.id} entry={activeNotebook} entries={manuscriptNotebookEntries.some(e => e.id === activeNotebook?.id) || !activeNotebook ? manuscriptNotebookEntries : [...manuscriptNotebookEntries, activeNotebook]} collapsedIds={state.collapsedNotebookIds ?? []}
             onToggle={(entry, open) => setState((current) => toggleNotebookConversation(current, entry.id, open))}
             onNavigatePhase={navigateNotebookPhase}
             onReadWriteup={async file=>{await flushProjectExperimentDrafts(document.project.id);await notebookStorage.flush();if(latestDocument.current?.project.id!==document.project.id)throw new Error('The project changed. Choose the writeup again.');await switchManuscript(file);switchDestination('manuscript');}}
@@ -3612,6 +3757,11 @@ export default function App() {
           </section>
           )}
 
+          {document&&state.destination==="manuscript"&&<RevisionPane darkPdf={darkPdf} key={document.project.id+":"+document.project.mainFile}
+            active={comparing} locked={scrollLocked} split={effectivePreviewMode==="split"} positions={panePosition.places.current} previewKey={panePosition.preview} projectId={document.project.id} file={document.project.mainFile} revision={document.revision}
+            tasks={state.attentionTasks} digest={document.mainDigest} advanced={advancedCompare}
+            pdf={previewFormat==="pdf"} onChanges={setCurrentChanges} onAdvanced={()=>setAdvancedCompare(true)}
+            onEdit={()=>void selectManuscriptView('edit')} />}
           {effectivePreviewMode === "split" && <PaneDivider share={paneSplit.share} onChange={paneSplit.change} />}
           {(phoneWorkspace || state.previewMode !== "hidden") && (
             <div className="preview-dock" hidden={effectivePreviewMode === "hidden"} onPointerUpCapture={event => {
@@ -3623,13 +3773,13 @@ export default function App() {
               const text = window.getSelection()?.toString() ?? "", source = state.paragraphEdits[paragraph.id] ?? paragraph.text, start = text ? source.indexOf(text) : -1;
               setPendingSelection(start >= 0 && source.indexOf(text, start + 1) < 0 ? { paragraphId: paragraph.id, nodeId: paragraph.nodeId, start, end: start + text.length, text, x: event.clientX, y: event.clientY } : undefined);
             }}>
-              <PreviewComments.Provider value={commentDisplay}><Preview
+              <PdfDifferences.Provider value={comparing?currentChanges:null}><PreviewComments.Provider value={commentDisplay}><Preview
                 figureProject={document}
                 sectionNavigation={sectionNavigation}
                 recoveryIdentity={document ? { key: `preview:${document.project.id}:${document.project.mainFile}:${state.lens}:${state.focusedNodeId ?? "all"}`, revision: document.revision } : undefined}
-                jumpTarget={previewJumpTarget} onSyncToSource={syncToSource} onPdfSourcePosition={(page, x, y) => void syncPdf("inverse", { page, x, y })}
+                jumpTarget={previewJumpTarget} onSyncToSource={id=>{setComparing(false);syncToSource(id)}} onPdfSourcePosition={(page, x, y) => {setComparing(false);void syncPdf("inverse", { page, x, y });}}
                 onReference={openReference} onNavigateNode={navigateNode}
-                darkPdf={chromePreferences.darkPdf}
+                darkPdf={darkPdf}
                 checkingPdf={Boolean(document && rootCompileReady !== manuscriptBuildIdentity(document))}
                 format={previewFormat} controlsTarget={previewControlsTarget}
                 active={effectivePreviewMode !== "hidden"}
@@ -3644,22 +3794,36 @@ export default function App() {
                 theme={activeTheme}
                 compileResult={compileResult ? { ...compileResult, stale: Boolean(compileResult.stale || Object.keys(state.paragraphEdits).length || (compileResult.sourceRevision && compileResult.sourceRevision !== document?.revision)) } : undefined}
                 compiling={compiling}
-              /></PreviewComments.Provider>
+              /></PreviewComments.Provider></PdfDifferences.Provider>
             </div>
           )}
           </div></EditorAssist></PanePinch.Provider></DirectPan.Provider>
         </main>
 
+        {advancedCompare&&document&&<SourceCompare darkPdf={darkPdf} key={document.project.id+document.project.mainFile} paper={document} projectId={document.project.id} initial={document.project.mainFile}
+          prepare={()=>savePaper()} onSaved={acceptPlainSave} close={()=>setAdvancedCompare(false)}
+          onComment={(tasks,body)=>{
+            if(tasks.length+latestState.current.attentionTasks.length>2000)throw Error("Too many linked passages. Select a smaller range.");
+            setState(current=>tasks.reduce((saved,task)=>editReviewComment(queueAttentionTask(saved,task),task.id,body),current));
+            recordActivity(latestDocument.current,"comments");
+          }}/>}
         {(writingOpen || reviewOpen || activeRewrite || activeHandoff || latexAssistantOpen || referenceRequest || replyTask) && (
           <aside className="inspector-pane">
             {reviewOpen && document && <Suspense fallback={toolLoading}><ReviewPanel key={document.project.id} document={document} unsaved={unsavedComments.some(task => task.id === reviewTaskId)} tasks={[...state.attentionTasks, ...unsavedComments]} edits={state.paragraphEdits} selectedId={reviewTaskId} instructions={state.handoffDrafts ?? {}} busy={savingHandoff} protectedText={!reviewEditing} onProtect={protect => setReviewEditing(!protect)}
               blockComments={reviewBlockId ? blockComments[reviewBlockId] ?? [] : undefined} onAllComments={() => setReviewBlockId(undefined)} onOutsideComment={task => openReview(task)}
               onReply={replyToComment}
-              onClose={() => { setUnsavedComments([]); setReviewOpen(false); }} onSelect={task => openReview(task, reviewBlockId)} onJump={jumpToComment} onAdd={() => addReviewComment()} onEdit={(id, body) => {
+              onClose={() => { setUnsavedComments([]); setReviewOpen(false); }} onSelect={task => openReview(task, reviewBlockId)} onJump={jumpToComment} onAdd={() => {setComparing(false);addReviewComment()}} onResolveMany={ids=>{
+                const projectId=document.project.id;
+                setState(current=>latestProjectId.current===projectId?resolveQueuedReviewComments(current,ids):current);
+                setReviewTaskId(undefined);
+                setToast("Comments resolved. Threads are kept in History.");
+              }} onEdit={(id, body) => {
                 const drafts = unsavedComments.some(task => task.id === id) ? unsavedComments : [];
+                const owner=drafts[0]??latestState.current.attentionTasks.find(t=>t.id===id);
+                if(owner?.sourceSnapshot?.rootFile===document.project.mainFile)recordActivity(document,"comments");
                 setState(current => drafts.length ? drafts.reduce((saved, task) => editReviewComment(queueAttentionTask(saved, task), task.id, body), current) : editReviewComment(current, id, body));
               }} onResolve={resolveComment}
-              onAsk={task => useReviewTool(task, false)} onRewrite={task => useReviewTool(task, true)}
+              onAsk={task => {setComparing(false);useReviewTool(task, false)}} onRewrite={task => {setComparing(false);useReviewTool(task, true)}}
               onInstructions={(mode, instruction) => setState(current => ({ ...current, handoffDrafts: { ...current.handoffDrafts, [`review:${mode}`]: { ...defaultHandoff("codex", true), instruction } } }))}
               onExport={prepareReview} onSavePacket={saveReviewPacket} onImport={(id, reply) => { importPastedReply(id, reply, document.project.id); }}
               onDraftReply={(id, replyDraft) => setState(current => ({ ...current, attentionTasks: current.attentionTasks.map(t => t.id === id ? { ...t, replyDraft, error: undefined } : t) }))} onArchive={dismissTask} /></Suspense>}

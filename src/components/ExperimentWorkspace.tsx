@@ -1,3 +1,5 @@
+import { Code2, ChevronLeft, ChevronRight } from "lucide-react";
+import { createPortal } from "react-dom";
 import { memo, useEffect, useMemo, useRef, useState } from "react";import { cellFolder, notebookFolders, notebookCellMatches } from '../notebookFolders';import { NotebookFolders } from './NotebookFolders';
 import { cellText, experimentContext, experimentStaleness, experimentPlot, importExperimentNotebook, mergeExperimentNotebooks, mimeText, newExperimentCell, outputText, validateExperimentNotebook } from "../experiments";
 import type { ExperimentCell, ExperimentJob, ExperimentNotebook, ExperimentOutput, ExperimentSession, ExperimentStore } from "../experiments";
@@ -16,7 +18,8 @@ import { experimentSweep, sweepMime } from "../experimentSweep";
 import { ExperimentSweepView } from "./ExperimentSweepView";
 import { experimentHeatmap, heatmapMime } from "../experimentHeatmap";
 import { ExperimentVisualView } from "./ExperimentVisualView";import { visualRecipes } from "../visualRecipes";
-import { visualSummary } from "../experimentVisual";
+import {explorerMime} from "../experimentExplorer";
+import { geometryMime,animationMime,htmlMime,visualSummary } from "../experimentVisual";
 import { ExperimentHeatmapView } from "./ExperimentHeatmapView";
 import { moveCatalogueItem } from "../notebookCatalogue";
 import { savedImageSize, removeCellImages, restoreCellImages, imageSizeLabel } from "../experimentImages";
@@ -68,7 +71,7 @@ function RunningStatus({ job }: { job: ExperimentJob }) {
   }, []);
   return <>Python running{job.startedAt ? ` · ${Math.max(0, Math.floor((now - Date.parse(job.startedAt)) / 1000))} s elapsed` : ""} · {experimentBudgetLabel(job.execution?.timeoutMs ?? 30_000)} limit. Keep working; results save here.</>;
 }
-export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId, entryId, notebookId, trusted, onTrust, onContext, onPin, compact = false, linkTarget, passageHref, manuscriptFile, purpose, readingListCellId }: { projectId: string; entryId: string; notebookId: string; trusted: boolean; onTrust: (trusted: boolean) => void; onContext: (context: string) => void; onPin: () => void; compact?: boolean; linkTarget?: WindowRequest; passageHref?: string; manuscriptFile?: string; purpose?: ManuscriptPurpose; readingListCellId?: string }) {
+export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId, entryId, notebookId, trusted, onTrust, onContext, onPin, gallery, compact = false, linkTarget, passageHref, manuscriptFile, purpose, readingListCellId }: { projectId: string; entryId: string; notebookId: string; trusted: boolean; onTrust: (trusted: boolean) => void; onContext: (context: string) => void; onPin: () => void; gallery?: {host:HTMLElement;back:()=>void}; compact?: boolean; linkTarget?: WindowRequest; passageHref?: string; manuscriptFile?: string; purpose?: ManuscriptPurpose; readingListCellId?: string }) {
   const serialize = useMemo(() => createJsonSnapshotter(), []);
   const equal = (a: unknown, b: unknown) => serialize(a) === serialize(b);
   const [notebook, setNotebook] = useState<ExperimentNotebook>();
@@ -276,7 +279,8 @@ export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId
   const folderFilter=selectedFolder ?? (folderTree.some(f=>f.path==='Start here')?'Start here':'');
   const visible = notebook?.cells.filter((cell) => (cell.id!==readingListCellId || linkTarget?.cellId===cell.id) && (compact || notebookCellMatches(cell,folderFilter,noteQuery)) && (!catalogueOpen ? cell.metadata.paperfocus?.pinned && !cell.metadata.paperfocus?.deleted && !cell.metadata.paperfocus?.filed : view === "trash" ? cell.metadata.paperfocus?.deleted : !cell.metadata.paperfocus?.deleted && (view === "filed" ? cell.metadata.paperfocus?.filed : !cell.metadata.paperfocus?.filed))) ?? [];
   return <section ref={workspaceElement} data-experiment-entry={entryId} className={`experiment-workspace ${compact ? "is-compact" : ""}`}>
-    <header>{compact ? <span className="experiment-pin-caption">Pinned experiment{visible.length === 1 ? "" : "s"}</span> : <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Experiments <span>{active}</span></button>}<small>{saving ? "Saving…" : paused.current ? "Draft kept · saving paused" : notebook && base.current && !equal(notebook, base.current.notebook) ? "Draft kept" : "Saved locally"}</small></header>
+    {gallery&&createPortal(<DisplayBrowser notebook={notebook} error={error} openCell={id=>{gallery.back();if(id)reveal(id);else {setExpanded(true);window.setTimeout(()=>workspaceElement.current?.scrollIntoView({block:"start"}),0)}}}/>,gallery.host)}
+    <header>{compact ? <span className="experiment-pin-caption">Pinned experiment{visible.length === 1 ? "" : "s"}</span> : <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><Code2 size={16}/>Notes & code cells <span>{active}</span></button>}<small>{saving ? "Saving…" : paused.current ? "Draft kept · saving paused" : notebook && base.current && !equal(notebook, base.current.notebook) ? "Draft kept" : expanded ? "Saved locally" : ""}</small></header>
     {job && <div className={`experiment-run-notice ${job.status}`} role="status">{job.status === "working" ? <RunningStatus key={job.id} job={job} /> : job.status === "ready" ? `Experiment ready · ${experimentDuration(job.durationMs ?? 0)}` : job.error || "Experiment stopped"}{job.status === "working" ? <button onClick={async () => { try { setJob(await request(`${endpoint}/cancel`, { projectId, notebookId, id: job.id })); } catch (reason) { setError((reason as Error).message); } }}>Stop</button> : <><button onClick={() => reveal(job.cellId)}>Show result</button><button aria-label="Dismiss experiment notice" onClick={() => setJob(undefined)}>×</button></>}</div>}
     {error && <div className="experiment-error" role="alert">{error}{paused.current && <><button onClick={() => notebook && download(notebook)}>Export draft</button><button onClick={() => { void reloadDisk(); }}>Use disk version · keep a recovery copy</button></>}</div>}
     {linkNotice && <p className="experiment-link-notice" role="status">{linkNotice}</p>}
@@ -334,8 +338,46 @@ export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId
         </article>;
       })}
       {catalogueOpen && <>
-      <details className="experiment-details"><summary>Jupyter & shared files</summary><p>Notebook file: <code>{path}</code></p><button disabled={!path} onClick={() => { void copyAgentInstructions(); }}>Copy instructions for an assistant</button><ResearchSetup key={entryId} projectId={projectId} entryId={entryId} /><p>Shift+Enter runs code or previews a note, then moves to the next cell. Ctrl+Enter stays here. Python permission and run limits still apply. Jump to cell also finds filed and trashed notes without restoring them.</p><p>Jupyter can open this .ipynb file. Define display helpers there if your code uses them. HTML and JavaScript outputs are kept but never executed here. Fresh cells are the default; shared sessions are optional. Run history and a previous notebook copy are kept on disk.</p></details>
+      <details className="experiment-details"><summary>Jupyter & shared files</summary><p>Notebook file: <code>{path}</code></p><button disabled={!path} onClick={() => { void copyAgentInstructions(); }}>Copy run instructions</button><ResearchSetup key={entryId} projectId={projectId} entryId={entryId} /><p>Shift+Enter runs code or previews a note, then moves to the next cell. Ctrl+Enter stays here. Python permission and run limits still apply. Jump to cell also finds filed and trashed notes without restoring them.</p><p>Jupyter can open this .ipynb file. Define display helpers there if your code uses them. HTML and JavaScript outputs are kept but never executed here. Fresh cells are the default; shared sessions are optional. Run history and a previous notebook copy are kept on disk.</p></details>
     </>}
     </>}
   </section>;
 });
+
+function DisplayBrowser({notebook,error,openCell}:{notebook?:ExperimentNotebook;error:string;openCell:(id?:string)=>void}){
+  const [picked,setPicked]=useState("");
+  const results=useMemo(()=>notebook?.cells.flatMap(cell=>{
+    const meta=cell.metadata.paperfocus;
+    if(meta?.deleted||meta?.filed||meta?.suppressed)return [];
+    return (cell.outputs??[]).flatMap((output,i)=>{
+      const data=output.data;
+      if(!data)return [];
+      const kind=data[explorerMime]?"Explorer":data[geometryMime]?"Geometry":data[animationMime]?"Animation":data[htmlMime]?"Interactive":(data[heatmapMime]?"Heatmap":data[sweepMime]?"Sweep":
+        data["application/vnd.paperfocus.plot+json"]?"Plot":data["image/png"]?"Figure":
+        Array.isArray(data["application/json"])?"Table":"");
+      if(!kind)return [];
+      const title=meta?.title||cellText(cell).trim().split("\n")[0]?.slice(0,65)||"Untitled";
+      return [{cell,output,key:cell.id+":"+i,label:[cellFolder(cell),title,kind].filter(Boolean).join(" · ")}];
+    });
+  })??[],[notebook]);
+  const index=Math.max(0,results.findIndex(item=>item.key===picked));
+  const result=results[index];
+  if(!notebook)return <p role="status">{error||"Loading saved displays…"}</p>;
+  if(!result)return <div className="display-empty"><h3>No saved displays in this note</h3>
+    <p>Plots, tables and interactive figures appear here after you save their outputs.</p>
+    <button onClick={()=>openCell()}>Open cells & visual examples</button></div>;
+  const stale=experimentStaleness(result.cell,notebook);
+  return <>
+    <div className="display-controls">
+      <select aria-label="Saved figure or table" value={result.key} onChange={event=>setPicked(event.target.value)}>
+        {results.map((item,i)=><option key={item.key} value={item.key}>{i+1}. {item.label}</option>)}
+      </select>
+      <button disabled={!index} aria-label="Previous display" onClick={()=>setPicked(results[index-1].key)}><ChevronLeft size={15}/></button>
+      <small>{index+1} / {results.length}</small>
+      <button disabled={index===results.length-1} aria-label="Next display" onClick={()=>setPicked(results[index+1].key)}><ChevronRight size={15}/></button>
+      <button onClick={()=>openCell(result.cell.id)}><Code2 size={15}/> Go to cell</button>
+    </div>
+    {stale&&<p role="status">Saved result · {stale}</p>}
+    <Output key={result.key} output={result.output}/>
+  </>;
+}

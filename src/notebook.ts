@@ -101,9 +101,21 @@ export function toggleNotebookConversation(state: AppState, id: string, open: bo
     notebookEntries: state.notebookEntries.map((entry) => entry.id===id && (open ? entry.filed : entry.pinned) ? { ...entry,...(open?{filed:false}:{pinned:false}),updatedAt:new Date().toISOString() } : entry) };
 }
 
+/** Keep the generated checkpoint header byte-for-byte outside the editable note. */
+export function noteParts(notes: string) {
+  const header = /^Research phase checkpoint; previous phase: https?:\/\/[^\s]+\r?\nFixed backup: [^\r\n]+(?:\r?\n|$)/.exec(notes)?.[0] ?? "";
+  const body = notes.slice(header.length);
+  return {
+    header, body,
+    edit(value:string) {
+      return header + (header && value && !header.endsWith("\n") ? (header.includes("\r\n") ? "\r\n" : "\n") : "") + value;
+    }
+  };
+}
+
 export function notebookTitle(entry: NotebookEntry): string {
   return entry.title === "New question" || entry.title.startsWith("Question · ")
-    ? entry.question.trim().split("\n")[0].slice(0, 72) || entry.title : entry.title;
+    ? (entry.question.trim() || noteParts(entry.notes ?? "").body.trim()).split("\n")[0].slice(0, 72) || (entry.title==="New question"?"Untitled note":entry.title) : entry.title;
 }
 
 /** Navigation links use the same conservative anchors as Return to passage.

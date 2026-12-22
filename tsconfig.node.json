@@ -1,10 +1,12 @@
 {
   "files": [
+    "server/reviewHistory.ts",
     "scripts/awUpdates.ts",
     "scripts/awInbox.ts",
     "scripts/awInboxSetup.ts",
     "src/previewUpdates.ts",
     "src/previewComments.ts",
+    "src/pdfComment.ts",
     "scripts/awSyncPoolScope.ts",
     "scripts/awSyncPool.ts",
     "scripts/awMonitor.ts",

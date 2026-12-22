@@ -13,6 +13,45 @@ export function reviewComments(tasks: AttentionTask[], resolved = false) {
 export function reviewCommentQueue(tasks: AttentionTask[]) {
   return attentionThreads(tasks).queue.filter(task => task.review?.kind === "comment");
 }
+export function filterReviewThreads(tasks:AttentionTask[],doc:ProjectDocument,section:string,kind:string){
+  if(!section&&!kind)return tasks;
+  const {roots}=attentionThreads(tasks);
+  const nodes=new Map(doc.nodes.map(n=>[n.id,n]));
+  const replied=new Set(tasks.filter(t=>t.review?.kind==="comment"&&t.review.replyTo).map(t=>roots.get(t.id)?.id));
+  return tasks.filter(t=>{
+    const root=roots.get(t.id)??t,r=root.review;
+    if(r?.kind!=="comment")return false;
+    if(kind==="answered"?!replied.has(root.id):kind==="unanswered"?replied.has(root.id):kind&&kind!==r.author)return false;
+    if(!section)return true;
+    if(root.sourceSnapshot?.rootFile!==doc.project.mainFile)return false;
+    if(section==="*")return true;
+    let node=nodes.get(root.nodeId);
+    for(let i=0;node&&i<nodes.size;i++){
+      if(node.id===section)return true;
+      node=node.parentId?nodes.get(node.parentId):undefined;
+    }
+    return false;
+  });
+}
+export function commentMatches(tasks:AttentionTask[],open:AttentionTask[],query:string){
+  const term=query.trim().toLowerCase();
+  if(!term)return [];
+  const numbers=new Map(open.map((task,i)=>[task.id,i+1]));
+  const hits:{task:AttentionTask;label:string;snippet:string}[]=[];
+  for(const task of [...open,...tasks.filter(t=>!numbers.has(t.id))]){
+    const r=task.review;
+    if(r?.kind!=="comment")continue;
+    const text=[r.body,r.quote,task.sourceSnapshot?.nodeTitle,task.sourceSnapshot?.rootFile]
+      .find(s=>s?.toLowerCase().includes(term));
+    if(!text)continue;
+    const start=Math.max(0,text.toLowerCase().indexOf(term)-32);
+    const number=numbers.get(r.replyTo??task.id);
+    const label=(number?"#"+number:task.status==="reviewed"?"Resolved":"Other")+(r.replyTo?" · Reply":"");
+    hits.push({task,label,snippet:(start?"…":"")+text.slice(start,start+120)});
+    if(hits.length===40)break;
+  }
+  return hits;
+}
 /** Comment navigation uses the queue's saved order, never retires a task. */
 export function adjacentReviewComment(tasks: AttentionTask[], selectedId: string | undefined, direction: -1 | 1) {
   const open = reviewCommentQueue(tasks);
@@ -101,7 +140,9 @@ export function reviewCommentSourceJump(task: AttentionTask, document: ProjectDo
   const target = reviewCommentJumpLocation(task, document, edits);
   if (!target) return undefined;
   const exact = reviewCommentTarget(task, document, edits);
-  const paragraphOffset = exact?.start ?? 0;
+  const approximatePdf=task.sourceSnapshot?.pdfSelection?.approximate&&task.review?.kind==="comment"&&!target.changedBlock
+    ? task.sourceSnapshot.returnAnchor?.start??task.review.start:undefined;
+  const paragraphOffset = exact?.start ?? approximatePdf ?? 0;
   const node = document.nodes.find(n => n.id === target.nodeId);
   const command = target.command === "opening" ? node?.sourceOpening : target.command === "closing" ? node?.sourceClosing : undefined;
   const file = command?.file ?? document.paragraphs.find(p => p.id === target.paragraphId)?.file;
@@ -119,7 +160,7 @@ export function blockReviewComments(tasks: AttentionTask[], document: ProjectDoc
 }
 /** An immutable saved quote can be edited only at a verified current range. */
 export function reviewCommentTarget(task: AttentionTask, document: ProjectDocument, edits: Record<string, string> = {}) {
-  if (task.review?.kind !== "comment") return undefined;
+  if (task.review?.kind !== "comment" || task.sourceSnapshot?.pdfSelection?.approximate) return undefined;
   const target = checkTaskSource(task.sourceSnapshot, document, edits).target;
   const p = target && (target.command ? sourceCommands(document) : document.paragraphs).find(p => p.id === target.paragraphId);
   if (!target || !p) return undefined;
@@ -225,7 +266,7 @@ export function makeReviewRequest(snapshot: TaskSourceSnapshot, tasks: Attention
   if (comments.length > 100) throw new Error("More than 100 open comments in this scope. Export a smaller section.");
   if (mode === "human" && !comments.length) throw new Error("No open comments in this scope. Add one or choose another scope.");
   const now = new Date().toISOString();
-  const task: AttentionTask = { id: crypto.randomUUID(), title: `${mode === "human" ? "Respond to comments" : "AI review"} · ${snapshot.nodeTitle}`, nodeId: snapshot.nodeId, paragraphId: snapshot.focusParagraphId, route, status: "queued", sourceSnapshot: snapshot,
+  const task: AttentionTask = { id: crypto.randomUUID(), title: `${mode === "human" ? "Respond to comments" : "Automated review"} · ${snapshot.nodeTitle}`, nodeId: snapshot.nodeId, paragraphId: snapshot.focusParagraphId, route, status: "queued", sourceSnapshot: snapshot,
     review: { kind: "request", mode, instructions, commentIds: comments.map(t => t.id) }, createdAt: now, updatedAt: now };
   task.packet = reviewPacket(task, comments);
   return task;
@@ -240,18 +281,22 @@ export function reviewPacket(task: AttentionTask, comments: AttentionTask[]) {
     '{"version":1,"comments":[{"id":"note-1","paragraphId":"ID_FROM_PACKET","quote":"EXACT SOURCE TEXT","comment":"A specific concern or suggested check","replyTo":"OPTIONAL_EXPORTED_COMMENT_ID"}]}', "",
     `Saved paper: ${snapshot.projectId}; main file: ${snapshot.rootFile}; source revision: ${snapshot.revision}.`, "The passages are a captured editor snapshot, which may include unsaved author text. Check differences before relying on project files.", "",
   ];
+  const pdfNote=(t:AttentionTask)=>{
+    const pdf=t.sourceSnapshot?.pdfSelection;
+    return pdf?[`PDF selection (${pdf.copy}, page ${pdf.page}): ${JSON.stringify(pdf.text)}${pdf.approximate?" · Approximate source match. Verify before editing.":""}`]:[];
+  };
   for (const p of snapshot.paragraphs) {
     lines.push(`## ${p.nodeTitle ?? "Passage"} · ${p.file ?? "unknown file"}`, `Passage ${p.id}`, p.text, "");
     for (const t of comments.filter(c => c.paragraphId === p.id && c.review?.kind === "comment")) {
       const c = t.review as ReviewComment;
-      lines.push(`### ${c.author === "human" ? "Human comment" : "Assistant comment (unchecked)"} ${t.id}`, `Quoted when saved: ${JSON.stringify(c.quote)}`, c.body || "Marked to revisit; no comment text yet.", `Saved passage version: ${t.sourceSnapshot?.revision ?? "unknown"}. It may differ from the passage above.`, "");
+      lines.push(`### ${c.author === "human" ? "Human comment" : "Assistant comment (unchecked)"} ${t.id}`, ...pdfNote(t), `Quoted when saved: ${JSON.stringify(c.quote)}`, c.body || "Marked to revisit; no comment text yet.", `Saved passage version: ${t.sourceSnapshot?.revision ?? "unknown"}. It may differ from the passage above.`, "");
     }
   }
   const exported = new Set(snapshot.paragraphs.map(p => p.id));
   for (const t of comments.filter(c => !exported.has(c.paragraphId ?? "") && c.review?.kind === "comment")) {
     const c = t.review as ReviewComment, old = t.sourceSnapshot?.paragraphs[0];
     lines.push(`## Detached comment ${t.id} · ${old?.file ?? "unknown file"}`, "Its original paragraph is not in the current scope. This is saved context, NOT a new paragraph ID you can anchor a reply to. Do not guess its location or discard the concern. Anchor any proposed comment to a current passage above; ask for clarification if none fits.",
-      `Quoted when saved: ${JSON.stringify(c.quote)}`, c.body || "Marked to revisit.", `Original paragraph (${t.sourceSnapshot?.revision ?? "unknown version"}):`, old?.text ?? "Unavailable", "");
+      ...pdfNote(t), `Quoted when saved: ${JSON.stringify(c.quote)}`, c.body || "Marked to revisit.", `Original paragraph (${t.sourceSnapshot?.revision ?? "unknown version"}):`, old?.text ?? "Unavailable", "");
   }
   const packet = lines.join("\n");
   if (packet.length > 95000) throw new Error("Comments and passages exceed the export limit. Choose a smaller scope.");

@@ -6,13 +6,14 @@ type CommentPreview={review:string;comments:number;file:string;url:string};
 interface Snapshot {configured:boolean;host?:string;unavailable?:string;job?:{state:string;action:string;status?:ProjectGitStatus;message?:string;error?:string;commitPreview?:GitCommitPreview;commentPreview?:CommentPreview;commentSharing?:{enabled:boolean}}}
 
 export function DesktopGit({projectId}:{projectId:string}){
+  const [pass,setPass]=useState("");
   const [snapshot,setSnapshot]=useState<Snapshot>(),[status,setStatus]=useState<ProjectGitStatus>(),[error,setError]=useState(''),[remote,setRemote]=useState('origin'),[checkout,setCheckout]=useState('');
   const [preview,setPreview]=useState<GitCommitPreview>(),[selected,setSelected]=useState<string[]>([]),[message,setMessage]=useState('Update research notes');
   const [commentPreview,setCommentPreview]=useState<CommentPreview>(),[commentSharing,setCommentSharing]=useState<{enabled:boolean}>();
   const refresh=useRef<()=>void>(()=>{}),actionBusy=useRef(false),[submitting,setSubmitting]=useState(false);
   useEffect(()=>{
     let stopped=false,timer:ReturnType<typeof setTimeout>;const controller=new AbortController();
-    setSnapshot(undefined);setStatus(undefined);setError('');
+    setSnapshot(undefined);setStatus(undefined);setError('');setPass("");setPreview(undefined);
     async function load(){
       clearTimeout(timer);
       try{
@@ -32,15 +33,16 @@ export function DesktopGit({projectId}:{projectId:string}){
     if(actionBusy.current)return;actionBusy.current=true;setSubmitting(true);setError('');
     try{
       const r=await fetch('/api/paperfocus/git/desktop',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({projectId,action,remote,review:action==="comments-publish"?commentPreview?.review:status?.review,...(action==='link'?{checkout}: {}),...(action==='commit-push'?{commit:{previewId:preview?.id,files:selected,message}}:{})}),signal:AbortSignal.timeout(10000)});
+        body:JSON.stringify({projectId,action,remote,review:action==="comments-publish"?commentPreview?.review:status?.review,...(action==='link'?{checkout}: {}),...(action==='commit-push'?{commit:{previewId:preview?.id,files:selected,message:pass?message.trim()+"\n\nAw-Pass: "+pass:message}}:{})}),signal:AbortSignal.timeout(10000)});
       const v=await r.json();if(!r.ok)throw Error(v.error??'Git command could not start.');setSnapshot(v);setStatus(undefined);setPreview(undefined);refresh.current();
       if(action==="comments-publish")setCommentPreview(undefined);
+      if(action==="commit-push"||action==="review-commit")setPass("");
     }catch(e){setError((e as Error).message);refresh.current();}
     finally{actionBusy.current=false;setSubmitting(false);}
   }
   return <section className="desktop-git" aria-label="Desktop Git">
-    <header><h2><Github size={17}/>Git</h2><span>{snapshot?.host??'Desktop repository'}</span></header>
-    <p>Pull GitHub changes on the desktop, then let Aw sync the selected files to this laptop.</p>
+    <header><h2><Github size={21}/>Repository</h2><span>{snapshot?.host??'Desktop repository'}</span></header>
+    <p>Pulls update the desktop checkout. Selected files sync to this laptop.</p>
     {!snapshot&&!error&&<p role="status">Loading Git controls…</p>}
     <div className="desktop-git-actions">
       <button disabled={busy||!snapshot?.configured} onClick={()=>void send('status')}><RefreshCw size={14}/>Check GitHub</button>
@@ -61,9 +63,13 @@ export function DesktopGit({projectId}:{projectId:string}){
     {preview&&<div className="desktop-git-review"><h3>Commit saved desktop edits</h3><p>Previously shared paper files only. Save and let laptop edits sync before reviewing. No files are committed until you press the button below.</p>
       {preview.files.map(f=><label key={f.path}><input type="checkbox" checked={selected.includes(f.path)} disabled={busy} onChange={e=>setSelected(current=>e.target.checked?[...current,f.path]:current.filter(p=>p!==f.path))}/><code>{f.path}</code><small>{(f.bytes/1024).toFixed(1)} KB</small></label>)}
       {!preview.files.length&&<p>No changes in previously shared paper files.</p>}
-      <label>Commit message<input aria-label="Git commit message" value={message} maxLength={500} disabled={busy} onChange={e=>setMessage(e.target.value)}/></label>
+      <label>Commit message<input aria-label="Git commit message" value={message} maxLength={pass?480:500} disabled={busy} onChange={e=>setMessage(e.target.value)}/></label>
+      <label>Writing pass<select value={pass} disabled={busy} onChange={e=>setPass(e.target.value)}>
+        <option value="">Unmarked</option><option value="human">Manual</option><option value="agent">Automated</option><option value="mixed">Mixed</option>
+      </select></label>
+      {pass&&<small>Commit includes Aw-Pass: {pass}{message.length>480?" · Shorten the message to 480 characters.":""}</small>}
       <p>New files need an explicit sharing mapping first. Bulk data and private Aw records stay excluded.</p>
-      <button disabled={busy||!selected.length||!message.trim()} onClick={()=>void send('commit-push')}>Commit &amp; push {selected.length?`(${selected.length})`:''}</button>
+      <button disabled={busy||!selected.length||!message.trim()||!!pass&&message.length>480} onClick={()=>void send('commit-push')}>Commit &amp; push {selected.length?`(${selected.length})`:''}</button>
       <button disabled={busy} onClick={()=>setPreview(undefined)}>Cancel</button>
     </div>}
     {busy&&<p role="status"><LoaderCircle className="spin" size={14}/> {snapshot?.job?.action==='commit-push'?'Committing and pushing selected files…':snapshot?.job?.action==='review-commit'?'Preparing change review…':snapshot?.job?.action==='pull'?'Pulling on desktop…':snapshot?.job?.action==='push'?'Pushing desktop commits…':'Checking desktop…'} You can keep working.</p>}

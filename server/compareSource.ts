@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readSyncBytes } from "./deviceSync.ts";
 import { syncHash } from "./syncProtocol.ts";
 import { originals as savedOriginals, readOriginal } from "./comparisonOriginal.ts";
+import {reviewSource,reviewHistory} from "./reviewHistory.ts";
 
 type Entry = {file:string; key:string; at:number};
 const cache=new Map<string,Entry|null>();
@@ -56,6 +57,7 @@ export async function compareSource(home:string,id:string,file:string,key:string
   const files=(await projectFiles(root)).filter(f=>/\.tex$/i.test(f));
   if(!files.includes(file)||!id||id!==project.id||!/^[\w-]+$/.test(id))throw Error("Choose a TeX file in this project.");
   const base=".paperfocus/device-sync/reading/"+id;
+  if(key.startsWith("review-"))return {source:await reviewSource(home,id,file,key)};
   if(passPattern.test(key))return {source:(await snapshot(home,id,file,key)).source};
   if(key.startsWith("saved-"))return {source:(await readOriginal(home,id,file,key.slice(6))).source};
   const backups=".paperfocus/backups/"+id;
@@ -90,7 +92,7 @@ export async function compareSource(home:string,id:string,file:string,key:string
       if(!/^[a-f0-9]{64}\.json$/.test(name))continue;
       try{
         const {source,...info}=await original(name);
-        if(info.file===file&&!incoming.some(v=>v.commit===info.commit))incoming.push(info);
+        if(info.file===file&&!incoming.some(v=>v.commit===info.commit))incoming.push({...info,digest:hash(source),tracked:undefined,origin:undefined});
       }catch{continue;}
     }
     const passes:Snapshot[]=[];
@@ -101,7 +103,15 @@ export async function compareSource(home:string,id:string,file:string,key:string
         passes.push(row);
       }catch{continue;}
     }
-    return {files,passes:passes.sort((a,b)=>b.at-a.at),sync:sync.sort((a,b)=>b.at-a.at),saves,incoming:incoming.sort((a,b)=>b.at-a.at)};
+    const reviews=(await reviewHistory(home,id,file)).sort((a,b)=>b.at-a.at);
+    incoming.sort((a,b)=>b.at-a.at);
+    // Older cached copies predate pass labels. Prefer the richer record
+    // for the same commit, then the original over a tracking-branch copy.
+    const rank=(v:typeof incoming[number])=>(v.origin?2:0)+(v.tracked?0:1);
+    const distinct=incoming.filter((v,i)=>!v.commit||!incoming.some((p,j)=>p.commit===v.commit&&(rank(p)>rank(v)||rank(p)===rank(v)&&j<i)));
+    const peers=distinct.filter(v=>!v.tracked);
+    const github=distinct.filter(v=>v.tracked);
+    return {files,reviews,passes:passes.sort((a,b)=>b.at-a.at),sync:sync.sort((a,b)=>b.at-a.at),saves,incoming:peers,github};
   }
   const bytes=async (p:string)=>readSyncBytes(await guardedTarget(home,p),4*1024*1024);
   if(key==="current")return {source:(await readSyncBytes(await guardedTarget(root,file),4*1024*1024)).toString()};

@@ -27,6 +27,8 @@ export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, sca
       if(node.length){runs.push({node,start:text.length});text+=node.data;}
     }
     const group=CSS.highlights.get(changes.name)??new Highlight();
+    // Keep edits visible inside saved comments, below the active comment.
+    group.priority=2;
     CSS.highlights.set(changes.name,group);
     const ranges:Range[]=[];
     let pos=0;

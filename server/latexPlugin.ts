@@ -1,5 +1,6 @@
 import {inboxEndpoint,inboxPath} from "./inboxGithub.ts";
 import {inboxDefaults} from "./inboxDefaults.ts";
+import {recordReview} from "./reviewHistory.ts";
 import {setSlideDeck} from './slideDecks.ts';
 import {sendPdf} from './pdfResponse.ts';
 import {recentManuscript} from './recentManuscript.ts';
@@ -993,6 +994,14 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
         if (req.method === "POST") { const request = JSON.parse(await requestBody(req)); json(res, 200, await saveSourceDraftCopy(workspaceRoot, request.projectId, request)); return; }
         json(res, 405, { error: "Use GET or POST for source draft copies." });
       } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : String(error) }); }
+      return;
+    }
+    if(url.pathname==="/api/paperfocus/compare/activity"&&req.method==="POST"){
+      if(req.headers.origin!=="http://"+req.headers.host){json(res,403,{error:"Use the local editor."});return;}
+      try{
+        await recordReview(workspaceRoot,JSON.parse(await requestBody(req,8192)));
+        json(res,200,{ok:true});
+      }catch{json(res,409,{error:"Couldn’t record review activity."});}
       return;
     }
     if(url.pathname==="/api/paperfocus/compare/pass"&&req.method==="POST"){

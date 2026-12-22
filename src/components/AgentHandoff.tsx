@@ -73,7 +73,7 @@ export function AgentHandoff({
         "",
         "## Project context",
         "",
-        `Project folder: ${projectFolder}/. Root: ${mainFile}. ${mode === "codex" ? "A coding assistant can read these files if you give it folder access." : "A separate chat cannot read this folder automatically. Attach needed files there, or use the excerpt above."}`,
+        `Project folder: ${projectFolder}/. Root: ${mainFile}. ${mode === "codex" ? "Anyone with folder access can read these files." : "A separate chat cannot read this folder automatically. Attach needed files there, or use the excerpt above."}`,
         "",
         "Aw notes and generated builds live outside this repository, in Aw home's `.paperfocus/project-data/` folder. Keep them out of Git and Overleaf unless the author explicitly chooses an export.",
       );
@@ -116,7 +116,7 @@ export function AgentHandoff({
       <div className="drawer-heading">
         <button className="icon-control" onClick={onClose} aria-label="Close prompt"><X size={16} /></button>
         <div>
-          <strong>{mode === "chatgpt" ? "Copy to chat" : "Use a coding assistant"}</strong>
+          <strong>{mode === "chatgpt" ? "Copy to chat" : "Use a shared folder"}</strong>
           <span>Draft saved · nothing sent automatically</span>
         </div>
       </div>
@@ -145,7 +145,7 @@ export function AgentHandoff({
         <label className="handoff-check"><FileCode2 size={14} /><select aria-label="Passage to include" value={scope} onChange={(event) => onPatch({ scope: event.target.value as HandoffDraft["scope"] })}><option value="auto" disabled={!previousTask}>{draft.contextMode === "briefing" ? "Current passage · automatic" : "Changed text only · automatic"}</option><option value="paragraph" disabled={!paragraphId}>Active paragraph</option><option value="section">Section with results and proofs</option><option value="none">No new passage</option></select></label>
         <label className="handoff-check">
           <input type="checkbox" checked={includeProject} onChange={(event) => onPatch({ includeProject: event.target.checked })} />
-          <span><Bot size={14} /><strong>Project location</strong><small>{mode === "codex" ? "Assistant can read the shared folder" : "Attach files in your chat when needed"}</small></span>
+          <span><Bot size={14} /><strong>Project location</strong><small>{mode === "codex" ? "Requires access to the shared folder" : "Attach files in your chat when needed"}</small></span>
         </label>
         <p className="handoff-model-note" role="status">{handoffExcerptSummary(scope, scope === "auto" ? source.context : sectionText, source.snapshot)}</p>
         <p className="handoff-model-note">Choose a model and effort level in your other app. These buttons only describe the request; nothing is sent automatically.</p>

@@ -56,7 +56,7 @@ function markText(host: HTMLElement, marks: PreviewComment[], reading: boolean, 
       let group = CSS.highlights.get(name);
       if (!group) {
         group = new Highlight();
-        group.priority = mark.active ? 2 : 1;
+        group.priority = mark.active ? 3 : 1;
         CSS.highlights.set(name,group);
       }
       group.add(range);
@@ -68,7 +68,7 @@ function markText(host: HTMLElement, marks: PreviewComment[], reading: boolean, 
   let timer: ReturnType<typeof setTimeout>;
   function click(event: MouseEvent) {
     clearTimeout(timer);
-    if (event.detail !== 1 || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+    if (!event.altKey || event.detail !== 1 || event.defaultPrevented || event.ctrlKey || event.metaKey ||
       (event.target as Element).closest("a,button") || !window.getSelection()?.isCollapsed) return;
     // Hit testing only on deliberate clicks, never during panning or typing.
     const hit = owned.find(({range}) => Array.from(range.getClientRects()).some(r =>

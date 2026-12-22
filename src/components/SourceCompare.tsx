@@ -12,6 +12,8 @@ import type {ProjectDocument,AttentionTask} from "../types";
 import {CommentField} from "./CommentField";
 import {BuildWarning} from "./BuildWarning";
 import {comparisonComments} from "../comparisonComments";
+import {PdfCommentAction} from "./PdfCommentAction";
+import {pdfComment} from "../pdfComment";
 import {isNewCommentShortcut} from "../commentKeyboard";
 
 type Choice={file:string;key:string;at?:number;author?:string;commit?:string;pass?:string};
@@ -27,7 +29,7 @@ function words(a:string,b:string){
  }
  return result;
 }
-export function SourceCompare({onComment,projectId,initial,close,paper,prepare,onSaved}:{projectId:string;initial:string;close:()=>void;paper:ProjectDocument;onComment:(tasks:AttentionTask[],body:string)=>void;prepare:()=>Promise<ProjectDocument>;onSaved:(after:ProjectDocument)=>void}){
+export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,prepare,onSaved}:{darkPdf:boolean;projectId:string;initial:string;close:()=>void;paper:ProjectDocument;onComment:(tasks:AttentionTask[],body:string)=>void;prepare:()=>Promise<ProjectDocument>;onSaved:(after:ProjectDocument,reason?:"reload")=>void}){
  const [edit,setEdit]=useState<{side:number;hit:ComparisonHit;sequence:number}>();
  const flush=useRef<(()=>Promise<void>)|undefined>(undefined),busy=useRef(false);
  const [leaving,setLeaving]=useState(false),[updated,setUpdated]=useState(false);
@@ -37,7 +39,7 @@ export function SourceCompare({onComment,projectId,initial,close,paper,prepare,o
  const [preview,setPreview]=useState<{source:string;digest:string;page:number}>();
  const sequence=useRef(0);
  async function openEditor(event:React.MouseEvent,k:number){
-   if(!diff||busy.current||!pdf[k]||edit?.side===k)return;
+   if(!diff||busy.current||comment||!pdf[k]||edit?.side===k)return;
    const hit=pdfHit(event.target as HTMLElement,event.clientX,event.clientY,preview?.source??(k?diff.b:diff.a).join("\n"));
    if(!hit)return;
    event.preventDefault();touched.current=true;busy.current=true;
@@ -319,6 +321,31 @@ export function SourceCompare({onComment,projectId,initial,close,paper,prepare,o
      {buildNote&&<button aria-label="Dismiss compilation notice" onClick={()=>setBuildNote("")}><X size={13}/></button>}</>}
      {!edit&&<button aria-label="Close comparison" onClick={close}><X size={17}/></button>}
    </header>
+   {pages&&!comment&&<PdfCommentAction root={ref} onComment={async (quote,surface)=>{
+     if(busy.current)return;
+     busy.current=true;
+     try{
+       const side=Array.from(ref.current!.querySelectorAll(".compare-pane")).findIndex(el=>el.contains(surface));
+       const choice=pair[side];
+       if(!choice)return;
+       if(edit)await flush.current?.();
+       const doc=await prepare();
+       if(!ref.current?.open||doc.project.mainFile!==initial||doc.project.id!==projectId)return;
+       const copy=(preview||(choice.key==="current"&&choice.file===initial))?"current":choice.file===initial?"earlier":"comparison";
+       setComment([pdfComment(doc,{},{...quote,copy})]);
+       window.getSelection()?.removeAllRanges();setCommentNote("");
+     }catch(e){setCommentNote((e as Error).message)}
+     finally{busy.current=false}
+   }}/>}
+   {!edit&&comment&&<div className="compare-pdf-comment review-panel">
+     <div className="thread-heading">Comment on current manuscript<button onClick={cancelComment}>Cancel</button></div>
+     <blockquote>{comment[0].sourceSnapshot?.pdfSelection?.text}</blockquote>
+     {comment[0].sourceSnapshot?.pdfSelection?.approximate&&<small>Approximate LaTeX match · {comment[0].review?.kind==="comment"&&comment[0].review.quote}</small>}
+     <CommentField projectId={projectId} id={comment[0].id} body="" autoFocus isNew onEdit={(_,value)=>{
+       try{onComment(comment,value);cancelComment()}catch(e){setCommentNote((e as Error).message)}
+     }}/>
+   </div>}
+   {!edit&&commentNote&&<button className="compare-pdf-note" role="status" onClick={()=>setCommentNote("")}>{commentNote} ×</button>}
    <div className="compare-options-anchor" hidden={!!edit||!versions}>
    <div className="compare-options">
    <div className="compare-options-title">{pages?"Uses current figures and included files":"Choose files and revisions"}<button onClick={()=>setVersions(false)}>Done</button></div>
@@ -360,17 +387,18 @@ export function SourceCompare({onComment,projectId,initial,close,paper,prepare,o
    <div className="compare-content" onPointerDownCapture={()=>{if(versions)setVersions(false)}}>
    {pages&&diff&&data&&!error?<ComparisonPages locked={locked&&!edit}>
      {pair.map((c,k)=><div className="compare-pane" key={k} onDoubleClick={e=>void openEditor(e,k)}>
-       <div className="comparison-copy" inert={edit?.side===k||!!preview} style={{visibility:edit?.side===k||preview?"hidden":"visible"}} title={pdf[k]?"Double-click a page to edit the current manuscript":undefined}>
-       {pdf[k]?<PdfDifferences.Provider value={highlights[k]}><ComparisonPdf title={caption(c)} cache={cache} version={version} request={{projectId,file:c.file,key:c.key,digest:data.digests[k]}}/></PdfDifferences.Provider>:
+       <div className="comparison-copy" inert={edit?.side===k||!!preview} style={{visibility:edit?.side===k||preview?"hidden":"visible"}}>
+       {pdf[k]?<PdfDifferences.Provider value={highlights[k]}><ComparisonPdf darkPdf={darkPdf} title={caption(c)} cache={cache} version={version} request={{projectId,file:c.file,key:c.key,digest:data.digests[k]}}/></PdfDifferences.Provider>:
          <div className={"aw-diff single-side side-"+k}>{rows}</div>}
        </div>
-       {preview&&edit?.side!==k&&<div className="comparison-copy current-preview"><PdfDifferences.Provider value={previewHighlights}><ComparisonPdf title="Current manuscript" cache={cache} version={version} initialPage={preview.page} request={{projectId,file:initial,key:"current",digest:preview.digest}}/></PdfDifferences.Provider></div>}
+       {preview&&edit?.side!==k&&<div className="comparison-copy current-preview"><PdfDifferences.Provider value={previewHighlights}><ComparisonPdf darkPdf={darkPdf} title="Current manuscript" cache={cache} version={version} initialPage={preview.page} request={{projectId,file:initial,key:"current",digest:preview.digest}}/></PdfDifferences.Provider></div>}
        {edit?.side===k&&<div className="compare-edit">
          <PlainSourceEditor comparison={edit.hit} document={paper} file={initial} flushRef={flush}
          jump={{sequence:edit.sequence}} readOnly={leaving} onClose={back} onFile={async()=>{}} onFocus={()=>{}}
-         onSaved={after=>{setUpdated(true);onSaved(after);setCommentNote("")}}/>
+         onSaved={(after,reason)=>{setUpdated(true);onSaved(after,reason);setCommentNote("")}}/>
          {comment&&<div className="compare-comment">
            <div><span>{comment.length>1?comment.length+" passages":comment[0].review?.kind==="comment"?comment[0].review.quote:"Comment"}</span><button onClick={cancelComment}>Cancel</button></div>
+           {comment[0].sourceSnapshot?.pdfSelection?.approximate&&<small>Approximate match · PDF selection: {comment[0].sourceSnapshot.pdfSelection.text}</small>}
            <CommentField projectId={projectId} id={comment[0].id} body="" autoFocus isNew onEdit={(_,value)=>{
              try{onComment(comment,value);cancelComment();setCommentNote("Comment saved");}
              catch(e){setCommentNote((e as Error).message);}

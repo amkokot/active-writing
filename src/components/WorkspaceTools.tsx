@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Bot, ChevronDown, MessageSquareText, Sparkles, SquarePen, Wrench, WandSparkles } from "lucide-react";
+import { Folder, ChevronDown, MessageSquareText, Sparkles, SquarePen, Wrench, WandSparkles } from "lucide-react";
 
 interface Props {
   context: string;
@@ -35,7 +35,7 @@ export function WorkspaceTools({ context, disabled, onExplore, onRewrite, onChat
       <button onClick={() => run(onReview)}><MessageSquareText size={16} /><span>Comments &amp; review<small>Queued comments and review requests</small></span></button>
       <div className="workspace-tools-divider" />
       <button onClick={() => run(onChat)}><MessageSquareText size={16} /><span>Copy to chat<small>Paste into any chat; nothing is sent here</small></span></button>
-      <button onClick={() => run(onAgent)}><Bot size={16} /><span>Use a coding assistant<small>Share a folder; replies appear here</small></span></button>
+      <button onClick={() => run(onAgent)}><Folder size={16} /><span>Shared folder<small>Replies appear here</small></span></button>
     </div>}
   </div>;
 }

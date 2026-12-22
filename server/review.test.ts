@@ -1,3 +1,4 @@
+import { filterReviewThreads } from "../src/review.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
@@ -278,6 +279,18 @@ test("comment highlight uses exact quote offsets through note typing and verifie
   assert.deepEqual(reviewCommentTarget(relocated, after), { ...target, start:start+prefix.length, end:start+prefix.length+quote.length });
   assert.equal(reviewCommentTarget(note, { ...doc, project:{ ...doc.project, id:"another" } }), undefined);
 });
+test("comment filters keep replies with their section and root author", () => {
+  const doc = {project:{mainFile:"main.tex"}, nodes:[{id:"results"},{id:"detail",parentId:"results"}]} as ProjectDocument;
+  const base = comment();
+  const root = {...base,id:"a",nodeId:"detail",sourceSnapshot:{...base.sourceSnapshot!,rootFile:"main.tex"}};
+  const reply = {...root,id:"b",review:{...root.review!,author:"assistant" as const,replyTo:"a"}};
+  const other = {...root,id:"c",nodeId:"other"};
+  const tasks = [root, reply, other];
+  assert.deepEqual(filterReviewThreads(tasks,doc,"results","answered"),[root,reply]);
+  assert.deepEqual(filterReviewThreads(tasks,doc,"","unanswered"),[other]);
+  assert.deepEqual(filterReviewThreads(tasks,doc,"results","assistant"),[]);
+});
+
 test("bulk Resolve changes only captured queued comments and preserves reopening/history", () => {
   const one = { ...comment(), id: "one" }, two = { ...comment(), id: "two", review: { ...comment().review!, author: "assistant" as const } };
   const hidden = { ...comment(), id: "hidden", queueHiddenAt: "2026-10-13T10:00:00Z" };
@@ -463,7 +476,7 @@ test("review HTTP writes require the editor Origin and validate the exported req
 });
 
 test("new comments require explicit save and omit reply, resolve and export actions", async () => {
-  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "error" });
+  const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, watch: null }, appType: "custom", logLevel: "error" });
   try {
     const { ReviewPanel } = await server.ssrLoadModule("/src/components/ReviewPanel.tsx");
     const { makeReviewComment, makeReviewCommentReply } = await server.ssrLoadModule("/src/review.ts");
@@ -481,7 +494,7 @@ test("new comments require explicit save and omit reply, resolve and export acti
     const reply = makeReviewCommentReply(parent, "A response.");
     const saved = renderToStaticMarkup(createElement(ReviewPanel, { ...props, unsaved: false, tasks: [parent, reply] }));
     assert.doesNotMatch(saved, />Save comment<\/|>Save changes<\//, "reviewing saved comments has no redundant save action");
-    assert.match(saved, /1 \/ 1 open/);
+    assert.match(saved, /aria-label="Go to comment number"[^>]*value="1"[^>]*> \/ 1 open/);
     assert.match(saved, /Replies to this comment/);
     assert.match(saved, /Close comments \(Esc\)/);
     assert.doesNotMatch(saved, /2 open|1 \/ 2 open/);

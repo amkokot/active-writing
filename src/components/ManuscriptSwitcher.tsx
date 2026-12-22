@@ -1,21 +1,18 @@
 import {hasWriteupList,parseWriteups,writeupReadingPair,type WriteupList} from '../currentWriteups';
 import {cellText,type ExperimentCell} from '../experiments';
 import {FileLocationButton} from './FileLocationButton';
-import {SourceCompare} from './SourceCompare';
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Check, ChevronDown, FileText, Link, Plus, Presentation } from "lucide-react";
+import { Check, ChevronDown, FileText, Link, Plus, Presentation } from "lucide-react";
 import { useDismissibleLayer } from "../useDismissibleLayer";
 import { isPersonalNote, manuscriptDisplayLabel, manuscriptPurpose, manuscriptVersionLabel, nextManuscriptVersion, manuscriptRoles, manuscriptPurposeLabels, pinnedManuscripts, manuscriptLink, type ManuscriptKind } from "../manuscripts";
 import type { ManuscriptNode, ManuscriptPurpose, ProjectDocument, NotebookEntry } from "../types";
 import type {RecentManuscript} from '../recentManuscript';
 
-export function ManuscriptSwitcher({ onCompareComment, prepareCompare, onCompareSaved, document, entries = [], disabled, getSourceFile, onSelect, onCreate, onVersion, onPurpose, onPin, onPinSlides, section, onSectionFile, recent, followRecent, onFollowRecent, onRefreshRecent }: {
+export function ManuscriptSwitcher({ document, entries = [], disabled, getSourceFile, onSelect, onCreate, onVersion, onPurpose, onPin, onPinSlides, section, onSectionFile, recent, followRecent, onFollowRecent, onRefreshRecent }: {
   recent?:RecentManuscript;followRecent?:boolean;onFollowRecent?:(value:boolean)=>void;onRefreshRecent?:()=>Promise<unknown>;
   entries?: NotebookEntry[];
   document: ProjectDocument; disabled: boolean; onSelect: (file: string) => Promise<unknown>;
   getSourceFile?: () => string;
-  prepareCompare:()=>Promise<ProjectDocument>;onCompareSaved:(after:ProjectDocument)=>void;
-  onCompareComment: (tasks:import("../types").AttentionTask[],body:string)=>void;
   onCreate: (file: string, title: string, kind: ManuscriptKind) => Promise<unknown>;
   onVersion: (file: string, fresh: boolean) => Promise<unknown>;
   onPurpose: (purpose: ManuscriptPurpose, targetFile?: string) => Promise<unknown>;
@@ -30,7 +27,6 @@ export function ManuscriptSwitcher({ onCompareComment, prepareCompare, onCompare
   const [versioning, setVersioning] = useState(false), [versionFile, setVersionFile] = useState(nextManuscriptVersion(document.project).file), [fresh, setFresh] = useState(false);
   const [search, setSearch] = useState(""), [copied, setCopied] = useState("");
   const [locationFile, setLocationFile] = useState(document.project.mainFile);
-  const [compare,setCompare]=useState("");
   useDismissibleLayer(open, root, () => setOpen(false), "summary");
   const roots = [...new Set([document.project.mainFile, ...document.rootFiles])].sort((a, b) => {
     const va = document.project.manuscriptVersions?.find(v => v.file === a), vb = document.project.manuscriptVersions?.find(v => v.file === b);
@@ -75,7 +71,6 @@ export function ManuscriptSwitcher({ onCompareComment, prepareCompare, onCompare
         : <code>{locationFile}</code>}</label>
       <div className="manuscript-file-location"><FileLocationButton key={`open:${locationFile}`} projectId={document.project.id} file={locationFile} disabled={disabled}/><FileLocationButton key={`copy:${locationFile}`} projectId={document.project.id} file={locationFile} copy disabled={disabled}/></div>
       {locationFile !== document.project.mainFile && <details className="manuscript-manage"><summary>Master file · compiles the whole paper</summary><small>{document.project.mainFile}</small><div className="manuscript-file-location"><FileLocationButton projectId={document.project.id} file={document.project.mainFile} disabled={disabled}/><FileLocationButton projectId={document.project.id} file={document.project.mainFile} copy disabled={disabled}/></div></details>}
-      <button type="button" className="aw-compare-open" disabled={disabled} onClick={()=>{setOpen(false);setCompare(document.project.mainFile)}}><ArrowLeftRight size={14} aria-hidden="true"/><span>Compare changes</span><ChevronDown className="compare-open-arrow" size={12} aria-hidden="true"/></button>
       <header className="manuscript-menu-heading"><strong>Documents</strong><small title={document.project.mainFile}>Current · {manuscriptDisplayLabel(document.project)}</small></header>
       <div className="manuscript-pins" aria-label="Pinned project documents">
         {onFollowRecent&&<div className="manuscript-recent">
@@ -92,7 +87,7 @@ export function ManuscriptSwitcher({ onCompareComment, prepareCompare, onCompare
             </div>
           </details>
           </div>
-          <label className="manuscript-follow-recent"><input type="checkbox" checked={followRecent??true} onChange={event=>onFollowRecent(event.target.checked)}/>Open on refresh</label>
+          <label className="manuscript-follow-recent" title="Refreshing an existing tab keeps your place"><input type="checkbox" checked={followRecent??true} onChange={event=>onFollowRecent(event.target.checked)}/>Open on startup</label>
         </div>}
         {!!decks.length && <div className="manuscript-pin-actions manuscript-slides">
           <button className="manuscript-pin-document" disabled={disabled||!currentDeck} aria-pressed={currentDeck===document.project.mainFile} title={currentDeck??'Choose a current deck below'} onClick={()=>currentDeck&&void perform(()=>onSelect(currentDeck))}><Presentation size={14}/><span><strong>Slides</strong><small>{currentDeck??'Choose a current deck'}</small></span>{currentDeck===document.project.mainFile&&<Check size={14}/>}</button>
@@ -117,7 +112,7 @@ export function ManuscriptSwitcher({ onCompareComment, prepareCompare, onCompare
       </details>
       <details className="manuscript-settings"><summary>Document settings</summary>
       <label>Writing purpose<select aria-label="Manuscript writing purpose" disabled={disabled} value={manuscriptPurpose(document.project)} onChange={event => { const purpose = event.target.value as ManuscriptPurpose; void perform(() => onPurpose(purpose), false); }}><option value="notes">Research notes</option><option value="overview">Overview</option><option value="publication">Publication draft</option></select></label>
-      <small>{manuscriptPurpose(document.project) === "overview" ? "A short, clear introduction for collaborators. Link to the main manuscript for detail." : manuscriptPurpose(document.project) === "notes" ? "Full explanations welcome. Small-step review is optional." : "Small writing steps, human review, and settled wording locks."} Changing purpose does not clear existing reviews.</small>
+      <small>{manuscriptPurpose(document.project) === "overview" ? "A short, clear introduction for collaborators. Link to the main manuscript for detail." : manuscriptPurpose(document.project) === "notes" ? "Full explanations welcome. Small-step review is optional." : "Review small revisions and lock approved wording."} Changing purpose does not clear existing reviews.</small>
       {manuscriptPurpose(document.project) === "overview" && <>
         <label>Main manuscript<select aria-label="Overview main manuscript" disabled={disabled} value={document.project.manuscriptOverviewTargets?.[document.project.mainFile] ?? ""} onChange={event => { const file = event.target.value; void perform(() => onPurpose("overview", file), false); }}><option value="">Choose manuscript</option>{roots.filter(file => file !== document.project.mainFile).map(file => <option key={file} value={file}>{file}</option>)}</select></label>
       </>}
@@ -154,5 +149,5 @@ export function ManuscriptSwitcher({ onCompareComment, prepareCompare, onCompare
       </details>
       {error && <p role="alert">{error}</p>}
     </div>
-  </details>{compare&&<SourceCompare onComment={onCompareComment} paper={document} prepare={prepareCompare} onSaved={onCompareSaved} initial={compare} projectId={document.project.id} close={()=>setCompare("")}/>}</>;
+  </details></>;
 }

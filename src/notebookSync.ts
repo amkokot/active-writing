@@ -81,7 +81,7 @@ export function notebookAttentionTasks(entries: NotebookEntry[], existing: Atten
       const index = tasks.findIndex(task => task.id === turn.id);
       const task = { ...tasks[index], id: turn.id, notebookId: entry.id, studyTurnId: turn.id,
         queuePosition: turn.queuePosition ?? tasks[index]?.queuePosition, queueOrderedAt: turn.queueOrderedAt ?? tasks[index]?.queueOrderedAt, deferredAt: turn.deferredAt ?? tasks[index]?.deferredAt, queueColorResetAt: turn.queueColorResetAt ?? tasks[index]?.queueColorResetAt, queueHiddenAt: turn.queueHiddenAt,
-        title: `${turn.ticket?.label ?? (turn.route === "local" ? "Local" : "External assistant")} · ${studyActions[turn.action]}`,
+        title: `${turn.ticket?.label ?? (turn.route === "local" ? "Local" : "External tool")} · ${studyActions[turn.action]}`,
         nodeId: entry.source?.nodeId ?? activeNodeId, paragraphId: entry.source?.paragraphId, route: turn.route,
         packet: turn.route === "local" ? undefined : turn.packet, ticket: turn.ticket, handoffPath: turn.ticket?.promptPath,
         reply: turn.reply, replyDraft: turn.reply, localJobId: turn.jobId, subscriptionJobId: turn.subscriptionJobId, previousTaskId: turn.previousTurnId,

@@ -13,7 +13,10 @@ export async function collectOriginal(home:string,id:string,file:string){
   const config=await readAutoSyncConfig(home,id);
   if(!config?.enabled||!config.readingOnly){
     const v=await gitOriginal(home,id,file);
-    return v?await saveOriginal(home,id,v):null;
+    const tracked=await gitOriginal(home,id,file,undefined,true).catch(()=>undefined);
+    const originalKey=v?await saveOriginal(home,id,v):null;
+    if(tracked&&tracked.commit!==v?.commit)return saveOriginal(home,id,tracked);
+    return originalKey;
   }
   const peer=await pairing(home,id);
   await requireSyncNetwork(home);
@@ -22,11 +25,14 @@ export async function collectOriginal(home:string,id:string,file:string){
   const quote=(s:string)=>"'"+s.replaceAll("'","'\"'\"'")+"'";
   const tool=path.posix.join(path.posix.dirname(peer.options.tool),"awComparison.ts");
   const command=["exec node",quote(tool),"read",quote(peer.options.workspace),quote(id)].join(" ");
-  const raw=await runSshMessage(peer.options.host,command,Buffer.from(JSON.stringify({device:peer.options.deviceId,file})),8*1024*1024,18000);
-  const {original,digest}=JSON.parse(raw.toString());
-  if(!original)return null;
-  if(original.file!==file||hash(original.source)!==digest||(await pairing(home,id)).id!==peer.id)throw Error("Comparison changed.");
-  return saveOriginal(home,id,original);
+  const raw=await runSshMessage(peer.options.host,command,Buffer.from(JSON.stringify({device:peer.options.deviceId,file,includeTracking:true})),8*1024*1024,18000);
+  const {original,digest,tracked,trackedDigest}=JSON.parse(raw.toString());
+  if(!original&&!tracked)return null;
+  if(original&&(original.file!==file||hash(original.source)!==digest)||
+     tracked&&(!tracked.tracked||!tracked.commit||tracked.file!==file||hash(tracked.source)!==trackedDigest)||
+     (await pairing(home,id)).id!==peer.id)throw Error("Comparison changed.");
+  const originalKey=original?await saveOriginal(home,id,original):null;
+  return tracked?saveOriginal(home,id,tracked):originalKey;
 }
 
 interface Job {state:'working'|'complete'|'failed';action:string;startedAt:string;finishedAt?:string;status?:ProjectGitStatus;message?:string;error?:string;receipt?:string;commitPreview?:import('./projectGitCommit.ts').GitCommitPreview;commentPreview?:unknown;commentSharing?:{enabled:boolean}}

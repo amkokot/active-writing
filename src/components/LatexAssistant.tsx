@@ -153,7 +153,7 @@ export function LatexAssistant({
         cached?: boolean;
         suggestions?: string[];
       };
-      if (!response.ok || !payload.success) throw new Error(payload.error ?? "The assistant did not finish.");
+      if (!response.ok || !payload.success) throw new Error(payload.error ?? "The check did not finish.");
       setLocalAnswer(
         route === "rules"
           ? "Quick checks are listed below."
@@ -171,10 +171,10 @@ export function LatexAssistant({
       <header className="drawer-heading">
         <TriangleAlert size={17} />
         <div>
-          <strong>LaTeX assistant</strong>
+          <strong>LaTeX diagnostics</strong>
           <span>Help with this build</span>
         </div>
-        <button aria-label="Close LaTeX assistant" onClick={onClose} type="button"><X size={15} /></button>
+        <button aria-label="Close LaTeX diagnostics" onClick={onClose} type="button"><X size={15} /></button>
       </header>
 
       <div className="latex-assistant-scroll">
@@ -219,7 +219,7 @@ export function LatexAssistant({
           {route === "rules" && "Checks common log messages. Free, without a model or network."}
           {route === "local" && "Runs on this computer. Longer advice isn't necessarily more accurate. Check fixes before applying."}
           {route === "chatgpt" && "Copy the log to another chat. Nothing is sent automatically."}
-          {route === "codex" && "A coding assistant can return a reply file. Nothing starts automatically, and no file access is granted here."}
+          {route === "codex" && "Replies can come back through the shared folder. Nothing starts automatically, and no file access is granted here."}
         </p>
         {route === "local" && <LocalModelPicker model={localModel} effort={effortByRoute.local} onChange={setLocalModel} />}
 

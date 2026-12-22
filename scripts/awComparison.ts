@@ -15,5 +15,8 @@ if(mode==="record"&&file&&commit&&gitPath){
  const v=JSON.parse(raw);
  if(!v.device||v.device!==(await syncStatus(home)).device?.id)throw Error("Desktop pairing changed.");
  const original=await gitOriginal(home,id,v.file);
- console.log(JSON.stringify(original?{original,digest:hash(original.source)}:{}));
+ const result=original?{original,digest:hash(original.source)}:{};
+ const tracked=v.includeTracking?await gitOriginal(home,id,v.file,undefined,true).catch(()=>undefined):undefined;
+ const extra=tracked&&tracked.commit!==original?.commit?JSON.stringify({...result,tracked,trackedDigest:hash(tracked.source)}):"";
+ console.log(extra&&Buffer.byteLength(extra)<8*1024*1024?extra:JSON.stringify(result));
 }else throw Error("Use record HOME PROJECT FILE COMMIT REPOSITORY_PATH.");

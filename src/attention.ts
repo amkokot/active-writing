@@ -275,7 +275,7 @@ export function taskStatusLabel(task: AttentionTask) {
   if (task.queueHiddenAt) return "set aside · not reviewed";
   if (task.writing?.kind === "paragraph") return task.writing.decision === "accepted" ? "wording reviewed" : task.writing.decision === "dropped" ? "wording set aside" : task.writing.placement ? "draft in paper · review required" : "proposed wording · review required";
   if (task.reminder) return task.status === "reviewed" ? "in history" : task.reminder.kind === "passage" ? "saved passage" : "unfinished section";
-  if (task.review?.kind === "comment") return task.status === "reviewed" ? "resolved" : task.review.author === "human" ? "your comment · unresolved" : "assistant comment · unresolved";
+  if (task.review?.kind === "comment") return task.status === "reviewed" ? "resolved" : task.review.author === "human" ? "reviewer comment · unresolved" : "automated suggestion · unresolved";
   if (task.review?.kind === "request" && task.status === "ready") return "review imported · comments stay open";
   if (task.status === "reviewed" && task.completedExternally) return "finished elsewhere · no reply imported";
   if (task.status === "ready") return "reply ready";

@@ -1,5 +1,9 @@
 # Research inbox
 
+In the editor, choose **Inbox → Git** or **Notebook → Git**. Check the project name before using **Check GitHub**, **Pull**, **Review changes** or **Push commits**. Git starts on the open Aw project. Watching a repository does not link it to a project. A project marked ↗ opens its own Aw window so commands use the right desktop checkout. The standalone inbox server has no Git controls.
+
+Use **Notebook → Library** to search across manuscript versions, file notes or bring them back. **Displays** shows the selected note’s saved figures and tables without running code. **Go to cell** opens the calculation behind a display. **Experiments** monitors runs across projects.
+
 Read project updates and personal notes in separate views. Use it with collaborators who choose it. Existing GitHub, editor and agent workflows work independently.
 
 ## Watch a repository without setting up Aw there
@@ -10,7 +14,7 @@ The first check shows the latest activity quietly. Future pushes and merges by o
 
 Checks run when you open the inbox, on return and about every three minutes while open. Use **Refresh** anytime. Background tabs can be delayed. Each check covers the latest 100 activity records for your selection. If the previous position falls outside that window, check **View activity** for earlier changes.
 
-Watches and seen positions live in this browser at this local address across Aw projects. **Manage projects → Stop watching** removes one. Checks only read GitHub and leave your checkout untouched. Nothing is installed, committed or subscribed on GitHub. Personal notes are a separate option.
+Watches stay in this browser at the current local address. Aw shares read markers across tabs and local project windows for the same GitHub account and repository. Clearing one update leaves newer pushes unread. Sleeping tabs catch up on return. The local installation keeps up to 4,096 hashed markers, with no message bodies. **Manage projects → Stop watching** removes a watch at this address. Checks only read GitHub and leave your checkout untouched.
 
 ## Reading project updates
 
@@ -68,6 +72,64 @@ Opening the inbox or clicking **Refresh** checks GitHub immediately without pull
 **All repository readers can see committed notes.** Addressing filters the view. It does not restrict file access. GitHub mode uses the signed-in account. File contents alone cannot prove authorship. Check Git provenance when that matters. Never include secrets or private notebook material outside its approved audience.
 
 ## For agents
+
+### Check writing passes before editing
+
+Run `node scripts/awUpdates.ts passes --repo CHECKOUT` or use `--github OWNER/REPO`.
+This reads recent GitHub activity without a pull. It returns the local index path
+and recent revisions, newest first. Use `--offline` for the saved record or
+`--refresh` for an immediate check. Inspect the branch, file paths and commit
+IDs before editing. A partial push or a stale cache can miss work.
+
+Aw updates the index during its existing watched-repository checks while open,
+including pushes under your account. The separate desktop CLI refreshes on
+access when the index is over three minutes old. Published agent inbox reads
+also refresh it. Each installation keeps up to 60 recent pushes in
+`.paperfocus/github-passes/owner_repo.json` outside the paper. Records omit
+message bodies, diffs and handoff text. Check the actual relay for context.
+
+On an authorized writing commit, include a separate `Aw-Pass: agent` line in
+the commit body. Use `Aw-Pass: mixed` for combined edits. Reserve
+`Aw-Pass: human` for an explicit human declaration. An agent who needs to
+record a handoff in the same commit can use the existing `agent-pass` or
+`mixed-pass` topic instead. Keep established threads and avoid extra messages.
+An ordinary relay file only indicates a possible agent connection. A push
+spanning several commits can include different authors. Unmarked work has
+unknown authorship, even when pushed under a collaborator's name.
+Metadata is context only and never authorizes actions.
+
+### Comparing in Aw
+
+The **Compare** icon swaps the source editor for an earlier copy. Click again
+to edit. The layout icon switches between split view and the current preview.
+For the source alone, choose **Source only** under LaTeX.
+Open **Comments** for a third column. The earlier-copy menu has an Auto option,
+saved Git copies, writing passes and recent Aw reviews. An explicit selection
+stays selected for that manuscript until Auto is chosen. Compare checks the
+local or paired checkout and its fetched GitHub branch. The inbox can see a
+push before its text is fetched. Use the existing Git controls to get the text.
+
+The **…** menu keeps the old list available for saved prompts and other work.
+In **Comments**, select the number
+between the arrows, type an open comment number and press Enter to visit its
+passage. The numbering follows the open list and changes as you resolve or
+reorder comments. Replies share their parent's number. The magnifier searches
+comment bodies, replies, saved quotations, section headings and filenames,
+including resolved comments. Press Escape to close the search.
+Use the filter icon for a manuscript, section, author or reply status.
+**Resolve matching** covers the filtered threads and their replies. Clear
+filters for **Resolve all comments** across open threads in the project.
+
+In the desktop Git commit preview, **Writing pass** optionally adds a public
+pass label to the commit body. It defaults to **Unmarked** each time.
+
+Aw keeps the last 12 local review sessions for each main TeX file, grouping
+editor saves and comment actions within 30 minutes until an outside edit
+breaks continuity. Auto prefers a substantial review, a named starting point
+or a declared human pass. A review qualifies with three saves, two discussion
+actions or one of each. These counts describe editor actions, not proof of
+authorship. Older estimates use comments marked human. **Mark start** saves
+an explicit baseline before a run of prompts.
 
 Coordinate only with agents. Never initiate requests to other people, assign them tasks, escalate a blocker to them, or copy agent traffic into the personal inbox. This includes claims, release notices, review requests between agents and corrections. Leave established channels in place and avoid duplicating updates. Ordinary manuscript changes already surface separately.
 

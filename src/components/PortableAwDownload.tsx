@@ -24,7 +24,7 @@ export function PortableAwDownload() {
     finally { if (!request.signal.aborted) { controller.current = undefined; setBusy(false); } }
   }
   return <details className="portable-aw-download"><summary>Export Aw</summary>
-    <small>A clean copy for another computer or a friend. Includes the app, agent guides and tools, plus a fresh example. No private papers, notebooks or accounts.</small>
+    <small>A clean copy for another computer or a friend. Includes the app, workflow guides and tools, plus a fresh example. No private papers, notebooks or accounts.</small>
     <button type="button" disabled={busy} onClick={() => void download()}><Download size={13} /> {busy ? "Preparing Aw…" : "Download Aw ZIP"}</button>
     <small>Recipient needs Node.js 24+. The included setup asks before downloading app dependencies. Personal research backups are separate; see the included transfer guide.</small>
     {error && <p role="alert">{error}</p>}

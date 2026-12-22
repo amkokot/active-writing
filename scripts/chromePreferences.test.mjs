@@ -36,37 +36,33 @@ test("preferred-document navigation consumes startup links and keeps role choice
   assert.match(chooser, /not a public sharing link/);
 });
 
-test("queue toolbar separates current-location and next navigation from completion", async () => {
+test("queue toolbar opens one menu at the active thread without completing it", async () => {
   const source = await readFile("src/components/PriorityQueue.tsx", "utf8");
-  assert.match(source, /const \{ queue, roots \} = attentionThreads\(props.tasks, now\)/);
+  const list = await readFile("src/components/AttentionStrip.tsx", "utf8");
   assert.match(source, /const activeRoot = props\.activeId && roots\.get\(props\.activeId\)\?\.id/);
-  assert.match(source, /const currentTask = queue\.find\(task => task\.id === activeRoot\) \?\? queue\[0\]/);
-  assert.match(source, /nextQueueTask\(queue, currentTask\?\.id\)/);
-  const current = source.slice(source.indexOf('<button className="queue-current"'), source.indexOf('<button className="queue-main"'));
-  assert.match(current, /aria-label="Go to current priority task"/);
-  assert.match(current, /if \(currentTask\) returnTo\(currentTask\)/);
-  assert.match(current, /<LocateFixed size=\{13\} \/><span>Current<\/span>/);
-  assert.doesNotMatch(current, /onFinishActive|onDismiss|onReady/);
-  const next = source.slice(source.indexOf('<button className="queue-main"'), source.indexOf('<button className="queue-menu-button"'));
-  assert.match(next, /if \(nextTask\) returnTo\(nextTask\)/);
-  assert.match(next, /else if \(props\.suggestion\) next\(\)/);
-  assert.match(next, /<ArrowRight size=\{13\} \/><span>Next<\/span>/);
-  assert.doesNotMatch(next, /onFinishActive|onDismiss|onReady/);
-  assert.match(source, /aria-label=\{`Open priority queue \(\$\{queue\.length\} items\)`\}/);
+  const toolbar=source.slice(source.indexOf("return <div"),source.indexOf("{open && <div"));
+  assert.equal((toolbar.match(/<button /g)??[]).length,1);
+  assert.match(toolbar,/aria-label=\{`Open priority queue \(\$\{queue\.length\} items\)`\}/);
+  assert.doesNotMatch(toolbar,/onFinishActive|onDismiss|onReady|queue-main|queue-current/);
+  assert.match(source,/onClick=\{props.onFinishActive\}/);
+  assert.match(list,/activeRoot===task.id/);
+  assert.match(list,/onClick=\{\(\) => onReturn\(task\)\}/);
 });
 
-test("research phases scroll away with the notebook and list newest first", async () => {
+test("research phases live inside the notebook library and list newest first", async () => {
   const notebook = await readFile("src/components/ResearchNotebook.tsx", "utf8");
   const css = await readFile("src/styles.css", "utf8");
   assert.match(notebook, /aria-label="Research phase navigation"/);
   assert.match(notebook, /<label>Research phase<select aria-label="Research phase"/);
-  assert.ok(notebook.indexOf('aria-label="Research phase navigation"') < notebook.indexOf('className="notebook-heading"'));
+  assert.ok(notebook.indexOf('aria-label="Research phase navigation"') < notebook.indexOf('className="notebook-heading book-head"'));
+  assert.match(notebook, /createPortal\(navigation,props.tabsHost\)/);
+  assert.match(notebook, /className="note-title" aria-label="Note title"/);
   assert.match(notebook, /\[\.\.\.phases\]\.reverse\(\)\.map\(item[\s\S]*archived/);
-  assert.ok(notebook.indexOf('className="research-notebook" ref={scrollRef}') < notebook.indexOf('aria-label="Research phase navigation"'));
+  assert.match(notebook, /className="note-library"[\s\S]*?<details className="library-phases">[\s\S]*?aria-label="Research phase navigation"/);
   assert.match(notebook, /return <section className="research-notebook-pane">/);
   assert.match(css, /\.notebook-phase-toolbar \{ position: static; flex-shrink: 0/);
   assert.match(css, /\.research-notebook-pane \{ display: flex; flex-direction: column;[\s\S]*?overflow: hidden/);
-  assert.doesNotMatch(notebook, /className="notebook-heading"[\s\S]*?<\/header>[\s\S]*?Notebook · \{manuscriptVersionLabel/);
+  assert.doesNotMatch(notebook, /className="notebook-heading book-head"[\s\S]*?<\/header>[\s\S]*?Notebook · \{manuscriptVersionLabel/);
 });
 
 test("compiled PDF pages are reachable without opening the LaTeX options menu", async () => {
@@ -675,7 +671,12 @@ test("review comments use the main queue and a compact detail view, not a duplic
   assert.match(panel, /Resolve closes this comment and its replies; the full thread stays in History/);
   assert.match(panel, /Reopen affects only the selected comment/);
   assert.equal(panel.includes('className="review-mode-switch"'), false);
-  assert.match(panel, /reviewCommentQueue\(blockComments \?\? tasks\)/);
+  assert.match(panel, /reviewCommentQueue\(navigationTasks\)/);
+  assert.match(panel, /navigationTasks = blockComments \?\? matches/);
+  assert.match(panel, /onResolveMany\(open.map/);
+  assert.match(panel, /confirm===selection/);
+  assert.match(app, /toolbarControlsOpen&&<PriorityQueue/);
+  assert.doesNotMatch(app,/aria-label="Read manuscript"|aria-label="Edit manuscript"/);
   assert.match(panel, /Independent manuscript review/);
 });
 
@@ -733,12 +734,12 @@ test("focused results show original editable linked proofs using the same select
   assert.match(preview, /linkedProofTitle\(node, nodes\)/);
 });
 
-test("the main toolbar owns a split queue, with explicit checks, accessible reordering and no bottom strip", async () => {
+test("the main toolbar owns one queue menu, with explicit checks, accessible reordering and no bottom strip", async () => {
   const [app, queue, list, study] = await Promise.all(["src/App.tsx", "src/components/PriorityQueue.tsx", "src/components/AttentionStrip.tsx", "src/components/StudyWorkspace.tsx"].map(file => readFile(file, "utf8")));
   assert.equal((app.match(/<PriorityQueue /g) ?? []).length, 1);
   assert.ok(app.indexOf("<PriorityQueue ") > app.indexOf('className={`editor-toolbar'));
   assert.equal(app.includes("<AttentionStrip "), false);
-  for (const label of ["Go to current priority task", "Check active item", "Next priority task"]) assert.ok(queue.includes(`aria-label="${label}"`));
+  assert.ok(queue.includes('aria-label="Check active item"'));
   assert.match(queue, /aria-label=\{`Open priority queue \(/);
   assert.match(queue, /useDismissibleLayer/);
   assert.match(list, /className="queue-drag-handle" draggable/);
@@ -836,11 +837,12 @@ test("comment source highlights persist independently of selection and never ste
 test("comment jumps preserve owning scope and allow approximate navigation; bulk Resolve requires a project-scoped confirmation", async () => {
   const [app, panel, queue] = await Promise.all(["src/App.tsx", "src/components/ReviewPanel.tsx", "src/components/AttentionStrip.tsx"].map(file => readFile(file, "utf8")));
   assert.match(panel, /aria-label="Jump to commented text" disabled=\{busy \|\| !location && !otherManuscript\}/);
-  assert.match(panel, /onClick=\{\(\) => onJump\(selected\)\}/);
+  assert.match(panel, /onClick=\{\(\) => \{ onJump\(selected\);/);
+  assert.match(panel, /onResolveMany\(open.map\(t=>t.id\)\)/);
   const jump = app.slice(app.indexOf("function jumpToComment"), app.indexOf("function resolveProjectComments"));
-  assert.match(jump, /reviewCommentJumpLocation/); assert.match(jump, /target.approximate/); assert.match(jump, /if \(!target\)/); assert.match(jump, /syncToSource\(target.paragraphId\)/);
-  assert.match(jump, /syncToPreview\(target.paragraphId\)/);
-  assert.match(jump, /setReviewOpen\(false\)/);
+  assert.match(jump, /reviewCommentSourceJump/); assert.match(jump, /target.approximate/); assert.match(jump, /if \(!target\)/); assert.match(jump, /syncToSource\(target.paragraphId, target.paragraphOffset\)/);
+  assert.match(jump, /syncToPreview\(target.paragraphId, task.id\)/);
+  assert.doesNotMatch(jump, /setReviewOpen\(false\)/);
   assert.match(jump, /owner.projectId !== before.project.id/);
   assert.match(jump, /item.projectId === owner.projectId && item.taskId === task.id/);
   assert.match(jump, /await useQueueItem\(item, "jump"\)/);
@@ -877,7 +879,7 @@ test("comment navigation is scope-preserving, with a visible focus exit, compact
   assert.match(app, /if \(compileResult\?\.success[^\n]+show\(compileResult\)/);
   assert.doesNotMatch(app, /void compileLatex\("full", false, true\).then\(show\)/);
   assert.match(app, /sequence === forwardSyncSequence.current/);
-  assert.match(panel, /Your comment/); assert.doesNotMatch(panel, /Human comment/);
+  assert.match(panel, /Reviewer comment/); assert.match(panel, /Automated suggestion/); assert.doesNotMatch(panel, /Human comment/);
   assert.match(command, /<MessageSquareText size=\{14\} \/><\/button>/);
   assert.match(css, /\.inline-source-command:focus-within \.command-comment-button/);
   assert.match(css, /\.command-comment-button \{ position: absolute;[^}]*visibility: hidden/);

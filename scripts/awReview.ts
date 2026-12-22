@@ -49,9 +49,10 @@ export async function reviewCommand(argv:string[]) {
     const doc=docs.get(root),target=doc?reviewCommentTarget(task,doc):undefined,review=task.review!;
     if(review.kind!=='comment')continue;
     rows.push({id:task.id,root,currentSourceRevision:doc?.revision,policy:manuscriptWritingPolicy(manuscriptPurpose(project.project,root)),author:review.author,body:review.body,quote:review.quote,
+      pdfSelection:task.sourceSnapshot?.pdfSelection,
       replyTo:review.replyTo,status:task.status==='reviewed'?'resolved':'open',currentTarget:target??null,
       sourceSnapshot:command==='inspect'?task.sourceSnapshot:undefined,
-      sourceError:errors.get(root),note:target?'Exact quoted range is still available; scope/locks still apply.':'Source changed or anchor unavailable: inspect current text, do not apply stale offsets.'});
+      sourceError:errors.get(root),note:task.sourceSnapshot?.pdfSelection?.approximate?'Approximate PDF match. Check the original selection against the current LaTeX before editing.':target?'Exact quoted range is still available; scope/locks still apply.':'Source changed or anchor unavailable: inspect current text, do not apply stale offsets.'});
   }
   return {projectId:flags.project,revision:store.revision,comments:rows,total:selected.length,truncated:selected.length>100,
     next:'Read current source, not just the comment snapshot. Recheck its revision before applying a revision; if it changed while drafting, reread and preserve new human wording. A reply/comment arrival alone does not acknowledge source sync. Reply with a brief change summary or remaining concern; leave comments open for human review.',serverRequired:false};

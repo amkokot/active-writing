@@ -1,9 +1,54 @@
 import { useEffect, useRef, useState } from "react";
-import { Mail, X } from "lucide-react";
+import { GitBranch, Mail, X } from "lucide-react";
+import { GitWorkspace } from "./GitWorkspace";
+import "./NotebookViews.css";
 
-export function ResearchInbox({ project }: { project: string }) {
+export function ResearchInbox({ project, name }: { project: string; name?: string }) {
+  const [git,setGit]=useState(false);
+  const gitTab=useRef(git);
+  gitTab.current=git;
   const panel = useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    if(project==="workspace")return;
+    const key="aw-inbox-panel-v1";
+    try{
+      const saved=JSON.parse(sessionStorage.getItem(key)??"null");
+      sessionStorage.removeItem(key);
+      if(saved?.project===project&&!location.hash){
+        setActive(true);
+        setGit(saved.git===true);
+        panel.current?.showModal();
+      }
+    }catch{/* Optional tab state. */}
+    function store(){
+      try{
+        if(panel.current?.open)sessionStorage.setItem(key,JSON.stringify({project,git:gitTab.current}));
+        else sessionStorage.removeItem(key);
+      }catch{/* Optional tab state. */}
+    }
+    window.addEventListener("pagehide",store);
+    return ()=>window.removeEventListener("pagehide",store);
+  },[project]);
+  useEffect(()=>{
+    function openGit(){
+      if(project==="workspace"||location.hash!=="#aw-git")return;
+      history.replaceState(history.state,"",location.pathname+location.search);
+      setGit(true);
+      panel.current?.showModal();
+    }
+    openGit();
+    window.addEventListener("hashchange",openGit);
+    return ()=>window.removeEventListener("hashchange",openGit);
+  },[project]);
   const viewer = useRef<HTMLIFrameElement>(null);
+  const syncTheme=()=>{
+    viewer.current?.contentWindow?.postMessage({type:"aw-theme",theme:document.documentElement.dataset.theme==="dark"?"dark":"light"},location.origin);
+  };
+  useEffect(()=>{
+    const observer=new MutationObserver(syncTheme);
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+    return ()=>observer.disconnect();
+  },[]);
   const key = "aw-inbox-opened/" + project;
   const [active, setActive] = useState(
     () =>
@@ -80,7 +125,7 @@ export function ResearchInbox({ project }: { project: string }) {
     <>
       <a
         className="research-inbox-trigger"
-        href="/ResearchInbox.html"
+        href="/ResearchInbox.html?awEditor=1"
         aria-haspopup="dialog"
         title={`Research inbox${changed ? " · New activity" : ""}${count ? " · "+count+" unread" : ""} · Ctrl-click to open in a new tab`}
         aria-label={`Research inbox, ${count} unread${changed ? ", new activity" : ""}`}
@@ -102,6 +147,8 @@ export function ResearchInbox({ project }: { project: string }) {
       </a>
       <dialog
         ref={panel}
+        onClose={()=>setGit(false)}
+        className="aw-inbox-dialog"
         aria-label="Research inbox"
         style={{
           width: "min(1100px,94vw)",
@@ -121,22 +168,27 @@ export function ResearchInbox({ project }: { project: string }) {
         >
           <X size={16} />
         </button>
+        <nav className="notebook-tabs inbox-tools" aria-label="Inbox tools">
+          <button aria-pressed={!git} onClick={()=>{setActive(true);setGit(false)}}><Mail size={14}/>Inbox</button>
+          <button aria-pressed={git} disabled={!name} onClick={()=>setGit(true)}><GitBranch size={14}/>Git</button>
         <a
-          href="/ResearchInbox.html"
+          href="/ResearchInbox.html?awEditor=1"
           target="_blank"
           rel="noopener noreferrer"
-          style={{ position: "absolute", left: 16, top: 12 }}
         >
           Open inbox in new tab ↗
         </a>
+        </nav>
+        {git&&<GitWorkspace projectId={project} name={name??project}/>}
         {active && (
           <iframe
             ref={viewer}
+            onLoad={syncTheme}
             title="Research notes"
             style={{
               width: "100%",
               height: "calc(100% - 42px)",
-              marginTop: 40,
+              display:git?"none":"block",
               border: 0,
             }}
             src={"/ResearchInbox.html?project=" + encodeURIComponent(project)}

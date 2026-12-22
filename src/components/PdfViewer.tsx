@@ -104,7 +104,8 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
   const pageJump = useRef<PreviewLocation | undefined>(undefined);
   const recoveryPosition = useRef<ReturnType<typeof parseReadingPosition>>(undefined);
   const lastReadingPosition = useRef<{ identity: string; position: ReadingPosition } | undefined>(undefined);
-  const recoveryKey = readingPositionKey(`${continuous ? "pdf-continuous" : "pdf"}:${url}`);
+  const consumedJump=useRef<PreviewLocation|undefined>(undefined);
+  const recoveryKey = readingPositionKey(`${continuous ? "pdf-continuous" : "pdf"}:${readingIdentity ? "paper:"+readingIdentity : url}`);
   const selectedPages = visiblePages?.filter(page => Number.isInteger(page) && page >= 1 && (!document || page <= document.numPages));
   // Retain the completed canvas when a tool temporarily covers the preview.
   // Only an exact document/page/scale match is reusable; interrupted paints are not.
@@ -147,10 +148,11 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
     setError(undefined);
     setDocument(undefined); setLinks([]); setHistory([]); setMatches(undefined); setSearching(false); searchEpoch.current++;
     try { recoveryPosition.current = parseReadingPosition(windowStateCache().read(recoveryKey)); } catch { recoveryPosition.current = undefined; }
+    if(readingIdentity && recoveryPosition.current) recoveryPosition.current={...recoveryPosition.current,revision:url};
     const carried = compiledPdfResume(lastReadingPosition.current, readingIdentity, url);
     if (carried) recoveryPosition.current = carried;
     if (sectionParts && recoveryPosition.current) recoveryPosition.current = sectionReadingPosition(sectionParts, recoveryPosition.current);
-    if (initialPage !== 1 || initialSearch || jumpTarget?.page || recoveryPosition.current?.revision !== url) recoveryPosition.current = undefined;
+    if (initialPage !== 1 || initialSearch || (jumpTarget?.page&&jumpTarget!==consumedJump.current) || recoveryPosition.current?.revision !== url) recoveryPosition.current = undefined;
     const resumePage = recoveryPosition.current?.page;
     const firstPage = resumePage && (!selectedPages?.length || selectedPages.includes(resumePage)) ? resumePage : selectedPages?.[0] ?? initialPage;
     if (resumePage && firstPage !== resumePage) recoveryPosition.current = undefined;
@@ -198,7 +200,8 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
   useEffect(() => { if (document) navigate(initialPage); }, [initialPage]);
   useEffect(() => { if (selectedPages?.length && !selectedPages.includes(pageNumber)) navigate(selectedPages[0]); }, [JSON.stringify(selectedPages)]);
   useEffect(() => {
-    if (!jumpTarget?.page || !document) return;
+    if (!jumpTarget?.page || !document || jumpTarget===consumedJump.current || document!==liveDocument.current) return;
+    consumedJump.current=jumpTarget;
     if (continuous) {
       recoveryPosition.current = undefined;
       navigate(jumpTarget.page);
@@ -225,7 +228,7 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
         const page = await document.getPage(continuous ? selectedPages?.[0] ?? 1 : pageNumber);
         if (cancelled || liveDocument.current !== document || !readingPaneVisible(scroll)) return;
         const natural = page.getViewport({ scale: 1 });
-        setFitScale(comparisonTitle ? Math.max(.1,(scroll.clientWidth-8)/natural.width) : pdfFitScale(scroll.clientWidth, natural.width));
+        setFitScale(comparisonTitle && !renderControls ? Math.max(.1,(scroll.clientWidth-8)/natural.width) : pdfFitScale(scroll.clientWidth, natural.width));
       } catch (reason: unknown) {
         if (!cancelled && liveDocument.current === document) setError(reason instanceof Error ? reason.message : String(reason));
       }
@@ -237,7 +240,7 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
       cancelled = true;
       observer.disconnect();
     };
-  }, [active, document, continuous ? 0 : pageNumber, viewportRevision, comparisonTitle]);
+  }, [active, document, continuous ? 0 : pageNumber, viewportRevision, comparisonTitle, !!renderControls]);
 
   const scale = fitScale * zoom;
 
@@ -419,7 +422,7 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
       <div className="pdf-controls">
         {!renderControls && pagination}
         {comparisonTitle?<strong className="compare-pdf-label" title={comparisonTitle}>{comparisonTitle}</strong>:<span className="pdf-control-spacer" />}
-        {comparisonWarning}
+        {!renderControls && comparisonWarning}
         <button aria-label="Search PDF text" aria-expanded={searchOpen} onClick={() => setSearchOpen((open) => !open)}><Search size={14} /></button>
         <button
           aria-label="Zoom out"
@@ -446,6 +449,7 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
   return (
     <div className={`pdf-viewer${darkDisplay ? " dark-pdf-display" : ""}`}>
       {renderControls ? renderControls(controls) : controls}
+      {renderControls && comparisonWarning && <div className="revision-warning">{comparisonWarning}</div>}
       {renderControls && <nav className="pdf-pagination" aria-label="PDF page navigation">
         <details className="pdf-page-picker" onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) event.currentTarget.open = false;
@@ -461,7 +465,7 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
         </details>
       </nav>}
       {notice && <p className="pdf-link-notice" role="status">{notice}</p>}
-      {continuous ? <ContinuousPdfPages key={url} document={document} active={active} scale={scale} scrollRef={scrollRef} navigator={continuousNavigator}
+      {continuous ? <ContinuousPdfPages darkDisplay={darkDisplay} key={url} document={document} active={active} scale={scale} scrollRef={scrollRef} navigator={continuousNavigator}
         pages={selectedPages?.length ? selectedPages : Array.from({ length: document.numPages }, (_, i) => i + 1)} initialPage={pageNumber}
         resume={recoveryPosition.current} recoveryKey={recoveryKey} url={url} onPage={setPageNumber}
         pageIdentity={sectionParts ? page => { const part = sectionParts[sectionPageOwner(sectionParts, page)]; return part ? { sectionId: part.nodeId, sectionPage: page - part.pageOffset } : {}; } : undefined}

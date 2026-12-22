@@ -137,7 +137,7 @@ export function RewriteDrawer({
       {session.route !== "rules" && (
         <div className="connector-note">
           {session.route === "local" && "Runs on this computer. Longer replies aren't necessarily better. Check alternatives before using them."}
-          {session.route === "codex" && "Use a coding assistant with access to the paper folder. Replies appear here when its file is saved; nothing starts automatically."}
+          {session.route === "codex" && "Open the prompt in a tool with access to the paper folder. Replies appear here when its file is saved; nothing starts automatically."}
           {session.route === "chatgpt" && "Paste the prompt into any chat and choose a model there. Paste its reply here through Linked prompts."}
         </div>
       )}

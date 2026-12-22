@@ -4,6 +4,7 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { safeLink } from "../references";
 import { windowStateCache } from "../windowCache";
 import type { parseReadingPosition, ReadingPosition } from "../readingPosition";
+import { PdfNightFilter } from "./PdfNightFilter";
 import { PdfTextLayer } from "./PdfTextLayer";
 import { readingPaneVisible } from "../editorGeometry";
 import { pdfRasterSize } from "../paneZoom";
@@ -16,6 +17,7 @@ import {registerChanges} from "../pdfChangeNavigation";
 export type PdfScrollTo = (page: number, y?: number, x?: number) => void;
 export const pdfPaintDocuments = new WeakMap<PDFDocumentProxy, Document>();
 interface Props {
+  darkDisplay:boolean;
   document: PDFDocumentProxy; pages: number[]; scale: number; active: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
   navigator: RefObject<PdfScrollTo | undefined>;
@@ -54,6 +56,15 @@ export function ContinuousPdfPages(props: Props) {
     const offset=pane.scrollTop-origin,row=layout[pdfPageIndex(layout,offset+2)];
     return row?{page:row.page,index:pdfPageIndex(layout,offset+2),y:(offset-row.top)/scale,x:pane.scrollLeft/scale}:undefined;
   };
+  // Capture before the old canvas is detached, including scrolls that
+  // happened inside the normal 150 ms settling window.
+  const captureBeforeReplace=useRef(()=>{});
+  captureBeforeReplace.current=()=>{
+    const at=position();
+    if(at)props.onPosition?.({revision:props.url,page:at.page,top:at.y*scale,
+      left:at.x*scale,scale,...props.pageIdentity?.(at.page)});
+  };
+  useLayoutEffect(()=>()=>captureBeforeReplace.current(),[]);
   const scrollTo: PdfScrollTo = (page, y = 0, x) => {
     const row=layout.find(p=>p.page===page),pane = scrollRef.current;
     if (!row || !stackRef.current || !pane || !active || !readingPaneVisible(pane)) { pending.current = { page, y, x }; return; }
@@ -149,7 +160,7 @@ export function ContinuousPdfPages(props: Props) {
       if (anchor.current) {
         live.current.onPage(anchor.current.page);
         live.current.onPosition?.({ revision: live.current.url, page: anchor.current.page,
-          top: Math.max(0, anchor.current.y * scale), left: anchor.current.x * scale, scale, ...live.current.pageIdentity?.(anchor.current.page) });
+          top: anchor.current.y * scale, left: anchor.current.x * scale, scale, ...live.current.pageIdentity?.(anchor.current.page) });
       }
       clearTimeout(timer); timer = setTimeout(save, 300);
     };
@@ -163,6 +174,7 @@ export function ContinuousPdfPages(props: Props) {
     const visibility = () => { if (window.document.visibilityState === "hidden") save(); };
     pane.addEventListener("scroll", scrolled, { passive: true }); window.addEventListener("pagehide", save); window.document.addEventListener("visibilitychange", visibility);
     update();
+    pane.closest(".editor-stage")?.dispatchEvent(new Event("compare-align"));
     return () => { save();cancelAnimationFrame(frame);clearTimeout(settled); pane.removeEventListener("scroll", scrolled); window.removeEventListener("pagehide", save); window.document.removeEventListener("visibilitychange", visibility); clearTimeout(timer); };
   }, [sizes, scale, active]);
 
@@ -175,13 +187,13 @@ export function ContinuousPdfPages(props: Props) {
     {error ? <p role="alert">Unable to lay out PDF pages: {error}</p> : !sizes.length ? <p>Preparing PDF pages…</p> :
       <div className="pdf-page-stack pdf-virtual-stack" ref={stackRef} style={{height:layout.at(-1)?.bottom??0,width:Math.max(...sizes.map(s=>s.width*scale))}}>{layout.filter(size=>mounted.has(size.page)).map(size => <div key={size.page} data-pdf-page={size.page} className="pdf-page-surface pdf-page-slot"
         style={{ top:size.top,width: size.width * scale, height: size.height * scale }} aria-label={`PDF page ${size.page}`}>
-        {active && <ContinuousPdfCanvas document={document} pageNumber={size.page} scale={scale} work={work} priority={priority} onPaint={painted} textEnabled={readingPages.has(size.page)||selectedPages.has(size.page)}
+        {active && <ContinuousPdfCanvas darkDisplay={props.darkDisplay} document={document} pageNumber={size.page} scale={scale} work={work} priority={priority} onPaint={painted} textEnabled={readingPages.has(size.page)||selectedPages.has(size.page)}
           onNaturalSize={naturalSize} onDestination={destination} onSourcePosition={sourcePosition} />}
       </div>)}</div>}
   </div>;
 }
 
-const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ document, pageNumber, scale, onDestination, onSourcePosition,work,onNaturalSize,textEnabled,priority,onPaint }: Pick<Props, "document" | "scale" | "onDestination" | "onSourcePosition"> & { pageNumber: number;textEnabled:boolean;work:ReturnType<typeof pdfWorkQueue>;onNaturalSize:(page:number,width:number,height:number)=>void;priority:(page:number)=>number;onPaint:()=>void }) {
+const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ darkDisplay, document, pageNumber, scale, onDestination, onSourcePosition,work,onNaturalSize,textEnabled,priority,onPaint }: Pick<Props, "darkDisplay" | "document" | "scale" | "onDestination" | "onSourcePosition"> & { pageNumber: number;textEnabled:boolean;work:ReturnType<typeof pdfWorkQueue>;onNaturalSize:(page:number,width:number,height:number)=>void;priority:(page:number)=>number;onPaint:()=>void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [links, setLinks] = useState<{ id: string; url?: string; dest?: string | unknown[]; left: number; top: number; width: number; height: number }[]>([]);
   const [error, setError] = useState("");
@@ -235,6 +247,7 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ document, pageNumb
     {error && <p role="alert">Page {pageNumber}: {error}</p>}
     <canvas ref={canvasRef} style={{width:"100%",height:"100%"}} aria-label={`Rendered PDF page ${pageNumber}`}
       onDoubleClick={event => { const rect = event.currentTarget.getBoundingClientRect(); onSourcePosition?.(pageNumber, (event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale); }} />
+    {darkDisplay&&<PdfNightFilter canvas={canvasRef} document={document} pageNumber={pageNumber} inspect={textReady&&textEnabled}/>}
     {textReady&&textEnabled&&<PdfTextLayer document={document} pageNumber={pageNumber} scale={scale} onSourcePosition={onSourcePosition} work={work} />}
     <div className="pdf-link-layer">{links.map(link => link.url
       ? <a key={link.id} href={link.url} target="_blank" rel="noopener noreferrer" style={link} aria-label={`PDF external link on page ${pageNumber}: ${link.url}`} />

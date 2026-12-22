@@ -1,10 +1,50 @@
-.manuscript-switcher-panel .aw-compare-open {
-  width:100%;margin:0;padding:6px 7px;gap:7px;border:0;border-radius:5px;
-  background:transparent;color:var(--ink);font:inherit;
+.editor-toolbar .aw-compare-open[aria-pressed=true]{border-radius:5px 0 0 5px}
+.editor-toolbar .aw-compare-open+.revision-dropdown{min-width:18px;width:18px;padding:0;margin-left:-6px;border-radius:0 5px 5px 0;color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+.revision-menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(360px,100vw - 16px);max-height:65dvh;padding:8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #0002}
+.revision-menu .revision-tools{gap:6px;padding:0;border:0}
+.revision-menu .revision-tools select{flex:1 0 100%;max-width:100%}
+.revision-menu .revision-tools button{min-height:28px;min-width:28px}
+.revision-menu .revision-tools button:last-child{margin-left:auto}
+.revision-menu form.revision-tools{margin-top:7px}
+.editor-toolbar .aw-compare-open,.editor-toolbar .toolbar-comments {display:inline-flex;align-items:center;gap:4px}
+.editor-toolbar .toolbar-comments small:empty{display:none}
+.editor-toolbar .toolbar-comments small{font-size:11px;font-variant-numeric:tabular-nums}
+.editor-toolbar:has(.aw-compare-open[aria-pressed=true]) :is(.source-preview-button,.plain-tex-toggle){display:none!important}
+.editor-toolbar:has(.aw-compare-open) .source-preview-button {font-size:0;gap:0;padding:0 6px}
+.workspace:has(.aw-compare-open) .editor-toolbar{container-type:inline-size}
+.review-panel .review-filters,.review-panel .review-batch{display:flex;align-items:center;gap:6px;margin:6px 0}
+.review-panel .review-filters select{min-width:0;flex:1;padding:5px}
+.review-panel .review-filters select:first-child{flex:1.55}
+.review-panel .review-batch{justify-content:flex-end;margin:-5px 0 6px}
+.review-panel .review-batch button{padding:3px 4px;color:var(--muted);background:transparent;border:0;font-size:11px}
+.review-panel .review-batch button:hover{background:var(--accent-soft);color:var(--accent)}
+.review-confirm{background:var(--accent-soft);padding:10px;border-radius:6px;line-height:1.5}
+.review-panel .review-navigation{gap:5px}
+.review-panel .review-navigation>button{padding:6px}
+.review-panel .comment-finder{font-size:12px}
+.review-panel .comment-finder input[type=text]{min-width:36px}
+@container (max-width:1180px){
+  .editor-toolbar .manuscript-view-control{font-size:0;gap:0}
+  .editor-toolbar .breadcrumb span{display:none}
 }
-.manuscript-switcher-panel .aw-compare-open:hover {background:var(--canvas)}
-.aw-compare-open>svg {color:var(--muted)}
-.aw-compare-open .compare-open-arrow {transform:rotate(-90deg);opacity:.65}
+@container (max-width:960px){
+  .editor-toolbar .breadcrumb,.editor-toolbar .source-preview-button{display:none}
+  .editor-toolbar .manuscript-view-control select{max-width:94px}
+}
+.editor-toolbar :is(.aw-compare-open,.toolbar-comments,.revision-lock)[aria-pressed=true],.revision-tools button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.editor-toolbar .latex-control>.latex-tools-toggle {border-radius:5px;gap:2px;padding:0 4px}
+.revision-pane {grid-area:1 / 1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--panel);z-index:1}
+.revision-copy {display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.revision-copy .aw-diff>div {grid-template-columns:minmax(0,1fr)}
+.revision-warning {position:absolute;top:6px;left:8px;z-index:6}
+.revision-menu .pdf-controls {margin-top:7px;min-height:27px;font-size:11px;gap:2px;padding:2px 4px;overflow-x:auto}
+.revision-menu .pdf-controls button {height:22px;min-height:22px;min-width:22px;padding:2px}
+.revision-tools {display:flex;gap:3px;align-items:center;padding:4px 5px;border-bottom:1px solid var(--line);font-size:12px;flex-wrap:wrap}
+.revision-tools :is(button,input,select) {display:inline-flex;align-items:center;justify-content:center;min-height:24px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:5px;font:inherit;padding:2px 5px;cursor:pointer}
+.revision-tools :is(select,input) {flex:1;min-width:min(100%,108px);text-overflow:ellipsis}
+.revision-tools button:disabled {opacity:.45}
+.revision-tools button:hover {background:var(--accent-soft)}
+.revision-pane>p,.revision-pane>small {margin:8px;color:var(--muted);font-size:12px}
 .aw-compare footer form{display:flex;gap:5px;flex-wrap:wrap}
 .aw-compare footer select{max-width:min(310px,80vw);text-overflow:ellipsis}
 .aw-compare footer form input{border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--paper);padding:6px;font:inherit}
@@ -65,9 +105,14 @@ dialog.aw-compare {padding:0;border:1px solid var(--line);border-radius:12px;wid
 .aw-diff .changed>div+div{background:var(--green-soft);--highlight:#2eb47750}
 .aw-diff .changed>div.absent{background:var(--panel)}
 .aw-diff mark{color:inherit;background:var(--highlight);border-radius:2px}
+:root[data-theme="dark"] .aw-diff .changed>div{--highlight:#773442}
+:root[data-theme="dark"] .aw-diff .changed>div+div{--highlight:#17563e}
+:root[data-theme="dark"] .aw-diff mark{color:#fff}
 .aw-diff>button{width:100%;border-radius:0;background:var(--panel);color:var(--accent);font:12px system-ui}
 @media(max-width:950px){.aw-compare section>div{flex-direction:column}.aw-compare section select{width:100%;flex:auto}.aw-diff{font-size:12px}}
 .compare-content{display:flex;flex-direction:column;flex:1;min-height:0}
+.aw-compare .compare-pdf-comment,.aw-compare .compare-pdf-note{position:absolute;top:48px;right:12px;width:min(330px,90vw);max-height:75vh;z-index:20;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;box-shadow:0 6px 24px #0002;overflow-wrap:anywhere}
+.aw-compare .compare-pdf-note{top:auto;bottom:15px}
 dialog.aw-compare.reading-pair{width:100%;height:100dvh;border:0;border-radius:0;margin:0}
 .reading-pair header{gap:6px;padding:4px 8px;min-height:36px;font-size:12px;background:var(--panel)}
 .reading-pair header button{padding:3px 8px;min-height:26px;white-space:nowrap}

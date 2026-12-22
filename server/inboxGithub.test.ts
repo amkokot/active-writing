@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { exchange, inboxEndpoint, watchActivity } from "./inboxGithub.ts";
 import { make } from "./collaboration.ts";
+import {readPasses} from "./passIndex.ts";
+import {passOrigin} from "./passOrigin.ts";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import path from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 const repo = "team/paper",
   base = "repos/" + repo;
@@ -360,6 +365,36 @@ test("ordinary repositories get changed paths and revision titles without opting
   assert.deepEqual(r.events[0].labels, []);
   assert.equal(r.events[0].subject, "Rename the draft");
   assert.deepEqual(r.events[0].files, ["old.tex → new.tex"]);
+});
+test("local pass history distinguishes the same account's human and agent pushes without pulling",async t=>{
+  const home=await mkdtemp(path.join(tmpdir(),"aw-passes-"));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const relay="aw/updates/agent/20261220T191212123Z.agent-pass."+"f".repeat(64)+".json";
+  const incoming="9".repeat(40);
+  const api=async(endpoint:string,method="GET")=>{
+    assert.equal(method,"GET");
+    if(endpoint==="user")return {login:"reader"};
+    if(endpoint===base)return {id:8990,full_name:repo,default_branch:"main"};
+    if(endpoint.endsWith("/contents/AGENTS.md"))return null;
+    if(endpoint.includes("/activity?"))return [head,tree,incoming].map((after,i)=>({
+      id:10-i,activity_type:"push",ref:"refs/heads/main",actor:{login:i<2?"reader":"coauthor"},
+      timestamp:"2026-01-0"+(3-i),after
+    }));
+    const id=endpoint.split("/").at(-1);
+    return {sha:id,commit:{message:id===tree?"Reviewed\n\nAw-Pass: human":"Private subject"},
+      files:[{filename:"paper/main.tex"},...(id===head?[{filename:relay,status:"added"}]:[])]};
+  };
+  const r=await watchActivity({repo,mail:true},api,home);
+  assert.equal(r.events.length,1);
+  assert.equal(r.events[0].actor,"coauthor");
+  const cached=(await readPasses(repo,home)).index!;
+  assert.deepEqual(cached.rows.map(e=>e.origin),["agent","human","unknown"]);
+  assert.ok(!JSON.stringify(cached).includes("Private subject"));
+  assert.equal(passOrigin("Aw-Pass: human",[relay]),"mixed");
+  assert.equal(passOrigin("Aw-Pass: human",[relay],false),"agent-linked");
+  assert.equal(passOrigin("",[relay.replace("agent-pass","lemma")]),"agent-linked");
+  assert.equal((await readPasses("team/other",home)).index,undefined);
+  await assert.rejects(readPasses("../project",home));
 });
 test("agent inbox validates the exact lane, topic and content digest", async () => {
   const { agentInbox } = await import("./inboxGithub.ts");

@@ -1,0 +1,130 @@
+.notebook-tabs {align-items:center;overflow-x:auto}
+.notebook-tabs button {display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.notebook-tabs button:hover,.library-row button:hover {background:var(--accent-soft);color:var(--ink)}
+.aw-inbox-dialog[open] {display:flex;flex-direction:column;overflow:hidden}
+.aw-inbox-dialog .inbox-tools {height:42px;padding-right:50px}
+.inbox-tools a {margin-left:auto;font-size:12px;color:var(--muted)}
+.git-workspace,.note-library,.display-browser {flex:1;min-height:0;overflow:auto;padding:18px clamp(12px,3vw,42px);font-size:13px;color:var(--ink)}
+.git-workspace>* {max-width:760px;margin:0 auto}
+.git-workspace>.desktop-git {padding:18px 0}
+.git-workspace>label,.display-browser label,.display-browser header,.display-controls,.library-tools,.library-row {display:flex;align-items:center;gap:8px;min-width:0}
+.git-workspace>label,.display-browser header {padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
+:is(.git-workspace,.display-browser,.library-tools) :is(select,input:not([type=checkbox]),button),.library-row button {font:inherit;font-size:12px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px;min-width:0;max-width:100%;text-overflow:ellipsis}
+:is(.git-workspace,.display-browser,.library-tools) button:hover {border-color:var(--accent)}
+.git-workspace>label select,.display-browser label,.display-browser select,.library-tools input {flex:1}
+.display-controls,.library-tools {flex-wrap:wrap;margin-bottom:12px}
+.display-controls select,.library-tools input {flex-basis:min(240px,100%)}
+.display-browser {background:var(--paper)}
+.display-empty {padding:12vh 0;text-align:center;color:var(--muted)}
+.display-empty h3 {color:var(--ink)}
+.display-host .experiment-output {max-height:none}
+.note-library>* {max-width:950px;margin-inline:auto}
+.library-phases {margin-bottom:14px}
+.library-list:empty::after {content:"No notes match this view.";color:var(--muted)}
+.library-row {padding:8px 0;border-top:1px solid var(--line)}
+.library-row button {border:none;background:none;color:var(--muted);flex-shrink:0}
+.library-row button[aria-pressed=true] {color:var(--accent);background:var(--accent-soft)}
+.library-row .library-open {text-align:left;flex:1;min-width:0}
+.library-open strong,.library-open span,.library-open small {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.library-open span {margin-bottom:4px}
+.library-open strong {font-weight:550;font-size:14px;color:var(--ink);margin-bottom:4px}
+.research-notebook .notebook-heading {max-width:850px;margin-bottom:12px;flex-wrap:wrap}
+.display-host .experiment-plot svg {max-height:58vh}
+.editor-toolbar:has(.notebook-tab-slot) {height:auto;flex-basis:auto;min-height:38px;justify-content:flex-start}
+.notebook-tab-slot {min-width:0;max-width:100%;margin-left:auto}
+.notebook-project {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;padding:0 10px}
+.notebook-tab-slot .notebook-tabs {padding:0 4px;gap:8px;border:0}
+.notebook-tab-slot .notebook-tabs button {font:500 13px/1.2 system-ui,sans-serif;padding:0 9px;min-height:37px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--muted)}
+.notebook-tab-slot .notebook-tabs button:hover {color:var(--ink)}
+.notebook-tab-slot .notebook-tabs button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+.research-notebook-pane,.git-workspace {--book-text:calc(14px * var(--aw-interface-scale,1));--book-title:Georgia,'Times New Roman',serif}
+.research-notebook-pane :is(.research-notebook,.experiment-monitor,.note-library,.display-browser),.git-workspace {padding:clamp(16px,3vw,34px) clamp(14px,4vw,60px) 50px;background:var(--panel)}
+.research-notebook-pane .book-head,.experiment-monitor>header {display:flex;align-items:center;gap:16px;margin-bottom:20px}
+.book-head h2,.experiment-monitor>header>span,.git-workspace .desktop-git h2 {margin:0 auto 0 0;font:normal calc(2 * var(--book-text))/1.2 var(--book-title);letter-spacing:-.025em}
+.book-head h2 span {font:normal var(--book-text) system-ui;color:var(--muted);vertical-align:middle}
+.research-notebook .book-head small {font-size:12px;color:var(--muted)}
+.research-notebook .book-head .note-new:not(.primary-button),.git-workspace .desktop-git-actions button:first-child:enabled {padding:8px 14px;background:var(--accent);color:var(--paper);border:0;border-radius:7px;font:500 13px system-ui}
+.research-notebook .book-head .note-new:hover {filter:brightness(.92)}
+.research-notebook .notebook-layout:not(.has-pins){max-width:850px}
+.research-notebook .notebook-conversations {gap:0}
+.research-notebook .notebook-conversation:not(.is-open){border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:0}
+.research-notebook .notebook-conversation.is-open {margin:8px 0 16px;border:1px solid var(--line);border-radius:12px;box-shadow:0 3px 14px #231d1010}
+.notebook-conversation .conversation-heading {align-items:center;padding:12px 8px;gap:5px}
+.notebook-conversation.is-open .conversation-heading {padding:21px 16px 10px 8px}
+.research-notebook .conversation-heading :is(.conversation-toggle,.conversation-pin):not(.primary-button),.notebook-conversation .conversation-organize>summary {border:0;background:transparent;color:var(--muted);padding:5px;gap:11px}
+.notebook-conversation.is-open .conversation-toggle {flex:0 0 auto}
+.notebook-conversation.is-open .conversation-chevron {transform:rotate(90deg)}
+.research-notebook .conversation-heading .conversation-pin[aria-pressed=true] {background:var(--accent-soft);color:var(--accent)}
+.notebook-conversation .conversation-heading :is(button,summary):hover {color:var(--accent);background:var(--accent-soft)}
+.notebook-conversation .conversation-toggle strong {font:500 calc(var(--book-text) + 1px)/1.35 system-ui;color:var(--ink)}
+.notebook-conversation .conversation-toggle small {font-size:12px}
+.notebook-conversation .note-title {flex:1;min-width:0;border:0;color:var(--ink);background:transparent;text-overflow:ellipsis;border-radius:3px;padding:3px 0;font:normal calc(1.7 * var(--book-text))/1.3 var(--book-title);letter-spacing:-.015em}
+.notebook-conversation .note-title::placeholder {color:var(--muted)}
+.notebook-conversation.is-open .notebook-page {padding:0 clamp(16px,4vw,61px) 10px}
+.notebook-conversation .notebook-notes {margin:0 0 14px}
+.notebook-conversation .notebook-notes textarea {display:block;box-sizing:border-box;width:100%;field-sizing:content;min-height:2.5em;max-height:65vh;resize:vertical;border:0;padding:6px 0;background:transparent;color:var(--ink);font:calc(var(--book-text) + 2px)/1.7 system-ui,sans-serif;outline-offset:4px}
+.notebook-conversation .notebook-notes textarea[rows="4"] {min-height:7em}
+.notebook-page :is(.note-discussion,.experiment-workspace:not(.is-compact),.notebook-entry-tools) {margin:0;padding:0;border:0;border-radius:0;border-top:1px solid var(--line-soft);background:transparent}
+.notebook-page :is(.note-discussion,.notebook-entry-tools)>summary,.notebook-page .experiment-workspace>header button:not(.primary-button) {display:flex;align-items:center;gap:9px;padding:12px 0;color:var(--muted);background:transparent;border:0;font:500 calc(var(--book-text) - 1px)/1.4 system-ui;cursor:pointer;list-style:none}
+.notebook-page :is(.note-discussion,.notebook-entry-tools)>summary::after,.notebook-page .experiment-workspace>header button::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(-45deg);margin:0 4px}
+.notebook-page :is(.note-discussion,.notebook-entry-tools)[open]>summary::after,.notebook-page .experiment-workspace>header button[aria-expanded=true]::after{transform:rotate(45deg)}
+.notebook-page :is(.note-discussion,.notebook-entry-tools)>summary:hover,.notebook-page .experiment-workspace>header button:not(.primary-button):hover {color:var(--accent)}
+.notebook-page .experiment-workspace>header small {font-size:11px}
+.note-library .library-tools {gap:12px;margin-bottom:18px}
+.library-tools label {flex:1 1 255px;display:flex;align-items:center;gap:8px;color:var(--muted);background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:0 12px}
+.note-library .library-tools label input[type=search] {background:none;border:0;padding:9px 0;font-size:14px;outline:none}
+.note-library .library-tools label:focus-within {outline:2px solid var(--accent);outline-offset:1px}
+.note-library .library-tools select {padding:9px 12px;font-size:13px}
+.note-library .library-row {gap:10px;padding:12px 4px;color:var(--muted)}
+.note-library .library-row>svg{color:var(--accent)}
+.note-library .library-open strong {font-size:16px;font-weight:500}
+.note-library .library-open span {font-size:14px;margin-bottom:6px}
+.note-library .library-open small {font-size:12px}
+.research-notebook-pane .experiment-monitor>* {max-width:950px;margin-inline:auto}
+.experiment-monitor .monitor-caption {font-size:13px}
+.experiment-monitor .monitor-run {background:var(--paper);padding:20px 24px;border-radius:10px}
+.experiment-monitor .monitor-run header strong {font-size:17px;font-weight:500}
+.experiment-monitor .monitor-run progress {appearance:none;height:6px;border:0;background:var(--line-soft);accent-color:var(--green);border-radius:5px;overflow:hidden}
+.monitor-run progress::-webkit-progress-bar {background:var(--line-soft)}
+.monitor-run progress::-webkit-progress-value {background:var(--green);border-radius:5px}
+.experiment-monitor .monitor-run :is(.monitor-timing,.monitor-project,summary) {font-size:13px}
+.git-workspace .desktop-git-actions button,.display-controls button {display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;font-size:13px}
+.git-workspace .desktop-git>p {font-size:14px;color:var(--muted)}
+.git-workspace .desktop-git>details {border-top:1px solid var(--line);margin:0;padding:14px 0;font-size:14px}
+.git-workspace .desktop-git>details summary {cursor:pointer;color:var(--ink)}
+.git-workspace .desktop-git>header {margin-top:0}
+.display-browser>header,.display-browser>.display-host {max-width:1150px;margin-inline:auto}
+.display-browser>header label {color:var(--muted)}
+.research-notebook-pane .display-browser>header select {border:0;font:normal calc(1.55 * var(--book-text))/1.4 var(--book-title);background:transparent}
+.research-notebook-pane .display-browser>header select option {font:14px system-ui;background:var(--paper)}
+.research-notebook-pane .experiment-monitor>header>span {font-weight:400}
+.notebook-page .experiment-workspace>header button span {color:var(--faint);font-variant-numeric:tabular-nums}
+.research-notebook .notebook-conversations .notebook-conversation.is-open .notebook-page {padding-inline:61px}
+.notebook-conversation .note-title:focus {outline:0;box-shadow:0 1px var(--accent);border-radius:0}
+.notebook-conversation .notebook-notes textarea:focus {outline:0;box-shadow:-2px 0 var(--accent-soft);padding-left:10px;margin-left:-10px;width:calc(100% + 10px)}
+.display-browser .display-controls select {font-size:14px}
+.display-host .experiment-output {padding:clamp(10px,2vw,24px);border-radius:10px}
+.display-host .experiment-plot figcaption {font:500 16px/1.4 system-ui}
+@media(hover:hover){
+  .notebook-conversation .catalogue-drag-handle {opacity:0}
+  .notebook-conversation .conversation-heading:is(:hover,:focus-within) .catalogue-drag-handle {opacity:1}
+}
+@media(max-width:820px){
+  .notebook-project {display:none}
+  .notebook-tab-slot {margin-inline:auto}
+  .notebook-tab-slot .notebook-tabs button{font-size:12px;padding:0 5px}
+}
+@media(max-width:700px){
+  .app-shell:has(.notebook-tab-slot) .phone-review-actions button {color:var(--muted);background:none;border:0;border-radius:6px}
+  .app-shell:has(.notebook-tab-slot) .phone-review-actions button:active {background:var(--accent-soft)}
+  .notebook-tab-slot .notebook-tabs button span{display:none}
+  .notebook-tab-slot .notebook-tabs button{padding:0 7px}
+  .notebook-conversation.is-open .conversation-heading{padding:10px 6px}
+  .research-notebook .notebook-conversations .notebook-conversation.is-open .notebook-page{padding-inline:16px}
+  .notebook-conversation .note-title{font-size:19px}
+  .notebook-conversation .catalogue-drag-handle{display:none}
+  .research-notebook .book-head{gap:7px}
+  .notebook-tabs button{padding-inline:6px}
+  .inbox-tools a {font-size:10px}
+  .library-row{gap:2px}
+}

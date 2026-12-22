@@ -45,6 +45,13 @@ function task(value: unknown) {
     const source = value.sourceSnapshot; object(source); choice(source.version, [1]); choice(source.scope, ["paragraph", "section"]);
     strings(source, ["projectId", "revision", "rootFile", "nodeId", "nodeTitle"]); strings(source, ["focusParagraphId"], true);
     boolean(source.locationUnverified);
+    if(source.pdfSelection!==undefined){
+      const pdf=source.pdfSelection;
+      object(pdf);text(pdf.text,12000);choice(pdf.copy,["current","earlier","comparison"]);
+      if(!Number.isSafeInteger(pdf.page)||pdf.page<1||pdf.page>1000000||!pdf.text.trim()||
+        typeof pdf.approximate!=="boolean"||Object.keys(pdf).some(k=>!["text","page","copy","approximate"].includes(k)))
+        throw Error("Invalid PDF comment selection.");
+    }
     if (source.returnAnchor !== undefined) validateReturnAnchor(source.returnAnchor);
     if (source.unavailableReason !== undefined) choice(source.unavailableReason, ["oversized"]);
     unique(source.paragraphs, (paragraph) => { object(paragraph); strings(paragraph, ["id", "nodeId", "text"]); strings(paragraph, ["file", "nodeTitle"], true); boolean(paragraph.locationUnverified); boolean(paragraph.duplicateAtCapture);

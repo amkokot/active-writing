@@ -8,7 +8,7 @@ import { textareaCaretTop } from "../textareaViewport";
 import { SourceLineNumbers } from "./SourceLineNumbers";
 interface SourceFile {file:string;source:string;revision:string;mainFile:string;positions:Array<{paragraphId:string;nodeId?:string;start:number;end:number}>}
 import {comparisonPosition,type ComparisonHit} from "../comparisonJump";
-interface Props {comparison?:ComparisonHit;document:ProjectDocument;file:string;onFile:(file:string)=>Promise<void>;onSaved:(document:ProjectDocument)=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:{paragraphId?:string;nodeId?:string;sequence:number;sourceOffset?:number;paragraphOffset?:number};preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;onSyncToPreview?:(paragraphId:string)=>void;readOnly?:boolean;onClose:()=>Promise<void>}
+interface Props {comparison?:ComparisonHit;document:ProjectDocument;file:string;onFile:(file:string)=>Promise<void>;onSaved:(document:ProjectDocument,reason?:"reload")=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:{paragraphId?:string;nodeId?:string;sequence:number;sourceOffset?:number;paragraphOffset?:number};preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;onSyncToPreview?:(paragraphId:string)=>void;readOnly?:boolean;onClose:()=>Promise<void>}
 export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved,flushRef,jump,preamble,onFocus,onSyncToPreview,readOnly,onClose}:Props){
   const [text,setText]=useState(""),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState<string>();
   const [keptDrafts,setKeptDrafts]=useState<Array<{at:string;text:string}>>([]);
@@ -51,7 +51,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
       const copies=[...previous,{at:new Date().toISOString(),text:draft.current}];
       // Keep a recoverable copy before replacing the editor, including on quota failure.
       localStorage.setItem(`${cacheKey}.kept`,JSON.stringify(copies));windowStateCache().clearOwn(cacheKey);
-      setKeptDrafts(copies);baseline.current=incoming;draft.current=incoming.source;setText(incoming.source);setLoaded(true);setError(undefined);setIncomingConflict(undefined);saved(document);
+      setKeptDrafts(copies);baseline.current=incoming;draft.current=incoming.source;setText(incoming.source);setLoaded(true);setError(undefined);setIncomingConflict(undefined);saved(document,"reload");
     }catch(reason){setError((reason as Error).message);}
   }
   useEffect(()=>{const owner=++registration.current;flushRef.current=flush;return()=>{void flush().catch(()=>undefined).finally(()=>{if(registration.current===owner && flushRef.current===flush)flushRef.current=undefined;});};},[flush,flushRef]);

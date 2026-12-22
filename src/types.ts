@@ -80,6 +80,7 @@ export interface ManuscriptVersion {
 }
 
 export interface ProjectDocument {
+  mainDigest?: string;
   project: PaperProject;
   files: string[];
   rootFiles: string[];
@@ -411,6 +412,8 @@ export interface HandoffDraft {
 
 /** Exact exported-source baseline, not evidence of a model's memory or mathematical validity. */
 export interface TaskSourceSnapshot {
+  /** Original typeset selection. The LaTeX range remains the source anchor. */
+  pdfSelection?: {page:number; text:string; copy:"current"|"earlier"|"comparison"; approximate:boolean};
   version: 1;
   projectId: string;
   revision: string;
