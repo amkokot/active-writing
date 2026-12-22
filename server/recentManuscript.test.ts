@@ -62,14 +62,14 @@ test('refresh follows Recent by default but never overrides drafts, continuation
  assert.equal(recentRefreshTarget({...recent,file:'unknown.tex'},doc,state,options),undefined);
  assert.equal(recentRefreshTarget(recent,doc,{...state,sourceSaveContinuation:{} as any},options),undefined);
 });
-test('document menu presents Recent and its refresh toggle beside existing named pins',async()=>{
+test('document menu presents Recent and its startup toggle beside existing named pins',async()=>{
  const server=await createServer({root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',logLevel:'error'});
  try{
   const {ManuscriptSwitcher}=await server.ssrLoadModule('/src/components/ManuscriptSwitcher.tsx');
   const document={project:{id:'trial',name:'Synthetic',mainFile:'old.tex',folder:'paper',createdAt:'2026-01-01',manuscriptPins:{notes:'old.tex'}},rootFiles:['old.tex','new.tex'],files:['old.tex','new.tex'],paragraphs:[],nodes:[],revision:'test'};
   const noop=async()=>{};
   const html=renderToStaticMarkup(createElement(ManuscriptSwitcher,{document,disabled:false,recent:{file:'new.tex',changedFile:'new.tex',changedAt:'2026-11-29T00:00:00Z',alternatives:[{file:'old.tex',changedFile:'parts/body.tex',changedAt:'2026-11-28T20:00:00Z'}]},followRecent:true,onFollowRecent:()=>{},onRefreshRecent:noop,onSelect:noop,onCreate:noop,onVersion:noop,onPurpose:noop,onPin:noop,onPinSlides:noop,onSectionFile:noop}));
-  assert.match(html,/<strong>Recent<\/strong><small>new.tex/);assert.match(html,/Open on refresh/);assert.match(html,/<input type="checkbox" checked=""/);
+  assert.match(html,/<strong>Recent<\/strong><small>new.tex/);assert.match(html,/Open on startup/);assert.match(html,/<input type="checkbox" checked=""/);
   assert.match(html,/<strong>Research notes<\/strong><small>old.tex/);
   assert.match(html,/aria-label="Other recent changes"/);assert.match(html,/aria-label="Recently changed manuscripts"/);
   assert.match(html,/<strong>old.tex<\/strong>/);assert.match(html,/parts\/body.tex/);assert.match(html,/<time dateTime="2026-11-28T20:00:00Z"/);
