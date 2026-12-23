@@ -2342,8 +2342,8 @@ section.manuscript-node[data-heading-level="4"] .manuscript-heading-row > .manus
 
 .preview-page .preview-heading { margin: 0 0 12px; line-height: 1.35; color: var(--ink); }
 .preview-source-target { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
-[data-source-flash="true"] { animation: aw-source-flash 650ms ease-out; border-radius: 3px; }
-@keyframes aw-source-flash { 0%, 35% { background-color: #f8dfa0; box-shadow: 0 0 0 3px #e7c263; } 100% { background-color: transparent; box-shadow: 0 0 0 3px transparent; } }
+[data-source-flash="true"] { animation: aw-source-flash 220ms ease-out; border-radius: 3px; }
+@keyframes aw-source-flash { 0% { background-color: #f8dfa045; } 100% { background-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { [data-source-flash="true"] { animation: none; background: #f8dfa0; outline: 2px solid #e7c263; } }
 .source-preview-button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .plain-tex-toggle { white-space: nowrap; }

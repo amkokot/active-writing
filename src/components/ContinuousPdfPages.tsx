@@ -198,6 +198,7 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ darkDisplay, docum
   const [links, setLinks] = useState<{ id: string; url?: string; dest?: string | unknown[]; left: number; top: number; width: number; height: number }[]>([]);
   const [error, setError] = useState("");
   const render=useRef<RenderTask|undefined>(undefined);
+  const paintedSize=useRef<{document:PDFDocumentProxy;page:number;width:number;height:number}|undefined>(undefined);
   const [textReady,setTextReady]=useState(false);
   useEffect(() => {
     let cancelled = false, task: RenderTask | undefined;
@@ -216,6 +217,12 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ darkDisplay, docum
       const context = canvas.getContext("2d");
       if (!context) return;
       const raster = pdfRasterSize(viewport.width, viewport.height, window.devicePixelRatio || 1), outputScale = raster.scale;
+      const prior=paintedSize.current;
+      // Reuse the sharper full-width pixels when the editor opens. Links
+      // and selectable text still need coordinates at the new scale.
+      if(!(prior?.document===document && prior.page===pageNumber && prior.width>=raster.width &&
+          prior.height>=raster.height && surface.width===prior.width && surface.height===prior.height)){
+      paintedSize.current=undefined;
       canvas.width = raster.width; canvas.height = raster.height;
       // The slot scales the existing bitmap immediately during a pinch.
       // Only replace the pixels when the new render has finished.
@@ -230,6 +237,8 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ darkDisplay, docum
         surface.width = canvas.width; surface.height = canvas.height;
         surface.getContext("2d")?.drawImage(canvas, 0, 0);
         canvas.width = canvas.height = 0;
+      }
+      paintedSize.current={document,page:pageNumber,width:surface.width,height:surface.height};
       }
       onPaint();
       cancelText=work.schedule(()=>{if(!cancelled)setTextReady(true);});

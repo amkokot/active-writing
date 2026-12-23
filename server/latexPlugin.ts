@@ -1186,13 +1186,17 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
           let output = await projectBuildFolder(workspaceRoot, project.id, mode, mode === "focus" ? request.artifactKey : undefined, false);
           const recordPath = mode === "focus" && request.artifactKey ? path.join(output, "compile.json") : path.join(build, `${mode}-compile.json`);
           let record = JSON.parse(await readFile(recordPath, "utf8")) as BuildRecord;
-          const parsed = await parseProject(workspaceRoot, project.id, true);
           if (!record.success || record.mainFile !== project.mainFile || record.engine !== project.engine || !record.sourceRanges
             || request.compiledAt && request.compiledAt !== record.compiledAt) {
             throw new Error("This PDF was replaced or belongs to another manuscript. Reopen its current PDF before linking.");
           }
-          const currentRanges = compiledSourceRanges(parsed);
-          const approximate = request.hasDrafts || record.sourceRevision !== parsed.revision;
+          // The editor resolves node IDs against the displayed revision. A
+          // read-only jump to that exact PDF can use its saved line map.
+          const same = request.displayedMap === true && mode === "full" && !record.sectionParts &&
+            !request.hasDrafts && !!request.revision && request.revision === record.sourceRevision;
+          const parsed = same ? undefined : await parseProject(workspaceRoot, project.id, true);
+          const currentRanges = parsed ? compiledSourceRanges(parsed) : record.sourceRanges;
+          const approximate = Boolean(request.hasDrafts || (parsed && record.sourceRevision !== parsed.revision));
           let pageOffset = 0;
           if (record.sectionParts) {
             const oldRange = request.direction === "forward" && correspondingRange(request.paragraphId, currentRanges, record.sourceRanges);
@@ -1231,7 +1235,9 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
             const distance = (range: CompiledSourceRange) => Math.max(range.startLine - line, line - range.endLine, 0);
             const range = candidates.sort((a, b) => distance(a) - distance(b))[0];
             const currentRange = range && correspondingRange(range.paragraphId, record.sourceRanges, currentRanges);
-            const paragraph = currentRange && parsed.paragraphs.find(item => item.id === currentRange.paragraphId);
+            if (!parsed && range && currentRange) return {paragraphId:currentRange.paragraphId,
+              paragraphOffset:correspondingOffset(range,currentRange,line,Number(target.Column)), approximate};
+            const paragraph = currentRange && parsed?.paragraphs.find(item => item.id === currentRange.paragraphId);
             if (paragraph && range && currentRange) return { paragraphId: paragraph.id, nodeId: paragraph.nodeId,
               paragraphOffset: correspondingOffset(range, currentRange, line, Number(target.Column)), approximate };
           }

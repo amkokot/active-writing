@@ -124,10 +124,10 @@ export function ResearchInbox({ project, name }: { project: string; name?: strin
   return (
     <>
       <a
-        className="research-inbox-trigger"
+        aria-keyshortcuts="Alt+I" className="research-inbox-trigger"
         href="/ResearchInbox.html?awEditor=1"
         aria-haspopup="dialog"
-        title={`Research inbox${changed ? " · New activity" : ""}${count ? " · "+count+" unread" : ""} · Ctrl-click to open in a new tab`}
+        title={`Research inbox${changed ? " · New activity" : ""}${count ? " · "+count+" unread" : ""} · Alt+I · Ctrl-click to open in a new tab`}
         aria-label={`Research inbox, ${count} unread${changed ? ", new activity" : ""}`}
         onClick={(event) => {
           if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;

@@ -671,7 +671,7 @@ export function Manuscript({
         scroll.scrollTo({ top: anchoredScrollTop(scroll.scrollTop, rectangle.top, frame.top, jumpTarget.viewportOffset), behavior: "instant" });
       } else scroll.scrollTo({ top: scroll.scrollTop + rectangle.top - frame.top - (rectangle.height < scroll.clientHeight ? (scroll.clientHeight - rectangle.height) / 2 : 20), behavior: "smooth" });
       if (jumpTarget.flash) {
-        const timer = setTimeout(() => { delete (target as HTMLElement).dataset.sourceFlash; }, 650);
+        const timer = setTimeout(() => { delete (target as HTMLElement).dataset.sourceFlash; }, 220);
         return () => { clearTimeout(timer); delete (target as HTMLElement).dataset.sourceFlash; };
       }
     }

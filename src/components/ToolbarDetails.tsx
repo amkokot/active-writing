@@ -12,5 +12,5 @@ export function ToolbarDetails({ children, summary, summaryLabel, className, onC
     const button = event.target instanceof Element ? event.target.closest("button") : null;
     // Nested choices can expand inside the panel; leaf actions close the panel.
     if (button && !button.disabled && !button.hasAttribute("data-keep-toolbar-open")) close();
-  }}><summary aria-label={summaryLabel} title={summaryLabel}>{summary}</summary>{children}</details>;
+  }}><summary aria-keyshortcuts={className==="view-more"?"Alt+V":undefined} aria-label={summaryLabel} title={summaryLabel}>{summary}</summary>{children}</details>;
 }

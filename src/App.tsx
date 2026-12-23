@@ -763,9 +763,34 @@ export default function App() {
     window.addEventListener("pagehide",store);
     return ()=>window.removeEventListener("pagehide",store);
   },[document?.project.id,document?.project.mainFile,comparing,scrollLocked,editorLocked]);
+  const returnToReading=useRef<string|undefined>(undefined);
+  const toolbarKey=useStableEvent((event:KeyboardEvent)=>{
+    if(event.defaultPrevented||event.isComposing||event.repeat||event.ctrlKey||event.metaKey||event.shiftKey||repositoryOpen||phoneWorkspace)return;
+    const toolbar=editorToolbarRef.current;
+    if(!toolbar||window.document.querySelector('dialog[open],[aria-modal="true"],:popover-open'))return;
+    if(!event.altKey){
+      if(event.key!=="Escape"||!document||returnToReading.current!==manuscriptBuildIdentity(document)||effectivePreviewMode!=="split"||
+         reviewOpen||inspectorOpen||comparing||compileMenuOpen||latexMenuOpen||toolbarControlsOpen||pendingSelection||
+         window.document.querySelector('[role="listbox"],[role="menu"],.editor-toolbar details[open]'))return;
+      event.preventDefault();void selectManuscriptView("read");return;
+    }
+    const key=event.key.toUpperCase();
+    if(!/^[A-Z0-9]$/.test(key))return;
+    const control=(key==="I"?window.document:toolbar).querySelector<HTMLButtonElement|HTMLSelectElement>('[aria-keyshortcuts="Alt+'+key+'"]');
+    if(!control||control.disabled)return;
+    event.preventDefault();
+    if(control instanceof HTMLSelectElement){
+      if(control.classList.contains("manuscript-scope-select")){
+        control.focus();try{control.showPicker()}catch{/* Arrow keys also work. */}
+      }else setPreviewFormat(previewFormat==="pdf"?"reading":"pdf");
+    }else control.click();
+  });
+  useEffect(()=>{window.addEventListener("keydown",toolbarKey);return()=>window.removeEventListener("keydown",toolbarKey)},[toolbarKey]);
   async function selectManuscriptView(mode:"edit"|"read"|"split"|"source"){
     try{
       if(preambleEditing&&mode==="read")await savePaper();
+      if(mode==="read"){sourceSyncSequence.current++;setForwardSyncRequest(undefined);}
+      returnToReading.current=undefined;
       panePosition.remember();
       if(mode!=="split")setComparing(false);
       showLatexLayout(mode==="read"?"full":mode==="split"?"split":mode==="source"?"hidden":effectivePreviewMode==="split"?"split":"hidden");
@@ -3020,7 +3045,7 @@ export default function App() {
     forwardSyncSequence.current++; setForwardSyncRequest(undefined);
     flushParagraph();
     setState(current => ({ ...locateSourcePassage(current, paragraph.nodeId, paragraphId, manuscriptNodes), previewMode: "split" }));
-    setJumpTarget({ nodeId: paragraph.nodeId, paragraphId, paragraphOffset: Number.isFinite(paragraphOffset) ? paragraphOffset : undefined, flash: true, sequence: ++sourceSyncSequence.current });
+    setJumpTarget({ nodeId: paragraph.nodeId, paragraphId, paragraphOffset: Number.isFinite(paragraphOffset) ? paragraphOffset : undefined, flash: false, sequence: ++sourceSyncSequence.current });
   }
 
   async function syncPdf(direction: "forward" | "inverse", position: { paragraphId?: string; page?: number; x?: number; y?: number }, build = compileResult, commentId?: string) {
@@ -3032,7 +3057,7 @@ export default function App() {
     const sequence = ++sourceSyncSequence.current;
     try {
       const response = await fetch("/api/paperfocus/source-sync", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ projectId, revision: document.revision, compiledAt: compileResult.compiledAt, hasDrafts: Boolean(Object.keys(latestState.current.paragraphEdits).length), mode: compileResult.mode, artifactKey: compileResult.artifactKey, direction, ...position }) });
+        body: JSON.stringify({ projectId, displayedMap:true, revision: document.revision, compiledAt: compileResult.compiledAt, hasDrafts: Boolean(Object.keys(latestState.current.paragraphEdits).length), mode: compileResult.mode, artifactKey: compileResult.artifactKey, direction, ...position }) });
       const target = await response.json();
       if (!response.ok) throw new Error(target.error ?? "This passage has no source link.");
       if (latestProjectId.current !== projectId || sequence !== sourceSyncSequence.current) return;
@@ -3461,7 +3486,7 @@ export default function App() {
           <div className={`editor-toolbar${toolbarControlsOpen ? " controls-open" : ""}`} ref={editorToolbarRef}>
             <button
               ref={outlineToggleRef}
-              className="mobile-outline-button"
+              aria-keyshortcuts="Alt+7" title="Contents · Alt+7" className="mobile-outline-button"
               aria-label={state.destination === "notebook" ? "Toggle conversation index" : "Toggle contents"}
               aria-expanded={narrowWorkspace ? mobileOutlineOpen : state.destination === "notebook" ? Boolean(state.notebookIndexVisible) : !state.outlineCollapsed}
               onClick={() => { if (narrowWorkspace) setMobileOutlineOpen(true); else patchState(state.destination === "notebook" ? { notebookIndexVisible: !state.notebookIndexVisible } : { outlineCollapsed: !state.outlineCollapsed }); }}
@@ -3469,8 +3494,8 @@ export default function App() {
             >
               <ListTree size={16} />
             </button>
-            <button className="paper-files-button" aria-label="Open Paper & files" aria-haspopup="dialog" aria-expanded={repositoryOpen} title={`Paper & files · ${document?.project.name ?? "Choose a paper"}`} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating} onClick={openPaperFiles}><FolderOpen size={16} /></button>
-            <button className="theme-toggle" type="button" aria-label={chromePreferences.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={chromePreferences.theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setChromePreferences(current => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" }))}>{chromePreferences.theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}</button>
+            <button aria-keyshortcuts="Alt+9" className="paper-files-button" aria-label="Open Paper & files" aria-haspopup="dialog" aria-expanded={repositoryOpen} title={`Paper & files · Alt+9 · ${document?.project.name ?? "Choose a paper"}`} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating} onClick={openPaperFiles}><FolderOpen size={16} /></button>
+            <button aria-keyshortcuts="Alt+8" className="theme-toggle" type="button" aria-label={chromePreferences.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={(chromePreferences.theme === "dark" ? "Light mode" : "Dark mode")+" · Alt+8"} onClick={() => setChromePreferences(current => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" }))}>{chromePreferences.theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}</button>
             {state.destination==="notebook"?<><div className="notebook-project">{document?.project.name}</div><div className="notebook-tab-slot" ref={setNotebookTabs}/></>:<div className="breadcrumb">
               {state.destination === "manuscript" && navigationHistory.length > 0 && <button aria-label="Back to previous paper view" title="Back to previous paper view" onClick={() => {
                 const { returnParagraphId, turboCursor, ...view } = navigationHistory.at(-1)!;
@@ -3483,17 +3508,17 @@ export default function App() {
             {autoSaveError && saveNoticeCollapsed && <button className="save-warning-badge" title={autoSaveError} onClick={() => setSaveNoticeCollapsed(false)}>Save paused</button>}
             {incomingSource && sourcePlan?.conflicts.length ? <button className="save-warning-badge" title="Another editor changed this passage. Your draft is kept; compare both versions." onClick={() => setSourcePanelOpen(open => !open)}>Other edits · {sourcePlan.conflicts.length}</button> : null}
             <NotebookLink key={document?.project.id} destination={state.destination} entries={linkedNotebookEntries} readyEntries={readyNotebookEntries} openedEntryId={state.activeNotebookId} onOpen={openLinkedNotebook} />
-            {state.destination === "manuscript" && <select className="manuscript-scope-select" aria-label="Manuscript scope" title="All sections, one section, or a moving block window. Hidden sections stay hidden." disabled={!document || scopeChanging} value={preambleEditing ? "file" : state.lens === "themes" ? "themes" : state.turbo.enabled ? "turbo" : manuscriptScope(state)} onChange={event => {void changeManuscriptScope(event.target.value as ManuscriptScope);}}>
+            {state.destination === "manuscript" && <select aria-keyshortcuts="Alt+S" className="manuscript-scope-select" aria-label="Manuscript scope" title="All sections, one section, or a moving block window. Hidden sections stay hidden. · Alt+S" disabled={!document || scopeChanging} value={preambleEditing ? "file" : state.lens === "themes" ? "themes" : state.turbo.enabled ? "turbo" : manuscriptScope(state)} onChange={event => {void changeManuscriptScope(event.target.value as ManuscriptScope);}}>
               {preambleEditing && <option value="file">Full-file source</option>}
               {state.lens === "themes" && <option value="themes">Theme excerpts</option>}
               {state.turbo.enabled && <option value="turbo">Wording pass</option>}
               <option value="all">All sections</option><option value="section">This section</option><option value="window">Block window</option>
             </select>}
-            {state.destination === "manuscript" && (state.focusedNodeId || state.blockWindow || state.turbo.enabled || state.lens === "themes" || preambleEditing) && <button className="theme-toggle exit-focus-button" disabled={!document || scopeChanging} aria-label="Exit focus · Show all sections" title="Exit focus · Show all sections" onClick={() => void changeManuscriptScope("all")}><Maximize2 size={14} aria-hidden="true" /></button>}
+            {state.destination === "manuscript" && (state.focusedNodeId || state.blockWindow || state.turbo.enabled || state.lens === "themes" || preambleEditing) && <button aria-keyshortcuts="Alt+X" className="theme-toggle exit-focus-button" disabled={!document || scopeChanging} aria-label="Exit focus · Show all sections" title="Exit focus · Show all sections · Alt+X" onClick={() => void changeManuscriptScope("all")}><Maximize2 size={14} aria-hidden="true" /></button>}
             {state.destination === "manuscript" && <div className="view-controls">
-              <button className="reference-toolbar-button plain-tex-toggle" aria-label="Plain LaTeX" aria-pressed={preambleEditing} title={preambleEditing ? "Return to manuscript editing" : "Edit the complete literal LaTeX source"} disabled={!document || switchingSource || savingPaper || manuscriptBusy} onClick={() => {setComparing(false);void togglePlainSource()}}>Plain TeX</button>
-              <button className="reference-toolbar-button aw-compare-open" aria-label="Compare changes" aria-pressed={comparing} title={comparing?"Return to editing":"Compare with an earlier version"} disabled={compareSaving||!document||(!comparing&&(manuscriptBusy||savingPaper||sourceRefreshing||environmentBusy))} onClick={()=>void (comparing?selectManuscriptView("edit"):beginCompare())}><GitCompare size={16}/></button>
-              {comparing&&<button className="reference-toolbar-button revision-dropdown" aria-label="Comparison controls" title="Comparison controls" popoverTarget="revision-controls" onClick={event=>{
+              <button aria-keyshortcuts="Alt+2" className="reference-toolbar-button plain-tex-toggle" aria-label="Plain LaTeX" aria-pressed={preambleEditing} title={(preambleEditing ? "Return to manuscript editing" : "Edit the complete literal LaTeX source")+" · Alt+2"} disabled={!document || switchingSource || savingPaper || manuscriptBusy} onClick={() => {setComparing(false);void togglePlainSource()}}>Plain TeX</button>
+              <button aria-keyshortcuts="Alt+3" className="reference-toolbar-button aw-compare-open" aria-label="Compare changes" aria-pressed={comparing} title={(comparing?"Return to editing":"Compare with an earlier version")+" · Alt+3"} disabled={compareSaving||!document||(!comparing&&(manuscriptBusy||savingPaper||sourceRefreshing||environmentBusy))} onClick={()=>void (comparing?selectManuscriptView("edit"):beginCompare())}><GitCompare size={16}/></button>
+              {comparing&&<button aria-keyshortcuts="Alt+R" className="reference-toolbar-button revision-dropdown" aria-label="Comparison controls" title="Comparison controls · Alt+R" popoverTarget="revision-controls" onClick={event=>{
                 const trigger=event.currentTarget.getBoundingClientRect();
                 const menu=window.document.getElementById("revision-controls");
                 if(menu){
@@ -3501,10 +3526,10 @@ export default function App() {
                   menu.style.top=trigger.bottom+5+"px";
                 }
               }}><ChevronDown size={13}/></button>}
-              {canLink&&<button className="reference-toolbar-button revision-lock" aria-label="Lock scrolling" aria-pressed={linkActive} title={linkActive?"Unlock scrolling":"Scroll both panes together"} onClick={()=>comparing?setScrollLocked(value=>!value):setEditorLocked(value=>!value)}>{linkActive?<Link2 size={16}/>:<Unlink size={16}/>}</button>}
-              <button className="reference-toolbar-button split-layout" aria-label="Manuscript view" title={effectivePreviewMode==="split"?"Preview only":"Split view"} aria-pressed={effectivePreviewMode==="split"} disabled={!document||compareSaving} onClick={()=>void selectManuscriptView(effectivePreviewMode==="split"?"read":"split")}><Columns2 size={14}/></button>
-              <button className="reference-toolbar-button toolbar-comments" aria-label="Comments" title="Comments and replies · Ctrl+M to add" aria-pressed={reviewOpen} disabled={!document} onClick={toggleReview}><MessageSquareText size={15}/>{<small>{openTasks.filter(t=>t.review?.kind==="comment"&&!t.review.replyTo).length||""}</small>}</button>
-              <button className="reference-toolbar-button source-preview-button" aria-label="Show source in preview" title="Show the current source passage in the PDF or rendered text" disabled={!document || !state.activeParagraphId || compiling} onClick={() => {
+              {canLink&&<button aria-keyshortcuts="Alt+5" className="reference-toolbar-button revision-lock" aria-label="Lock scrolling" aria-pressed={linkActive} title={(linkActive?"Unlock scrolling":"Scroll both panes together")+" · Alt+5"} onClick={()=>comparing?setScrollLocked(value=>!value):setEditorLocked(value=>!value)}>{linkActive?<Link2 size={16}/>:<Unlink size={16}/>}</button>}
+              <button aria-keyshortcuts="Alt+1" className="reference-toolbar-button split-layout" aria-label="Manuscript view" title={(effectivePreviewMode==="split"?"Preview only":"Split view")+" · Alt+1"} aria-pressed={effectivePreviewMode==="split"} disabled={!document||compareSaving} onClick={()=>void selectManuscriptView(effectivePreviewMode==="split"?"read":"split")}><Columns2 size={14}/></button>
+              <button aria-keyshortcuts="Alt+4" className="reference-toolbar-button toolbar-comments" aria-label="Comments" title="Comments and replies · Ctrl+M to add · Alt+4" aria-pressed={reviewOpen} disabled={!document} onClick={toggleReview}><MessageSquareText size={15}/>{<small>{openTasks.filter(t=>t.review?.kind==="comment"&&!t.review.replyTo).length||""}</small>}</button>
+              <button aria-keyshortcuts="Alt+6" className="reference-toolbar-button source-preview-button" aria-label="Show source in preview" title="Show the current source passage in the PDF or rendered text · Alt+6" disabled={!document || !state.activeParagraphId || compiling} onClick={() => {
                 const paragraphId = pendingSelection?.paragraphId ?? sourcePositionReader.current?.()?.paragraphId ?? state.activeParagraphId;
                 if (paragraphId) syncToPreview(paragraphId);
               }}><Scan size={14} /> Show in preview</button>
@@ -3520,10 +3545,10 @@ export default function App() {
               taskLabel={task => { const item = task as ProjectQueueTask; return `${queueView.scope === "all" ? `${item.projectName} · ` : ""}${item.location}`; }} onMove={moveQueueItem}
               onResetColors={() => queueView.scope === "all" ? setQueueView(current => ({ ...touchQueueView(current), colorsResetAt: new Date().toISOString() })) : setState(current => resetQueueColors(current))} />}
 
-              <button className="reference-toolbar-button" aria-expanded={manuscriptPromptOpen} disabled={!document || savingHandoff} onClick={() => {setToolbarControlsOpen(false);manuscriptPromptOpen ? setManuscriptPromptOpen(false) : askInManuscript()}}><MessageSquareText size={14} /> Ask</button>
+              <button aria-keyshortcuts="Alt+A" title="Ask · Alt+A" className="reference-toolbar-button" aria-expanded={manuscriptPromptOpen} disabled={!document || savingHandoff} onClick={() => {setToolbarControlsOpen(false);manuscriptPromptOpen ? setManuscriptPromptOpen(false) : askInManuscript()}}><MessageSquareText size={14} /> Ask</button>
               <WorkspaceTools context={state.turbo.enabled ? "the active paragraph" : activeNode.title} disabled={!document || savingHandoff}
                 onExplore={exploreSelection} onRewrite={rephraseCurrentParagraph} onChat={() => openPassageTool("chatgpt")} onAgent={() => openPassageTool("codex")} onReview={() => openReview()} onWrite={() => openWriting()} />
-              <ToolbarDetails key={document?.project.id} className="view-more" onClose={() => setDisplayMenuOpen(false)} summary={<>View <ChevronDown size={12} /></>}><div className="view-more-panel">
+              <ToolbarDetails key={document?.project.id} className="view-more" summaryLabel="View · Alt+V" onClose={() => setDisplayMenuOpen(false)} summary={<>View <ChevronDown size={12} /></>}><div className="view-more-panel">
               <button className="reference-toolbar-button" onClick={() => setWorkbenchDetailsOpen((open) => !open)}>Saved work & recovery</button>
               <button disabled={!document || manuscriptBusy} onClick={() => { void copyPassageLink(); }}><Link2 size={14} /> Copy passage link</button>
               <button className="reference-toolbar-button" title="Browse cited papers or internal labels" onClick={() => {
@@ -3576,7 +3601,7 @@ export default function App() {
               </div>
               </div></ToolbarDetails>
               </div>
-              <label className="manuscript-view-control">Preview<select aria-label="Preview format" title="Rendered text or compiled PDF" disabled={!document || !comparing&&state.previewMode === "hidden"} value={previewFormat} onChange={event => setPreviewFormat(event.target.value as typeof previewFormat)}>
+              <label className="manuscript-view-control">Preview<select aria-keyshortcuts="Alt+P" aria-label="Preview format" title="Rendered text or compiled PDF · Alt+P" disabled={!document || !comparing&&state.previewMode === "hidden"} value={previewFormat} onChange={event => setPreviewFormat(event.target.value as typeof previewFormat)}>
                 <option value="reading">Rendered text</option><option value="pdf">LaTeX PDF</option>
               </select></label>
               {buildIssue&&<button type="button" className="build-issue" aria-label="Compilation errors" aria-expanded={latexAssistantOpen}
@@ -3587,7 +3612,7 @@ export default function App() {
                   title="Compile · Ctrl+Enter (⌘+Enter on Mac) · choose editing speed in the arrow menu" onClick={() => void compileCurrent()} type="button">
                   <Play size={12} fill="currentColor" /> <span>{compiling ? "Compiling…" : "Compile"}</span>
                 </button>
-                <button className="primary-button compile-menu-button" aria-label="Compile options" aria-expanded={compileMenuOpen} aria-controls="compile-options" disabled={compiling || !document} onClick={() => setCompileMenuOpen(open => !open)} type="button"><ChevronDown size={12} /></button>
+                <button aria-keyshortcuts="Alt+C" title="Compile options · Alt+C" className="primary-button compile-menu-button" aria-label="Compile options" aria-expanded={compileMenuOpen} aria-controls="compile-options" disabled={compiling || !document} onClick={() => setCompileMenuOpen(open => !open)} type="button"><ChevronDown size={12} /></button>
                 {compileMenuOpen && <div className="compile-menu" id="compile-options" aria-label="Compile options">
                   {document && !document.slideFiles?.includes(document.project.mainFile) && <label className="fast-slide-setting"><input type="checkbox" checked={fastPaperCompile} onChange={event=>{
                     const enabled=event.target.checked; setFastPaperCompile(enabled);
@@ -3607,7 +3632,7 @@ export default function App() {
                 </div>}
               </div>
               <div className="latex-control" ref={latexControlRef} aria-label="LaTeX editor and tools">
-                <button className="latex-tools-toggle" aria-label="LaTeX options" aria-expanded={latexMenuOpen} aria-controls="latex-options" disabled={!document} title="LaTeX editor, PDF controls and warnings" onClick={() => setLatexMenuOpen(open => !open)} type="button">
+                <button aria-keyshortcuts="Alt+L" className="latex-tools-toggle" aria-label="LaTeX options" aria-expanded={latexMenuOpen} aria-controls="latex-options" disabled={!document} title="LaTeX editor, PDF controls and warnings · Alt+L" onClick={() => setLatexMenuOpen(open => !open)} type="button">
                   <span className="latex-logo" aria-hidden="true">L<span className="latex-logo-a">A</span>T<span className="latex-logo-e">E</span>X</span>
                   <ChevronDown size={12}/>
                 </button>
@@ -3618,7 +3643,7 @@ export default function App() {
                   <button className="latex-warnings-button" aria-label="LaTeX warnings and fixes" onClick={() => { setLatexMenuOpen(false); setReviewOpen(false); openPassageTool("latex"); }}><TriangleAlert size={14} /><span>Warnings & fixes</span></button>
                 </div>}
               </div>
-              <button className="toolbar-reveal-button" aria-label="Toggle toolbar controls" aria-controls="manuscript-toolbar-controls" aria-pressed={toolbarControlsOpen} title="More editing and view controls" type="button" onClick={() => setToolbarControlsOpen((open) => !open)}><MoreHorizontal size={15} /></button>
+              <button aria-keyshortcuts="Alt+0" className="toolbar-reveal-button" aria-label="Toggle toolbar controls" aria-controls="manuscript-toolbar-controls" aria-pressed={toolbarControlsOpen} title="More editing and view controls · Alt+0" type="button" onClick={() => setToolbarControlsOpen((open) => !open)}><MoreHorizontal size={15} /></button>
             </div>}
           </div>
 
@@ -3868,7 +3893,12 @@ export default function App() {
                 figureProject={document}
                 sectionNavigation={sectionNavigation}
                 recoveryIdentity={document ? { key: `preview:${document.project.id}:${document.project.mainFile}:${state.lens}:${state.focusedNodeId ?? "all"}`, revision: document.revision } : undefined}
-                jumpTarget={previewJumpTarget} onSyncToSource={id=>{setComparing(false);syncToSource(id)}} onPdfSourcePosition={(page, x, y) => {setComparing(false);void syncPdf("inverse", { page, x, y });}}
+                jumpTarget={previewJumpTarget} onSyncToSource={id=>{setComparing(false);syncToSource(id)}} onPdfSourcePosition={(page, x, y) => {
+                  if(document&&effectivePreviewMode==="full"&&!phoneWorkspace){
+                    returnToReading.current=manuscriptBuildIdentity(document);
+                    showLatexLayout("split");
+                  }
+                  setComparing(false);void syncPdf("inverse", { page, x, y });}}
                 onReference={openReference} onNavigateNode={navigateNode}
                 darkPdf={darkPdf}
                 checkingPdf={Boolean(document && rootCompileReady !== manuscriptBuildIdentity(document))}
