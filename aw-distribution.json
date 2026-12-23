@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-23T21:37:50.765Z",
+  "createdAt": "2026-12-23T21:45:03.931Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -2213,8 +2213,8 @@
     },
     {
       "path": "src/components/ContinuousPdfPages.tsx",
-      "size": 18201,
-      "sha256": "74dc6c9b9edf0f25ebdd6179146b75ca9ab096fc3a64635e63f9a4f6103e202a"
+      "size": 19172,
+      "sha256": "6afba72948797801e40cee899454493a62ab790130859cbea74dda6c189934e5"
     },
     {
       "path": "src/components/CurrentWriteups.tsx",

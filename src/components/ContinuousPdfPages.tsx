@@ -50,6 +50,23 @@ export function ContinuousPdfPages(props: Props) {
   const initialized = useRef(false);
   const anchor = useRef<{ page: number; y: number; x: number } | undefined>(undefined);
   const anchorScale=useRef(scale);
+  const horizontal=useRef<{width:number;extent:number;left:number}|undefined>(undefined);
+  const alignHorizontal=()=>{
+    const pane=scrollRef.current;if(!pane||!active||!readingPaneVisible(pane))return;
+    const width=pane.clientWidth,extent=pane.scrollWidth,old=horizontal.current;
+    if(old&&(old.width!==width||old.extent!==extent)){
+      const centered=Math.abs(old.left-(old.extent-old.width)/2)<3;
+      const center=(old.left+old.width/2)/old.extent;
+      pane.scrollLeft=Math.max(0,centered?(extent-width)/2:center*extent-width/2);
+    }
+    horizontal.current={width,extent,left:pane.scrollLeft};
+  };
+  useLayoutEffect(()=>{
+    alignHorizontal();
+    const pane=scrollRef.current;if(!pane)return;
+    const observer=new ResizeObserver(alignHorizontal);observer.observe(pane);
+    return()=>observer.disconnect();
+  },[active,scale,sizes]);
   const position = () => {
     const pane = scrollRef.current; if (!active || !pane || !sizes.length || !readingPaneVisible(pane)) return;
     const origin=(stackRef.current?.getBoundingClientRect().top??0)-pane.getBoundingClientRect().top+pane.scrollTop;
@@ -130,7 +147,7 @@ export function ContinuousPdfPages(props: Props) {
       scrollTo(anchor.current.page, anchor.current.y);
       // Loading a page's natural size must not reset a live horizontal pan.
       // Only a zoom change needs conversion of the saved horizontal coordinate.
-      if (scrollRef.current && anchorScale.current!==scale) scrollRef.current.scrollLeft = anchor.current.x * scale;
+      alignHorizontal();
     }
     anchorScale.current=scale;
   }, [sizes, scale, active]);
@@ -165,6 +182,9 @@ export function ContinuousPdfPages(props: Props) {
       clearTimeout(timer); timer = setTimeout(save, 300);
     };
     const scrolled = () => {
+      const h=horizontal.current;
+      // Resize-induced scroll events must not replace the old reading center.
+      if(h&&h.width===pane.clientWidth&&h.extent===pane.scrollWidth)h.left=pane.scrollLeft;
       // Keep visible slots populated while moving. Waiting for total wheel
       // silence leaves a fling showing an empty stack for several seconds.
       clearTimeout(settled);settled=setTimeout(update,150);
