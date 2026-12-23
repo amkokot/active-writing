@@ -480,3 +480,7 @@ Phone access is optional; read PHONE_REVIEW.md before configuring it. A phone ca
 use the desktop's guarded records directly without another sync branch. Enroll only
 explicitly chosen workspaces; never expose every project merely to finish a trial.
 Phone comments retain the ordinary review scope and do not launch research jobs.
+
+## Editing speed
+
+Compile → Fast paper editing uses one TeX pass after an initial full build. It is optional and saves its setting in the browser. References and contents may need another pass. Use Compile full paper before sharing. Unchanged successful builds reuse their saved PDF. Plain TeX colors only the visible portion, and each keystroke retains a complete recoverable draft.

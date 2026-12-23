@@ -19,7 +19,7 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
     let frame=0,clear:(()=>void)|undefined,composing=false;
     let anchor=0,line=1,localEdit=false;
     let previous="",offset=-1,dirty=true;
-    let firstRow=-1,needsText=true,paintY=0;
+    let firstRow=-1,needsText=true,paintY=0,localTyping=false,bufferGrowth=0,paintedLength=0;
     const numbers=document.createElement("div");
     gutter.append(numbers);
     const hide=()=>{layer.hidden=true;input.classList.remove("syntax-ready");};
@@ -43,15 +43,22 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
         const c=document.caretPositionFromPoint(rect.left+x*scale,rect.top+y*scale);
         return c?.offsetNode===input?c.offset:undefined;
       };
-      const start=scroll<=pad?0:hit(left+.1,1);
+      // Inserting within a later hard line cannot rewrap the first row.
+      // Reuse the buffered slice until the caret scrolls or geometry changes.
+      const reuse=localTyping&&!dirty&&!layer.hidden&&firstRow===row&&offset>=0&&bufferGrowth<128;
+      localTyping=false;
+      const start=reuse?offset:scroll<=pad?0:hit(left+.1,1);
       const text=latest.current;
       if(start===undefined||start>text.length||style.direction!=="ltr"){
         hide();return;
       }
       // Include a little below the fold. A covered lower corner (e.g. the
       // selection toolbar) may have no native caret; keep the fallback bounded.
-      const last=hit(width-2,height-1);
-      const end=Math.min(text.length,last!==undefined&&last>=start?last+512:start+16384);
+      const last=reuse?undefined:hit(width-2,height-1);
+      const growth=text.length-paintedLength;
+      const end=Math.min(text.length,reuse?start+previous.length+growth:last!==undefined&&last>=start?last+512:start+16384);
+      bufferGrowth=reuse?bufferGrowth+Math.abs(growth):0;
+      paintedLength=text.length;
       if(end-start>32768){hide();return;}
       const slice=text.slice(start,end);
       if(dirty){
@@ -105,10 +112,14 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
     const resize=()=>{dirty=true;schedule();};
     const before=(e:InputEvent)=>{
       localEdit=input.selectionStart>anchor&&["insertText","insertLineBreak","deleteContentBackward","deleteContentForward","insertFromPaste"].includes(e.inputType);
+      const firstBreak=previous.indexOf("\n");
+      localTyping=(!needsText||localTyping)&&localEdit&&firstBreak>=0&&input.selectionStart>anchor+firstBreak
+        &&input.selectionStart===input.selectionEnd&&e.inputType==="insertText"&&!!e.data&&e.data.length<16;
     };
     const begin=()=>{composing=true;hide();};
     const finish=()=>{composing=false;schedule();};
     notify.current=()=>{
+      if(!localEdit)localTyping=false;
       needsText=true;
       if(!localEdit){anchor=0;line=1;offset=-1;}
       localEdit=false;schedule();

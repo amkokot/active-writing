@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { encode, make, name, type Note } from "./collaboration.ts";
 import {passOrigin} from "./passOrigin.ts";
+import {watchScope} from "./inboxDefaults.ts";
 import {installation,readPasses,updatePasses,type PassEntry} from "./passIndex.ts";
 
 const branch = "aw-inbox-v1";
@@ -615,7 +616,7 @@ export async function inboxEndpoint(req: IncomingMessage, res: ServerResponse) {
       res.end(JSON.stringify(inboxMarkers(input)));
       return;
     }
-    res.end(JSON.stringify(input.action==="watch"?await watchActivity(input,github,installation):await exchange(input)));
+    res.end(JSON.stringify(input.action==="watch"?await watchActivity(await watchScope(input),github,installation):await exchange(input)));
   } catch (e) {
     res.writeHead(400).end(JSON.stringify({ error: (e as Error).message }));
   }

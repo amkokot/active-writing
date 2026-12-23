@@ -5,7 +5,7 @@ import {isNewCommentShortcut} from "../commentKeyboard";
 import type {ChunkAction} from "../sourceChunks";
 import { useStableEvent } from "../useStableEvent";
 import { initialWindowRequest, windowStateCache } from "../windowCache";
-import { createStateRecoveryPacker } from "../windowWorkspace";
+import { createPlainRecoveryWriter } from "../windowWorkspace";
 import { useSavedReadingPosition } from "../useSavedReadingPosition";
 import type { ProjectDocument } from "../types";
 import { usePaneZoomGestures, useStoredPaneZoom } from "../usePaneZoom";
@@ -40,19 +40,19 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
   useSavedReadingPosition(input,{key:`raw:${paper.project.id}:${file}`,revision:paper.revision},loaded);
   const saved=useStableEvent(onSaved);
   useEffect(()=>{try{const copies=JSON.parse(localStorage.getItem(`${cacheKey}.kept`)||"[]");if(Array.isArray(copies))setKeptDrafts(copies.filter(copy=>typeof copy.at==="string" && typeof copy.text==="string"));}catch{ /* leave unknown recovery untouched */ }},[cacheKey]);
-  const recovery=useRef<{base:SourceFile;checkpoint:string;pack:ReturnType<typeof createStateRecoveryPacker>}|undefined>(undefined);
+  const recovery=useRef<{base:SourceFile;checkpoint:string;store:ReturnType<typeof createPlainRecoveryWriter>}|undefined>(undefined);
   function keep(value:string){
     try{
       const base=baseline.current;
       if(!base)return;
       if(recovery.current?.base!==base){
-        recovery.current={base,checkpoint:JSON.stringify({...base,draft:base.source}),pack:createStateRecoveryPacker()};
+        recovery.current={base,checkpoint:JSON.stringify({...base,draft:base.source}),store:createPlainRecoveryWriter()};
       }
       // Reuse the unchanged source and position table. Each window still
       // writes a complete synchronous snapshot, including the latest draft.
-      const {checkpoint,pack}=recovery.current;
+      const {checkpoint,store}=recovery.current;
       const snapshot={...base,draft:value};
-      windowStateCache().writePackedSnapshot(cacheKey,pack(snapshot),checkpoint);
+      store(snapshot,packed=>windowStateCache().writePackedSnapshot(cacheKey,packed,checkpoint));
     }catch{setError("Browser storage is full. Keep this editor open and copy your draft before leaving.");}
   }
   const flush=useStableEvent(async(retry=false)=>{

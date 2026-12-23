@@ -25,7 +25,9 @@ jobs:
       - name: Text and mathematical comparison
         run: node --test server/compareSource.test.mjs
       - name: Plain TeX colors, recovery and paragraph boundaries
-        run: node --test --test-name-pattern='plain TeX reuses|mistyped equation|literal escapes|math command colors|verbatim content' server/latexTokens.test.ts server/windowWorkspace.test.ts server/headings.test.ts
+        run: node --test --test-name-pattern='plain TeX keeps|plain TeX reuses|mistyped equation|literal escapes|math command colors|verbatim content' server/latexTokens.test.ts server/windowWorkspace.test.ts server/headings.test.ts
+      - name: Branch watches and compiler recovery
+        run: node --test --test-name-pattern="branch preferences|watch reads|recoverable|completed PDF|old PDFs|clean unchanged" server/inboxGithub.test.ts server/compileRecovery.test.ts
       - name: Recent manuscript selection
         run: node --test --test-concurrency=1 server/recentManuscript.test.ts server/recentRepository.test.ts
       - name: Central progress and safe reading updates

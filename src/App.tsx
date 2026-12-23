@@ -194,6 +194,12 @@ export function beginOpeningPaper() {
   let projectId = initialWindowRequest?.projectId;
   try { projectId = startupProject(sessionStorage, localStorage, initialWindowRequest); } catch { /* URL/default project remains available. */ }
   openingRead = loadDocument(`/api/paperfocus/document?startup=1${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ""}`);
+  // Overlap worker startup with the project read on PDF tabs. Never reuse
+  // a URL or bytes from the previous session without checking the manuscript.
+  try {
+    if(initialWindowRequest?.format==="pdf" || (projectId && sessionStorage.getItem("aw.lastPdfProject")===projectId))
+      void import("./components/PdfViewer").then(module=>module.warmPdfWorker()).catch(()=>undefined);
+  } catch { /* The viewer can still load on demand. */ }
   // Recovery may still be opening. The mount effect reports the original error.
   void openingRead.catch(() => undefined);
   return openingRead;
@@ -402,10 +408,21 @@ export default function App() {
     try { return localStorage.getItem("active-writing.fast-slide-compile") !== "off"; }
     catch { return true; }
   });
+  const [fastPaperCompile,setFastPaperCompile]=useState(()=>{
+    try {return localStorage.getItem("active-writing.fast-paper-compile")==="on";} catch {return false;}
+  });
   const compileControlRef = useRef<HTMLDivElement>(null);
   useDismissibleLayer(compileMenuOpen, compileControlRef, () => setCompileMenuOpen(false), ".compile-menu-button");
   const [latexMenuOpen, setLatexMenuOpen] = useState(false);
   const [previewFormat, setPreviewFormat] = useState<"pdf" | "reading">("reading");
+  useEffect(()=>{
+    if(!document)return;
+    try {
+      if(previewFormat==="pdf" && state.previewMode!=="hidden" && state.destination==="manuscript")
+        sessionStorage.setItem("aw.lastPdfProject",document.project.id);
+      else sessionStorage.removeItem("aw.lastPdfProject");
+    } catch { /* Optional startup hint. */ }
+  },[document?.project.id,previewFormat,state.previewMode,state.destination]);
   const [previewControlsTarget, setPreviewControlsTarget] = useState<HTMLDivElement | null>(null);
   const latexControlRef = useRef<HTMLDivElement>(null);
   useDismissibleLayer(latexMenuOpen, latexControlRef, () => setLatexMenuOpen(false), ".latex-menu-button");
@@ -3117,7 +3134,7 @@ export default function App() {
 
   const compileCurrent = useStableEvent(() => {
     const doc = latestDocument.current;
-    return compileLatex("full", false, false, fastSlideCompile && Boolean(doc?.slideFiles?.includes(doc.project.mainFile)));
+    return compileLatex("full", false, false, doc?.slideFiles?.includes(doc.project.mainFile) ? fastSlideCompile : fastPaperCompile);
   });
   const compileShortcut = useStableEvent((event: KeyboardEvent) => {
     const inComments = event.target instanceof Element && Boolean(event.target.closest(".review-panel"));
@@ -3567,11 +3584,15 @@ export default function App() {
                 onClick={()=>{if(latexAssistantOpen)setLatexAssistantOpen(false);else openPassageTool("latex");}}><TriangleAlert size={15}/></button>}
               <div className="compile-control" ref={compileControlRef}>
                 <button className="primary-button compile-main" disabled={compiling || !document} aria-label={compiling ? "Compiling…" : "Compile"}
-                  title="Compile · Ctrl+Enter (⌘+Enter on Mac) · slide editing can use one pass; choose a full build from the arrow menu" onClick={() => void compileCurrent()} type="button">
+                  title="Compile · Ctrl+Enter (⌘+Enter on Mac) · choose editing speed in the arrow menu" onClick={() => void compileCurrent()} type="button">
                   <Play size={12} fill="currentColor" /> <span>{compiling ? "Compiling…" : "Compile"}</span>
                 </button>
                 <button className="primary-button compile-menu-button" aria-label="Compile options" aria-expanded={compileMenuOpen} aria-controls="compile-options" disabled={compiling || !document} onClick={() => setCompileMenuOpen(open => !open)} type="button"><ChevronDown size={12} /></button>
                 {compileMenuOpen && <div className="compile-menu" id="compile-options" aria-label="Compile options">
+                  {document && !document.slideFiles?.includes(document.project.mainFile) && <label className="fast-slide-setting"><input type="checkbox" checked={fastPaperCompile} onChange={event=>{
+                    const enabled=event.target.checked; setFastPaperCompile(enabled);
+                    try { localStorage.setItem("active-writing.fast-paper-compile",enabled?"on":"off"); } catch { /* Optional preference. */ }
+                  }} /> Fast paper editing <small>One pass after the first build. Compile full paper before sharing.</small></label>}
                   {document?.slideFiles?.includes(document.project.mainFile) && <label className="fast-slide-setting"><input type="checkbox" checked={fastSlideCompile} onChange={event => {
                     const enabled=event.target.checked; setFastSlideCompile(enabled);
                     try { localStorage.setItem("active-writing.fast-slide-compile", enabled ? "on" : "off"); } catch { /* Optional preference. */ }

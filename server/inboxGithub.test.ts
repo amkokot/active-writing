@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { exchange, inboxEndpoint, watchActivity } from "./inboxGithub.ts";
 import { make } from "./collaboration.ts";
 import {readPasses} from "./passIndex.ts";
+import {withBranchPreferences} from "./inboxDefaults.ts";
+
+test("branch preferences survive automatic repository discovery",()=>{
+ assert.deepEqual(withBranchPreferences(["org/one","org/two"],{repositories:[{repo:"Org/Two",all:true}]}),
+   [{repo:"org/two",all:true},{repo:"org/one",all:false}]);
+});
 import {passOrigin} from "./passOrigin.ts";
 import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";

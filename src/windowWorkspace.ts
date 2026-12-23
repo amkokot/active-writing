@@ -51,7 +51,7 @@ const recoveryFieldsPrefix = "\u0001AWFIELDS1:";
 /** Immutable top-level fields let typing reuse packed notebook/comment history.
  * Each saved value is still a complete, synchronous, self-contained recovery. */
 type RecoveryFields = Map<string, {raw: string; packed: string}>;
-export function createStateRecoveryPacker(pack = packBrowserRecovery, restored: RecoveryFields = new Map()) {
+export function createStateRecoveryPacker(pack: (raw:string, key:string)=>string = packBrowserRecovery, restored: RecoveryFields = new Map()) {
   const fields = new Map<string, {value: unknown; packed?: string; raw?: string}>();
   return (state: object) => {
     const header: Array<[string, number]> = [], payload: string[] = [];
@@ -65,7 +65,7 @@ export function createStateRecoveryPacker(pack = packBrowserRecovery, restored: 
         // A refresh or a disk reconciliation rebuilds arrays. Match every
         // byte before reusing a compressed field, even at the same revision.
         const prior = saved ?? restored.get(key);
-        const packed = json === undefined ? undefined : prior?.raw === json ? prior.packed : pack(json);
+        const packed = json === undefined ? undefined : prior?.raw === json ? prior.packed : pack(json,key);
         saved = {value, packed, raw: json && json.length >= 4096 ? json : undefined};
         fields.set(key, saved);
       }
@@ -74,6 +74,22 @@ export function createStateRecoveryPacker(pack = packBrowserRecovery, restored: 
     for (const key of fields.keys()) if (!Object.hasOwn(state, key)) fields.delete(key);
     restored.clear();
     return recoveryFieldsPrefix + JSON.stringify(header) + "\n" + payload.join("");
+  };
+}
+
+// Keep the hot field as ordinary JSON within the existing recovery envelope.
+// The base and positions are still compressed, and every write is synchronous.
+export function createPlainRecoveryWriter(){
+  const fast=createStateRecoveryPacker((raw,key)=>key==="draft"&&raw.length<=256_000?raw:packBrowserRecovery(raw));
+  let compact:ReturnType<typeof createStateRecoveryPacker>|undefined;
+  return (snapshot:object,write:(packed:string)=>void)=>{
+    if(compact)return write(compact(snapshot));
+    try {write(fast(snapshot));}
+    catch(error){
+      if(!(error instanceof Error)||error.name!=="QuotaExceededError")throw error;
+      compact=createStateRecoveryPacker();
+      write(compact(snapshot));
+    }
   };
 }
 

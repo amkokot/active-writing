@@ -553,7 +553,23 @@ test("source changes refresh automatically and overlapping chunk/raw edits show 
   assert.match(panel, /Your unfinished edit/); assert.match(panel, /New text at the old position/);
   assert.match(app, /setCompileStale\(true\)/); // Incoming source marks the PDF stale, never requests a new compilation.
 });
-import {createStateRecoveryPacker} from '../src/windowWorkspace.ts';
+import {createStateRecoveryPacker,createPlainRecoveryWriter} from '../src/windowWorkspace.ts';
+
+test('plain TeX keeps complete keystrokes and falls back to compact saves on quota',()=>{
+ const save=createPlainRecoveryWriter();
+ const base='some repeating text '.repeat(3500);
+ const sizes:number[]=[];
+ for(const suffix of ['a','ab','abc']){
+   const snapshot={base,draft:base+suffix};
+   save(snapshot,packed=>{
+     sizes.push(packed.length);
+     if(sizes.length===2)throw new DOMException('full','QuotaExceededError');
+     assert.deepEqual(JSON.parse(unpackBrowserRecovery(packed)),snapshot);
+   });
+ }
+ assert.equal(sizes.length,4);
+ assert.ok(sizes[0]>base.length&&sizes[2]<base.length&&sizes[3]<base.length);
+});
 
 test('plain TeX reuses the saved file while each edited draft restores independently',()=>{
  const source='A long equation $x_i$ and text.\n'.repeat(18000);

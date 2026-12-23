@@ -39,6 +39,9 @@ function directives(text: string): Directive[] {
 }
 
 export function latexHeadings(text: string): Array<ReadingHeading & { start: number; starred: boolean }> {
+  // Most paragraphs contain no headings. Avoid parsing every equation in
+  // the manuscript for each keystroke just to rule these paragraphs out.
+  if (!/\\(?:part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\b/.test(text)) return [];
   return directives(text).filter(item => headingNames.includes(item.name)).map(item => ({
     id: `local-${item.start}`, title: item.argument!, level: headingNames.indexOf(item.name), start: item.start, starred: Boolean(item.starred),
   }));

@@ -1743,6 +1743,24 @@
               (fresh ? fresh + " new" : "Watching"),
           ),
         );
+        const branches=action(data.all?"Default branch only":"Watch all branches",()=>{
+          const current=JSON.parse(localStorage.getItem(key)||"null");
+          if(!current)return;
+          if(data.all){
+            current.allSeen=current.seen;
+            current.seen=current.defaultSeen;
+          }else{
+            current.defaultSeen=current.seen;
+            current.seen=current.allSeen??current.seen;
+          }
+          current.all=!data.all;
+          current.branchChoice=true;
+          localStorage.setItem(key,JSON.stringify(current));
+          if(watching)pendingScopes.add(key);
+          else void checkWatches(true,key);
+        });
+        branches.setAttribute("aria-label",branches.textContent+" for "+name);
+        line.append(branches);
         if (fresh || data.gap || data.remainingFresh)
           line.append(action("Mark project seen", () => mark(key, data)));
         line.append(stop);
@@ -2005,10 +2023,11 @@
         e.target.value = "";
       }
     };
+    const pendingScopes=new Set();
     async function checkWatches(force = false, only = "") {
       if (!localApp || watching || (!force && Date.now() - lastWatch < 60000))
         return;
-      const keys = watchKeys();
+      const keys = only?[only]:watchKeys();
       if (!keys.length) return;
       let batchTime = Date.now();
       watching = true;
@@ -2041,9 +2060,11 @@
               data.remainingFresh ||
               data.events.some((e) => e.fresh)
             );
-            if (!pending) delete item.read;
+            if(data.all&&!item.all)item.defaultSeen=item.seen;
+            if (!pending&&!item.allSeen) delete item.read;
             if (!pending) item.seen = data.cursor;
             item.pending = pending;
+            item.all = data.all;
             const updated = JSON.stringify(item);
             if (updated !== raw) localStorage.setItem(key, updated);
             data.since = item.seen;
@@ -2068,6 +2089,8 @@
         el("watchRefresh").disabled = false;
         drawWatches();
         refreshMarkers();
+        const next=pendingScopes.values().next().value;
+        if(next){pendingScopes.delete(next);void checkWatches(true,next);}
       }
     }
     el("watchForm").onsubmit = async (e) => {
@@ -2085,10 +2108,11 @@
           throw Error("Already watching this repository.");
         const all = el("watchBranches").value === "all";
         el("watchStatus").textContent = "Checking repository access…";
-        const data = await request({ action: "watch", repo, all });
+        const data = await request({ action: "watch", repo, all, branchChoice:true });
         const item = {
           repo,
           all,
+          branchChoice:true,
           user: data.user,
           identity: data.identity,
           seen: data.cursor,

@@ -445,8 +445,12 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
   }
   const inputHash = hash(shadow ?? parsed.sources[project.mainFile]);
   const recordFile = mode === "full" ? path.join(buildRoot, "full-compile.json") : path.join(outputRoot, "compile.json");
+  let settleDraft = false;
   try {
     const record = JSON.parse(await readFile(recordFile, "utf8")) as BuildRecord;
+    // A one-pass run bypasses latexmk. Its database can still describe a
+    // previous version, especially after Undo restores that exact source.
+    settleDraft = mode === "full" && !draft && Boolean(record.draft);
     const dependencyMetadata = JSON.stringify(record.dependencies);
     if (!request.force && record.cacheVersion === 1 && record.success && (!record.draft || draft) && record.inputHash === inputHash && record.mainFile === project.mainFile && record.engine === project.engine
       && record.corpusRevision === corpus?.revision
@@ -476,15 +480,15 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
     }
   }
   if (mode === "full") await prepareBuildFolders(outputRoot, parsed.files);
-  for (const extension of ["pdf", "log", "aux", "fls", "fdb_latexmk", "synctex.gz", "toc", "bbl", "blg", "out", "lof", "lot", "bcf", "run.xml"]) {
+  await Promise.all(["pdf", "log", "aux", "fls", "fdb_latexmk", "synctex.gz", "toc", "bbl", "blg", "out", "lof", "lot", "bcf", "run.xml"].map(async extension => {
     await checkedBuildFile(outputRoot, `${jobName}.${extension}`);
-    await checkedBuildFile(engineOutput, `${jobName}.${extension}`);
-  }
+    if(engineOutput!==outputRoot) await checkedBuildFile(engineOutput, `${jobName}.${extension}`);
+  }));
   let needsSyncMap = false;
   try { await stat(path.join(engineOutput, `${jobName}.synctex.gz`)); } catch {
     try { await stat(path.join(engineOutput, `${jobName}.fdb_latexmk`)); needsSyncMap = true; } catch { /* A cold build already runs TeX. */ }
   }
-  const command = compilationCommand(project.engine, input, engineOutput, draft, Boolean(request.force || needsSyncMap));
+  const command = compilationCommand(project.engine, input, engineOutput, draft, Boolean(request.force || needsSyncMap || settleDraft));
 
   try {
     // Cached main.aux may reference \include child auxiliaries. Search the full
@@ -562,7 +566,7 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
       JSON.stringify(presentation, null, 2),
       "utf8",
     );
-    await writeFile(
+    if(mode === "focus") await writeFile(
       path.join(buildRoot, `${mode}-compile.json`),
       JSON.stringify(compileResult, null, 2),
       "utf8",
@@ -593,6 +597,7 @@ async function savedPdfStatus(workspaceRoot: string, parsed: Awaited<ReturnType<
   const buildRoot = await projectBuildFolder(workspaceRoot, project.id, undefined, undefined, false);
   const status = JSON.parse(await readFile(path.join(buildRoot, "last-compile.json"), "utf8")) as {
     mode: CompileMode;
+    draft?: boolean;
     success: boolean;
     recovered?: boolean;
     pdfUrl?: string;
@@ -620,7 +625,7 @@ async function savedPdfStatus(workspaceRoot: string, parsed: Awaited<ReturnType<
   return {
     ...status,
     stale: statusStale,
-    fullVerified: Boolean(fullCompile?.success && !fullCompile.recovered && !parsed.structureIssue &&
+    fullVerified: Boolean(fullCompile?.success && !fullCompile.draft && !fullCompile.recovered && !parsed.structureIssue &&
       !parsed.paragraphs.some(p => p.renderIssue) && fullCompile.sourceRevision === parsed.revision &&
       fullCompile.mainFile === project.mainFile && fullCompile.engine === project.engine),
     fullCompile,
