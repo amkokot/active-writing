@@ -1,4 +1,5 @@
-import { memo, useEffect, useId, useState, type RefObject } from "react";
+import { memo, useContext, useEffect, useId, useState, type RefObject } from "react";
+import { PdfColors, paperMatrix } from "../paperColors";
 import { OPS, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
 
 type Region = { x:number; y:number; width:number; height:number };
@@ -42,9 +43,14 @@ async function figureBoxes(page:PDFPageProxy) {
   return boxes;
 }
 
-export const PdfNightFilter=memo(function PdfNightFilter({canvas,document,pageNumber,inspect}:{
+type FilterProps = {
   canvas:RefObject<HTMLCanvasElement|null>;document:PDFDocumentProxy;pageNumber:number;inspect:boolean;
-}) {
+};
+export const PdfNightFilter=memo(function PdfNightFilter({darkDisplay,...props}:FilterProps & {darkDisplay:boolean}) {
+  const colors=useContext(PdfColors);
+  return colors || darkDisplay ? <PageFilter {...props} matrix={colors && paperMatrix(colors)}/> : null;
+});
+function PageFilter({canvas,document,pageNumber,inspect,matrix}:FilterProps & {matrix?:string}) {
   const id="aw-night-"+useId().replace(/[^a-zA-Z0-9_-]/g,"");
   const [boxes,setBoxes]=useState<Region[]>([]);
   useEffect(()=>{
@@ -69,6 +75,7 @@ export const PdfNightFilter=memo(function PdfNightFilter({canvas,document,pageNu
   // instead of restoring the white fringe around colored glyphs.
   return <svg width="0" height="0" aria-hidden="true" style={{position:"absolute",pointerEvents:"none"}}>
     <defs><filter id={id} x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox" colorInterpolationFilters="sRGB">
+      {matrix ? <feColorMatrix in="SourceGraphic" result="night" values={matrix}/> : <>
       <feColorMatrix in="SourceGraphic" result="ink" values="
          .15 -.54 -.41 0 .9
         -.45  .06 -.41 0 .9
@@ -80,6 +87,7 @@ export const PdfNightFilter=memo(function PdfNightFilter({canvas,document,pageNu
         <feFuncG type="table" tableValues="0 .1 .23 .4 .55 .66 .74 .8 .85 .9 1"/>
         <feFuncB type="table" tableValues="0 .1 .23 .4 .55 .66 .74 .8 .85 .9 1"/>
       </feComponentTransfer>
+      </>}
       {boxes.map((box,i)=><feOffset key={i} in="SourceGraphic" {...box} dx="0" dy="0" result={"fig"+i}/>)}
       <feMerge>
         <feMergeNode in="night"/>
@@ -87,4 +95,4 @@ export const PdfNightFilter=memo(function PdfNightFilter({canvas,document,pageNu
       </feMerge>
     </filter></defs>
   </svg>;
-});
+}

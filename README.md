@@ -1,15 +1,5 @@
 # Active Writing
 
-The contents sidebar starts with sections. Expand branches to reach subsections,
-or use **Contents detail** to show subsections or all entries. Press **Ctrl+K**,
-enter a section number such as 2, A or A.1, or part of its title, then press Enter.
-Standard appendix numbering follows literal section commands across included
-files. Custom numbering macros may differ from the PDF.
-
-The main toolbar's **Plain TeX** toggle opens the complete source and returns to
-passage editing. Selection tools remain available in that source view.
-
-
 A local LaTeX editor with a research notebook beside it. Work through a section,
 review comments beside successive drafts, and save experiments close to the text
 they explain. Ordinary `.tex` files stay usable in Overleaf and other editors.
@@ -94,6 +84,35 @@ keep ordinary source, use a focused window, or compile the real LaTeX PDF. A
 research-directory project's Show / hide choice applies to its PDF and sharing
 exports without removing its master source.
 
+## Editing and appearance
+
+The contents sidebar starts with sections. Expand branches to reach subsections,
+or use **Contents detail** to show subsections or all entries. Press **Ctrl+K**,
+enter a section number such as 2, A or A.1, or part of its title, then press Enter.
+Standard appendix numbering follows literal section commands across included
+files. Custom numbering macros may differ from the PDF.
+
+The main toolbar's **Plain TeX** toggle opens the complete source and returns to
+passage editing. Selection tools remain available in that source view.
+
+Under **Appearance → Advanced**, choose a palette and code font or turn off
+**LaTeX syntax colors**. The sun and moon switch between light and dark.
+With **PDF appearance → Match Aw**, the selected palette also colors the page
+and text in the PDF viewer and comparison panes. Printing and downloads keep
+the original PDF colors.
+
+In recent Chrome and Edge versions, Plain TeX colors just the visible rows
+with a little context for formulas that started above the screen. Long
+environments and custom macros may have approximate colors. Coloring never
+changes the saved LaTeX.
+
+Comparison highlights follow words across line breaks and moved passages. In
+LaTeX, line numbers identify changed lines and highlights mark individual edits.
+PDF comparison recognizes common Greek letters, operators, adjacent variables,
+and simple subscripts and superscripts. It checks shorter mathematical matches
+only with unique context. Complex nested formulas and custom macros can remain
+unmatched. The source comparison retains the literal TeX changes for review.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
@@ -145,10 +164,3 @@ research records or a bundled subscription.
 Ask your assistant to read [the update guide](docs/UPDATING.md). It should merge
 the new guidance with your existing instructions and preferences, keep your
 projects and notebooks, and leave optional features you do not use inactive.
-
-Comparison highlights follow words across line breaks and moved passages. In
-LaTeX, line numbers identify changed lines and highlights mark individual edits.
-PDF comparison recognizes common Greek letters, operators, adjacent variables,
-and simple subscripts and superscripts. It checks shorter mathematical matches
-only with unique context. Complex nested formulas and custom macros can remain
-unmatched. The source comparison retains the literal TeX changes for review.

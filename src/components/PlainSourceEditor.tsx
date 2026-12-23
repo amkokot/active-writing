@@ -1,9 +1,11 @@
+import { usePlainViewport } from "../usePlainViewport";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import {Scan,Focus,CircleHelp,WandSparkles,Sparkles,Notebook,MessageSquareText,BookmarkPlus,Copy} from "lucide-react";
 import {isNewCommentShortcut} from "../commentKeyboard";
 import type {ChunkAction} from "../sourceChunks";
 import { useStableEvent } from "../useStableEvent";
 import { initialWindowRequest, windowStateCache } from "../windowCache";
+import { createStateRecoveryPacker } from "../windowWorkspace";
 import { useSavedReadingPosition } from "../useSavedReadingPosition";
 import type { ProjectDocument } from "../types";
 import { usePaneZoomGestures, useStoredPaneZoom } from "../usePaneZoom";
@@ -25,6 +27,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
   const [incomingConflict,setIncomingConflict]=useState<string>();
   const baseline=useRef<SourceFile|undefined>(undefined),draft=useRef(""),running=useRef<Promise<void>|undefined>(undefined),input=useRef<HTMLTextAreaElement>(null);
   const [toolsAt,showTools]=useState<{left:number;top:number}>();
+  usePlainViewport(input,text);
   const [notice,setNotice]=useState("");
   const pointer=useRef(false);
   const positionsFor=useRef<SourceFile|undefined>(undefined);
@@ -37,7 +40,21 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
   useSavedReadingPosition(input,{key:`raw:${paper.project.id}:${file}`,revision:paper.revision},loaded);
   const saved=useStableEvent(onSaved);
   useEffect(()=>{try{const copies=JSON.parse(localStorage.getItem(`${cacheKey}.kept`)||"[]");if(Array.isArray(copies))setKeptDrafts(copies.filter(copy=>typeof copy.at==="string" && typeof copy.text==="string"));}catch{ /* leave unknown recovery untouched */ }},[cacheKey]);
-  function keep(value:string){try{if(baseline.current)windowStateCache().writeSnapshot(cacheKey,JSON.stringify({...baseline.current,draft:value}),JSON.stringify({...baseline.current,draft:baseline.current.source}));}catch{setError("Browser storage is full. Keep this editor open and copy your draft before leaving.");}}
+  const recovery=useRef<{base:SourceFile;checkpoint:string;pack:ReturnType<typeof createStateRecoveryPacker>}|undefined>(undefined);
+  function keep(value:string){
+    try{
+      const base=baseline.current;
+      if(!base)return;
+      if(recovery.current?.base!==base){
+        recovery.current={base,checkpoint:JSON.stringify({...base,draft:base.source}),pack:createStateRecoveryPacker()};
+      }
+      // Reuse the unchanged source and position table. Each window still
+      // writes a complete synchronous snapshot, including the latest draft.
+      const {checkpoint,pack}=recovery.current;
+      const snapshot={...base,draft:value};
+      windowStateCache().writePackedSnapshot(cacheKey,pack(snapshot),checkpoint);
+    }catch{setError("Browser storage is full. Keep this editor open and copy your draft before leaving.");}
+  }
   const flush=useStableEvent(async(retry=false)=>{
     if(running.current)await running.current;
     const before=baseline.current;if(!before || draft.current===before.source)return;
@@ -137,7 +154,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     {toolsAt&&<div className="selection-actions selected-block-actions" role="group" aria-label="Highlight actions" style={{...toolsAt,position:"absolute",maxWidth:"100%"}} onMouseDown={e=>e.preventDefault()}>
       {tools.map(([action,label,Icon])=>comparison&&action!=="comment"?null:<button key={action} aria-label={label} title={label+(action==="comment"?" · Ctrl+M":"")} onClick={()=>void act(action)}><Icon size={12}/></button>)}
       <button title="Copy selection" aria-label="Copy selection" onClick={()=>{const el=input.current;if(el)void navigator.clipboard.writeText(el.value.slice(el.selectionStart,el.selectionEnd)).catch(()=>setNotice("Press Ctrl+C to copy."));}}><Copy size={12}/></button>
-    </div>}<SourceLineNumbers target={input} text={text} start={loaded?1:undefined}/><textarea ref={input} aria-label="Plain LaTeX source" wrap="soft" style={{fontSize:15*zoom}} spellCheck={false} readOnly={!loaded || readOnly} value={text}
+    </div>}{typeof document.caretPositionFromPoint!=="function"&&<SourceLineNumbers target={input} text={text} start={loaded?1:undefined}/>}<textarea ref={input} aria-label="Plain LaTeX source" wrap="soft" style={{fontSize:15*zoom,lineHeight:Math.round(25.5*zoom*2)/2+"px"}} spellCheck={false} readOnly={!loaded || readOnly} value={text}
     onPointerDown={()=>{pointer.current=true;showTools(undefined);setNotice("");}}
     onPointerUp={e=>{pointer.current=false;locate(e.clientX,e.clientY);}}
     onPointerCancel={()=>{pointer.current=false;}}

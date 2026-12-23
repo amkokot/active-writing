@@ -14,7 +14,7 @@ import { orderedNotebookEntries, moveNotebookEntry, fileNotebookEntry } from "./
 import { useDismissibleLayer } from "./useDismissibleLayer";
 import { useMediaQuery } from "./useMediaQuery";
 import { PanePinch, DirectPan } from "./usePaneZoom";
-import { chromePreferencesKey, loadChromePreferences, saveChromePreferences } from "./chromePreferences";
+import { chromePreferencesKey, loadChromePreferences, saveChromePreferences, palettes, codeStyles } from "./chromePreferences";
 import { useStoredPaneZoom } from "./usePaneZoom";
 import { ToolbarDetails } from "./components/ToolbarDetails";
 import { ManuscriptSwitcher } from "./components/ManuscriptSwitcher";
@@ -34,6 +34,8 @@ import { flushProjectExperimentDrafts } from "./experimentDrafts";
 import { navigateSavedPhase, phaseSelection, openResearchPhase } from "./notebook";
 import { manuscriptPassageUrl, workspaceBackLink } from "./researchLinks";
 import { editorFont } from "./paperAppearance";
+import { paperColors, PdfColors } from "./paperColors";
+import { SyntaxEnabled } from "./useLatexSyntax";
 import { displayModes } from "./display";
 import {
   ArrowLeft,
@@ -204,7 +206,15 @@ export default function App() {
   const [editorTextZoom, setEditorTextZoom] = useStoredPaneZoom("editor");
   useEffect(() => { try { saveChromePreferences(chromePreferences, sessionStorage); saveChromePreferences(chromePreferences, localStorage); } catch { /* Appearance remains usable without browser storage. */ } }, [chromePreferences]);
   const darkPdf = (chromePreferences.pdfTheme === "follow" ? chromePreferences.theme : chromePreferences.pdfTheme) === "dark";
-  useLayoutEffect(() => { window.document.documentElement.dataset.theme = chromePreferences.theme; }, [chromePreferences.theme]);
+  useLayoutEffect(() => {
+    const root = window.document.documentElement.dataset;
+    root.theme = chromePreferences.theme;
+    root.palette = chromePreferences.palette;
+    const colors = paperColors[chromePreferences.palette][chromePreferences.theme];
+    window.document.documentElement.style.setProperty("--sheet", colors.paper);
+    window.document.documentElement.style.setProperty("--lettering", colors.ink);
+    root.codeStyle = chromePreferences.codeStyle;
+  }, [chromePreferences.theme, chromePreferences.palette, chromePreferences.codeStyle]);
   const [state, setState] = useState<AppState>(() => loadState());
   const latestState = useRef(state);
   latestState.current = state;
@@ -3211,6 +3221,9 @@ export default function App() {
   });
 
   return (
+    <SyntaxEnabled.Provider value={chromePreferences.syntax!==false}>
+    <PdfColors.Provider value={chromePreferences.pdfTheme==="follow" && chromePreferences.palette!=="Classic"
+      ? paperColors[chromePreferences.palette][chromePreferences.theme] : undefined}>
     <div className="app-shell" data-phone-workspace={phoneWorkspace || undefined} data-phone-context={phoneWorkspace && phoneView === "source" && phoneContext || undefined} data-interface-size={chromePreferences.interfaceSize} data-compact-aw-links={chromePreferences.compactAwLinks}>
       <div className={`chrome-frame${chromePreferences.autoHideTopbar ? " auto-hide" : ""}${chromeRevealed ? " is-revealed" : ""}`} onPointerDown={() => { chromePointerNavigation.current = true; }} onKeyDown={() => { chromePointerNavigation.current = false; }} onPointerLeave={event => delayChromeHide(event.currentTarget)}>
       {chromePreferences.autoHideTopbar && <><div className="chrome-hover-strip" onPointerEnter={delayChromeReveal} onPointerLeave={()=>chromeHover.current?.cancel()}><button className="chrome-reveal" type="button" aria-label="Keep top bar visible" title="Pause here to reveal · click to keep the top bar visible" onClick={() => setChromePreferences((current) => ({ ...current, autoHideTopbar: false }))}><span className="chrome-band-brand" aria-hidden="true">{appInitials}</span><ChevronDown size={10} /><span className="chrome-band-hint">Workspace</span></button></div><div className="chrome-neutral-gap" aria-hidden="true" onPointerEnter={event => { if (event.currentTarget.parentElement) delayChromeHide(event.currentTarget.parentElement); }} /></>}
@@ -3244,8 +3257,19 @@ export default function App() {
           <ToolbarDetails className="appearance-settings" summary={<><SlidersHorizontal size={14} /><span className="sr-only">Appearance settings</span></>}>
             <div className="appearance-settings-panel">
               <strong>Appearance</strong>
-              <p>Text and controls follow the theme. PDFs stay white by default.</p>
+              <p>Use the sun or moon to switch between light and dark.</p>
               <details><summary>Advanced</summary>
+                <div className="palette-options" role="group" aria-label="Color theme">
+                  {palettes.map(palette => <button key={palette} type="button" data-keep-toolbar-open aria-pressed={palette===chromePreferences.palette}
+                    onClick={()=>setChromePreferences(current=>({...current,palette}))}>
+                    <span data-palette={palette} aria-hidden="true" style={{background:paperColors[palette][chromePreferences.theme].paper,color:paperColors[palette][chromePreferences.theme].ink}}>Aa<i/></span>{palette}
+                  </button>)}
+                </div>
+                <label><input type="checkbox" checked={chromePreferences.syntax!==false} onChange={event=>setChromePreferences(current=>({...current,syntax:event.target.checked}))}/> LaTeX syntax colors</label>
+                <label>Code font<select aria-label="Code font" value={chromePreferences.codeStyle} onChange={event => {
+                  const codeStyle = event.target.value as typeof chromePreferences.codeStyle;
+                  setChromePreferences(current=>({...current,codeStyle}));
+                }}>{codeStyles.map(style=><option key={style}>{style}</option>)}</select></label>
                 <label>Special view<select aria-label="Special manuscript view" value={state.lens} disabled={!document || scopeChanging} onChange={event=>{void changeLens(event.target.value as Lens);}}>{lenses.map(({id,label})=><option key={id} value={id}>{label}</option>)}</select></label>
                 <label><input type="checkbox" checked={state.turbo.enabled} disabled={!document || compiling || savingHandoff} onChange={toggleTurbo}/> Wording pass</label>
                 <label><input type="checkbox" checked={chromePreferences.hideTopbarByDefault} onChange={event => setChromePreferences(current => ({ ...current, hideTopbarByDefault: event.target.checked }))} /> Hide top bar by default</label>
@@ -3969,5 +3993,7 @@ onPrepare={prepareWriting} onFullNote={instruction => askInManuscript(true, unde
         onHideWaiting={() => setState((current) => ({ ...current, hiddenWaitingNoticeIds: [...new Set([...(current.hiddenWaitingNoticeIds ?? []), ...waitingChats.map((task) => task.id)])].slice(-2000) }))} onDismissReady={() => setReadyReturns([])} />}
       {toast && <button type="button" title="Dismiss notification" onClick={()=>setToast(undefined)} className={`toast ${waitingChats.length || receivedTasks.length ? "with-handoff-notice" : ""}`}>{toast} <X size={12}/></button>}
     </div>
+    </PdfColors.Provider>
+    </SyntaxEnabled.Provider>
   );
 }

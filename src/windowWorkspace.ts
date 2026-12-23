@@ -53,7 +53,7 @@ const recoveryFieldsPrefix = "\u0001AWFIELDS1:";
 type RecoveryFields = Map<string, {raw: string; packed: string}>;
 export function createStateRecoveryPacker(pack = packBrowserRecovery, restored: RecoveryFields = new Map()) {
   const fields = new Map<string, {value: unknown; packed?: string; raw?: string}>();
-  return (state: AppState) => {
+  return (state: object) => {
     const header: Array<[string, number]> = [], payload: string[] = [];
     for (const key of Object.keys(state)) {
       const value = (state as unknown as Record<string, unknown>)[key];
@@ -262,11 +262,8 @@ export function createWindowStateCache(local: CacheStorage, session: CacheStorag
   let departed = false;
   const touch = () => { departed = false; writeRecovery(local, leaseKey, String(now()), "local"); };
   const alive = (id: string) => { const raw = local.getItem(`active-writing.window.${id}.alive`); return raw !== null && now() - Number(raw) < 180_000; };
-  const writeSnapshot = (key: string, serialized: string, checkpoint: string, packedState?: string) => {
-    // Also repairs old redundant copies when opening their owning notebook.
-    if (serialized === "{}") compactSavedExperimentRecoveries(local, key);
+  const writePackedSnapshot = (key:string, packed:string, checkpoint:string) => {
     // Publish a pointer only after this window's complete recovery copy exists.
-    const packed = packedState ?? packBrowserRecovery(serialized);
     writeRecovery(session, `${key}.window`, packed, "session");
     writeRecovery(local, `${key}.window.${windowId}`, packed, "local");
     writeRecovery(local, `${key}.window.${windowId}.savedAt`, String(now()), "local"); if (!departed) touch();
@@ -274,9 +271,13 @@ export function createWindowStateCache(local: CacheStorage, session: CacheStorag
     catch (error) { if (error && typeof error === "object") Object.assign(error, { recoveryStage: "checkpoint" }); throw error; }
     writeRecovery(local, `${key}.owner`, windowId, "local");
   };
+  const writeSnapshot = (key: string, serialized: string, checkpoint: string, packedState?: string) => {
+    if (serialized === "{}") compactSavedExperimentRecoveries(local, key);
+    writePackedSnapshot(key,packedState ?? packBrowserRecovery(serialized),checkpoint);
+  };
   return {
     touch, release: () => { departed = true; local.removeItem(leaseKey); },
-    writeSnapshot,
+    writeSnapshot,writePackedSnapshot,
     clearOwn(key: string) {
       session.removeItem(`${key}.window`); local.removeItem(`${key}.window.${windowId}`);
       // The clean shared checkpoint remains; other windows' recoveries are untouched.

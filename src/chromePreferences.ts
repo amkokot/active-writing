@@ -1,4 +1,9 @@
+export const palettes = ["Classic", "Studio", "Solar", "Fjord", "Grove", "Contrast"] as const;
+export const codeStyles = ["Default", "Cascadia", "Courier", "Serif", "Sans"] as const;
 export interface ChromePreferences {
+  syntax?: boolean;
+  palette: typeof palettes[number];
+  codeStyle: typeof codeStyles[number];
   autoHideTopbar: boolean;
   hideTopbarByDefault: boolean;
   sidebarPinned: boolean;
@@ -16,7 +21,7 @@ export interface ChromePreferences {
 }
 
 export const chromePreferencesKey = "active-writing.chrome.v1";
-export const defaultChromePreferences: ChromePreferences = { autoHideTopbar: false, hideTopbarByDefault: false, sidebarPinned: false, theme: "light", pdfTheme: "follow", automaticCompilation: false, sectionPdf: false, interfaceSize: "auto", browserPinch: false, nativePan: false, compactAwLinks: true, commentColumn: true, spelling:true, latexCompletion:true };
+export const defaultChromePreferences: ChromePreferences = { palette:"Classic", codeStyle:"Default", autoHideTopbar: false, hideTopbarByDefault: false, sidebarPinned: false, theme: "light", pdfTheme: "follow", automaticCompilation: false, sectionPdf: false, interfaceSize: "auto", browserPinch: false, nativePan: false, compactAwLinks: true, commentColumn: true, spelling:true, latexCompletion:true };
 
 // These are app-wide appearance choices, not part of a paper or its saved work.
 export function loadChromePreferences(storage?: Pick<Storage, "getItem">): ChromePreferences {
@@ -25,6 +30,9 @@ export function loadChromePreferences(storage?: Pick<Storage, "getItem">): Chrom
     // The hide button changes this session only. Old saved hide choices must
     // not silently opt users into hiding the toolbar on every startup.
     return { autoHideTopbar: saved?.hideTopbarByDefault === true, hideTopbarByDefault: saved?.hideTopbarByDefault === true, sidebarPinned: saved?.sidebarPinned === true,
+      palette: palettes.includes(saved?.palette) ? saved.palette : "Classic",
+      syntax: saved?.syntax!==false,
+      codeStyle: codeStyles.includes(saved?.codeStyle) ? saved.codeStyle : "Default",
       theme: saved?.theme === "dark" ? "dark" : "light", pdfTheme: saved?.pdfTheme === "light" || saved?.pdfTheme === "dark" ? saved.pdfTheme : saved?.darkPdf === true && saved?.theme !== "dark" ? "dark" : "follow", automaticCompilation: saved?.automaticCompilation === true,
       // Retired: separate TeX jobs per section were slower on long papers.
       // Keep the field for old saved settings, but always use continuous PDFs.

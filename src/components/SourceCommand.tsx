@@ -1,3 +1,4 @@
+import { useTextareaSyntax } from "../useLatexSyntax";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStableEvent } from "../useStableEvent";
 import { windowStateCache } from "../windowCache";
@@ -25,6 +26,7 @@ export function SourceCommand({ nodeId, closing = false, command, editable, edit
   });
   const draft = useRef(value), original = useRef(command.text), running = useRef<Promise<void> | undefined>(undefined);
   const input = useRef<HTMLTextAreaElement>(null);
+  useTextareaSyntax(input,value);
   const [error, setError] = useState<string>(), [saving, setSaving] = useState(false);
   const save = useStableEvent(async () => {
     if (running.current) await running.current;

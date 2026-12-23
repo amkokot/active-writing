@@ -36,9 +36,15 @@ export function sourceBoundaries(text: string, enclosingEnvironment = false) {
       const environment = text.slice(at).match(/^\\(begin|end)\s*\{([\w*:-]+)\}/);
       if (environment && !math && !braces) {
         if (environment[1] === "begin") environments.push({ name: environment[2], start: at });
-        else if (environments.at(-1)?.name === environment[2]) {
-          const opened = environments.pop()!;
-          if (mathEnvironment.test(opened.name)) opaque.push({ start: opened.start, end: at + environment[0].length });
+        else {
+          // A mistyped closing tag must not hide all subsequent headings and
+          // paragraphs. Recover only the visual boundary, never rewrite TeX.
+          const top = environments.at(-1);
+          if (top && (top.name === environment[2] ||
+            (mathEnvironment.test(top.name) && !environments.some(e => e.name === environment[2])))) {
+            environments.pop();
+            if (mathEnvironment.test(top.name)) opaque.push({ start: top.start, end: at + environment[0].length });
+          }
         }
         at += environment[0].length; continue;
       }

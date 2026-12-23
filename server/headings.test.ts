@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import {tmpdir} from "node:os";
 import { manuscriptHeadingTag, sectionHeadingLevel } from "../src/headingHierarchy.ts";
 import { outlineRows, sourceOrderedBlocks } from "../src/workspaceTools.ts";
 import { editableProject, parseProject, registerProject, saveEdits } from "./projects.ts";
@@ -9,6 +10,32 @@ import { focusedDocument } from "./focus.ts";
 import { collaborationPages } from "./collaboratorExport.ts";
 import type { ManuscriptNode } from "../src/types.ts";
 import { makeCommandReviewComment } from "../src/review.ts";
+
+test("a mistyped equation end keeps the saved paragraph and later sections accessible", async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), "aw-equation-end-"));
+  const root = path.join(workspace, "paper"); await mkdir(root);
+  const source = String.raw`\documentclass{article}
+\begin{document}
+\section{First}
+Before
+\begin{equation}x=1\end{equation}
+After
+
+Independent paragraph.
+\section{Next}
+Last paragraph.
+\end{document}`;
+  const file = path.join(root,"main.tex");
+  await writeFile(file, source);
+  const project = await registerProject(workspace, root);
+  const before = await parseProject(workspace, project.id, true);
+  const edited = source.replace("end{equation}", "end{equationn}");
+  await writeFile(file, edited);
+  const after = await parseProject(workspace, project.id, true);
+  assert.deepEqual(after.paragraphs.map(p=>[p.id,p.text]), before.paragraphs.map(p=>[p.id,p.text.replace("end{equation}", "end{equationn}")]));
+  assert.ok(after.nodes.some(n=>n.title==="Next"));
+  assert.equal(await readFile(file,"utf8"),edited);
+});
 
 test("section navigation numbers appendices across included files and ignores starred headings", async () => {
   const workspace = await mkdtemp(path.join(process.cwd(), ".paperfocus/trials/appendix-navigation-"));

@@ -146,7 +146,7 @@ async function inventory(root: string) {
   await add("docs/GETTING_STARTED.md", "distribution/GETTING_STARTED.md");
   await add("deploy/cloudflare-reader/README.md", "distribution/READER_SETUP.md");
   for (const entry of await readdir(path.join(root, "scripts"), { withFileTypes: true })) if (/\.test\.mjs$/.test(entry.name)) await add(`scripts/${entry.name}`);
-  for(const name of ['sshRouteGuard.mjs','sshRouteGuard.d.mts','sshRouteGuard.test.mjs'])await add(`server/${name}`);
+  for(const name of ['sshRouteGuard.mjs','sshRouteGuard.d.mts','sshRouteGuard.test.mjs','compareSource.test.mjs'])await add(`server/${name}`);
   for (const [folder, kind] of [["src", "src"], ["server", "server"], ["public", "public"], ["distribution", "distribution"]] as const) await walk(folder, kind);
   return files.sort((a, b) => a.name.localeCompare(b.name));
 }

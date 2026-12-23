@@ -247,7 +247,7 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ darkDisplay, docum
     {error && <p role="alert">Page {pageNumber}: {error}</p>}
     <canvas ref={canvasRef} style={{width:"100%",height:"100%"}} aria-label={`Rendered PDF page ${pageNumber}`}
       onDoubleClick={event => { const rect = event.currentTarget.getBoundingClientRect(); onSourcePosition?.(pageNumber, (event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale); }} />
-    {darkDisplay&&<PdfNightFilter canvas={canvasRef} document={document} pageNumber={pageNumber} inspect={textReady&&textEnabled}/>}
+    <PdfNightFilter darkDisplay={darkDisplay} canvas={canvasRef} document={document} pageNumber={pageNumber} inspect={textReady&&textEnabled}/>
     {textReady&&textEnabled&&<PdfTextLayer document={document} pageNumber={pageNumber} scale={scale} onSourcePosition={onSourcePosition} work={work} />}
     <div className="pdf-link-layer">{links.map(link => link.url
       ? <a key={link.id} href={link.url} target="_blank" rel="noopener noreferrer" style={link} aria-label={`PDF external link on page ${pageNumber}: ${link.url}`} />

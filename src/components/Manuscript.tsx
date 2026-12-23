@@ -1,3 +1,4 @@
+import { useBlockSyntax } from "../useLatexSyntax";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { BookmarkPlus, CircleHelp, Focus, Link2, MessageSquareText, Scan, Sparkles, WandSparkles } from "lucide-react";
 import { referenceTokens, sourceReferenceSummary, expandSourceReference } from "../references";
@@ -208,6 +209,7 @@ export function SourceParagraph({ paragraph, text, editable, onEdit, onReference
   const [removedBlank, setRemovedBlank] = useState(false);
   const shellRef = useRef<HTMLDivElement>(null);
   const paragraphRef = useRef<HTMLParagraphElement>(null);
+  useBlockSyntax(paragraphRef);
   const completion=useLatexCompletion(paragraphRef,editable,(value,caret)=>normalizeChunks(value,caret));
   const diskText = useRef(paragraph.text);
   const emittedText = useRef(text);

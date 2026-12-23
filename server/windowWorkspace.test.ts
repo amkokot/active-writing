@@ -555,6 +555,21 @@ test("source changes refresh automatically and overlapping chunk/raw edits show 
 });
 import {createStateRecoveryPacker} from '../src/windowWorkspace.ts';
 
+test('plain TeX reuses the saved file while each edited draft restores independently',()=>{
+ const source='A long equation $x_i$ and text.\n'.repeat(18000);
+ const base={file:'main.tex',source,revision:'v1',mainFile:'main.tex',positions:[{start:0,end:source.length}]};
+ let calls=0;
+ const pack=createStateRecoveryPacker(raw=>{calls++;return packBrowserRecovery(raw)});
+ const first={...base,draft:source+'A'};
+ const firstCopy=pack(first);
+ calls=0;
+ const second={...base,draft:source+'B'};
+ const secondCopy=pack(second);
+ assert.equal(calls,1);
+ assert.equal(unpackBrowserRecovery(firstCopy),JSON.stringify(first));
+ assert.equal(unpackBrowserRecovery(secondCopy),JSON.stringify(second));
+});
+
 test('typing reuses packed history while every keystroke remains a complete independent recovery',()=>{
  const history=[{id:'old',notes:'Long unchanged research history. '.repeat(10000)}] as unknown as AppState['notebookEntries'];
  const inputs:string[]=[];

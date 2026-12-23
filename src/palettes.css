@@ -1,0 +1,122 @@
+/* Each sample uses the same tokens as the workspace in the current light mode. */
+.palette-options [data-palette="Classic"] {
+  --accent:light-dark(#4f46a8,#b7adff);
+}
+:is(:root,span)[data-palette="Studio"] {
+  --canvas:light-dark(#e9ebee,#151515); --panel:light-dark(#f5f6f7,#252526);
+  --accent:light-dark(#005fa5,#68baff); --accent-strong:#0068ae;
+}
+:is(:root,span)[data-palette="Solar"] {
+  --canvas:light-dark(#efede9,#171718); --panel:light-dark(#f7f6f3,#1f1e1e);
+  --accent:light-dark(#9a430e,#ffc16b); --accent-strong:#964308;
+}
+:is(:root,span)[data-palette="Fjord"] {
+  --canvas:light-dark(#e7e9ef,#171a22); --panel:light-dark(#f3f4f8,#1c202a);
+  --accent:light-dark(#335c90,#91d6e8); --accent-strong:#356284;
+}
+:is(:root,span)[data-palette="Grove"] {
+  --canvas:light-dark(#e9ecea,#161918); --panel:light-dark(#f4f6f5,#191e1c);
+  --accent:light-dark(#186346,#9fd6a4); --accent-strong:#276345;
+}
+:is(:root,span)[data-palette="Contrast"] {
+  --canvas:light-dark(#ececec,#101010); --panel:light-dark(white,black);
+  --accent:light-dark(#002aa8,#ffe75c); --accent-strong:#003caa;
+}
+:root[data-palette]:not([data-palette="Classic"]) {
+  --paper:var(--sheet); --ink:var(--lettering);
+  --line:color-mix(in srgb,var(--ink) 24%,var(--paper));
+  --line-soft:color-mix(in srgb,var(--ink) 13%,var(--paper));
+  --muted:color-mix(in srgb,var(--ink) 79%,var(--paper));
+  --faint:color-mix(in srgb,var(--ink) 66%,var(--paper));
+  --accent-soft:color-mix(in srgb,var(--accent) 12%,var(--paper));
+  --scroll-track:var(--panel);
+  --scroll-thumb:color-mix(in srgb,var(--ink) 44%,var(--panel));
+  --scroll-hover:var(--muted);
+}
+:root[data-theme][data-palette="Contrast"] {
+  --line:var(--muted); --line-soft:var(--faint); --muted:var(--ink);
+  --faint:light-dark(#494949,#bbb);
+}
+:root[data-palette="Contrast"] :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+:root[data-code-style="Cascadia"] { --font-code:"Cascadia Mono","Cascadia Code",Consolas,monospace; }
+:root[data-code-style="Courier"] { --font-code:"Courier New",Courier,monospace; }
+:root[data-code-style="Serif"] { --font-code:Georgia,"Times New Roman",serif; }
+:root[data-code-style="Sans"] { --font-code:"Segoe UI",system-ui,sans-serif; }
+:root[data-code-style]:not([data-code-style="Default"]) .aw-diff { font-family:var(--font-code); }
+.palette-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin:10px 0; }
+.palette-options button {
+  display:flex; align-items:center; gap:6px; padding:4px;
+  color:var(--ink); background:var(--panel); font:inherit; font-size:.94em;
+  border:1px solid var(--line); border-radius:6px; cursor:pointer;
+}
+.palette-options button:hover { border-color:var(--accent); }
+.palette-options button[aria-pressed=true] {
+  border-color:var(--accent); background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent);
+}
+.palette-options span {
+  display:flex; align-items:center; gap:4px; background:var(--paper); color:var(--ink);
+  border:1px solid var(--line); border-radius:3px; padding:3px 4px; font:12px/1.2 var(--font-code);
+}
+.palette-options i { width:5px; height:12px; background:var(--accent); border-radius:2px; }
+
+:root[data-palette]:not([data-palette="Classic"]) :is(.preview-page,.manuscript-page,.aw-diff,.plain-source-input > textarea) {
+  background:var(--paper); color:var(--ink);
+}
+:root[data-palette]:not([data-palette="Classic"]) :is(.paragraph-wrap p:not([data-review-comment-highlight]),.preview-page .reply-markdown,.manuscript-node h1,.manuscript-node h2,.manuscript-node h3) {
+  color:var(--ink);
+}
+:root[data-palette]:not([data-palette="Classic"]) :is(.preview-page .preview-heading,.literal-source-command,.preview-page .reply-markdown a) {
+  color:var(--accent);
+}
+@media screen {
+  .pdf-page-surface > canvas[style*="--pdf-night"] { filter:var(--pdf-night); }
+}
+
+/* Keep the writing surface quiet. Hue identifies syntax, not the whole sheet. */
+:root {
+  --tex-command:light-dark(#4e46a2,#b6adff); --tex-math:light-dark(#965115,#efbf86);
+  --tex-comment:light-dark(#55715c,#91b49b); --tex-reference:light-dark(#096b74,#81d3da);
+  --tex-structure:light-dark(#983865,#ee9dc0);
+}
+:root[data-palette="Studio"] {
+  --tex-command:light-dark(#004ebb,#70baff); --tex-math:light-dark(#98451b,#e5af91);
+  --tex-comment:light-dark(#347039,#89b67b); --tex-reference:light-dark(#007171,#55c9b3);
+  --tex-structure:light-dark(#80299a,#da9bdd);
+}
+:root[data-palette="Solar"] {
+  --tex-command:light-dark(#14619c,#78bbef); --tex-math:light-dark(#a03926,#ffab81);
+  --tex-comment:light-dark(#697040,#afb880); --tex-reference:light-dark(#02716b,#6bc9bc);
+  --tex-structure:light-dark(#963965,#ef9fc0);
+}
+:root[data-palette="Fjord"] {
+  --tex-command:light-dark(#3256a0,#96baff); --tex-math:light-dark(#65509c,#cbb6fa);
+  --tex-comment:light-dark(#586d80,#98abbf); --tex-reference:light-dark(#036874,#83d4dc);
+  --tex-structure:light-dark(#a23857,#f2a4af);
+}
+:root[data-palette="Grove"] {
+  --tex-command:light-dark(#006951,#71d4b8); --tex-math:light-dark(#805122,#eec388);
+  --tex-comment:light-dark(#62715d,#a0b29b); --tex-reference:light-dark(#325ca0,#95bef4);
+  --tex-structure:light-dark(#813b76,#e9a1d1);
+}
+:root[data-palette="Contrast"] {
+  --tex-command:light-dark(#0026ad,#62d9ff); --tex-math:light-dark(#830d00,#ffdf71);
+  --tex-comment:light-dark(#004f12,#92ef84); --tex-reference:light-dark(#005461,#9cfff0);
+  --tex-structure:light-dark(#69037b,#ffa7f1);
+}
+::highlight(aw-tex-command) { color:var(--tex-command); }
+::highlight(aw-tex-math) { color:var(--tex-math); }
+::highlight(aw-tex-comment) { color:var(--tex-comment); }
+::highlight(aw-tex-reference) { color:var(--tex-reference); }
+::highlight(aw-tex-structure) { color:var(--tex-structure); }
+.inline-source-command { position:relative; }
+.tex-mirror,.tex-window {
+  position:absolute; box-sizing:border-box; pointer-events:none; user-select:none;
+  color:var(--ink); overflow:hidden; text-align:left; margin:0; border:0;
+}
+textarea.syntax-ready { -webkit-text-fill-color:transparent; caret-color:var(--ink); }
+textarea.syntax-ready::selection { background:color-mix(in srgb,var(--accent) 25%,transparent); }
+@media (forced-colors:active), print {
+  .tex-mirror,.tex-window { display:none; }
+  textarea.syntax-ready { -webkit-text-fill-color:currentColor; }
+}
+:root[data-palette]:not([data-palette="Classic"]) :is(.editor-pane,.preview-canvas,.pdf-error) { background:var(--canvas); }
