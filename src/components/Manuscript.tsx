@@ -24,7 +24,7 @@ import { reelOpacity } from "../blockReel";
 import { useBlockReel, type ReelWindow } from "../useBlockReel";
 import { visiblePreviewNodes, sourceOrderedBlocks } from "../workspaceTools";
 import { linkedProofTitle } from "../proofLinks";
-import { anchoredScrollTop, captureSourceViewport, type SourceJumpTarget, type SourceViewportPosition } from "../sourceViewport";
+import { revealSourceLine, anchoredScrollTop, captureSourceViewport, type SourceJumpTarget, type SourceViewportPosition } from "../sourceViewport";
 import { WritingMarker } from "./WritingMarker";
 import { BlockCommentsButton } from "./BlockCommentsButton";
 import { sourceCommandId } from "../taskSource";
@@ -513,7 +513,7 @@ export function SourceParagraph({ paragraph, text, editable, onEdit, onReference
       <button title="Focus this block" aria-label="Focus this block" onClick={() => run("focus")}><Focus size={12} /></button>
       <button title="Ask about this block" aria-label="Ask about this block" onClick={() => run("ask")}><CircleHelp size={12} /></button>
       <button title="Rephrase this block" aria-label="Rephrase this block" disabled={!editable} onClick={() => run("rewrite")}><WandSparkles size={12} /></button>
-      <button title="Comment on this block · Ctrl+M" aria-label="Comment on this block" onClick={() => run("comment")}><MessageSquareText size={12} /></button>
+      <button title="Comment on this block" aria-label="Comment on this block" onClick={() => run("comment")}><MessageSquareText size={12} /></button>
       <button title="Toggle this block in the queue · notes stay open" aria-label="Return to this block later" aria-pressed={!!isQueued?.({ paragraphId: paragraph.id, nodeId: paragraph.nodeId, start: activeChunk.start, end: activeChunk.end, text: text.slice(activeChunk.start, activeChunk.end) })} onClick={() => run("later")}><BookmarkPlus size={12} /></button>
     </div>}
   </div>;
@@ -669,6 +669,11 @@ export function Manuscript({
       if (jumpTarget.viewportOffset !== undefined) {
         // Restore after reel initialization, before paint. Scope changes aren't navigation.
         scroll.scrollTo({ top: anchoredScrollTop(scroll.scrollTop, rectangle.top, frame.top, jumpTarget.viewportOffset), behavior: "instant" });
+      } else if(jumpTarget.fromPdf){
+        const line=scroll.scrollTop+rectangle.top-frame.top;
+        scroll.scrollTo({top:revealSourceLine(scroll.scrollTop,line,scroll.clientHeight),behavior:"instant"});
+        // An inverse jump is not a user gesture for linked scrolling.
+        scroll.closest(".editor-stage")?.dispatchEvent(new Event("compare-align"));
       } else scroll.scrollTo({ top: scroll.scrollTop + rectangle.top - frame.top - (rectangle.height < scroll.clientHeight ? (scroll.clientHeight - rectangle.height) / 2 : 20), behavior: "smooth" });
       if (jumpTarget.flash) {
         const timer = setTimeout(() => { delete (target as HTMLElement).dataset.sourceFlash; }, 220);
@@ -893,19 +898,10 @@ export function Manuscript({
       if(anchor?.crossed && end) extendSelection(anchor.paragraphId,anchor.offset,end,anchor.endOffset!);
     }} onPointerCancel={()=>{dragSelection.current=undefined;}} onPointerDown={event => { if (event.target === event.currentTarget) reel.intent(); }} onPointerMove={event => { if (event.buttons && event.target === event.currentTarget) reel.intent(); }} onTouchMove={event => { if (event.touches.length === 1) reel.intent(); }} onKeyDownCapture={event => {
       if (isNewCommentShortcut({ ...event, isComposing: event.nativeEvent.isComposing }) && !(event.target as HTMLElement).closest("textarea,input,select")) {
-        event.preventDefault(); event.stopPropagation();
         const highlighted = handleSelection();
-        if (highlighted) onChunkAction("comment", highlighted);
-        else {
-          const target = event.target as HTMLElement;
-          const root = target.closest<HTMLElement>("p[data-paragraph-id]") ?? target.closest(".source-editor-shell")?.querySelector<HTMLElement>("p[data-paragraph-id]");
-          if (root?.dataset.paragraphId && root.dataset.nodeId) {
-            const value = editableText(root), chunks = sourceChunks(value, Boolean(nodes.find(n => n.id === root.dataset.nodeId)?.environment));
-            const caret = editableCaret(root), active = root.querySelector<HTMLElement>('.source-chunk[data-active="true"]');
-            const chunk = caret === undefined ? chunks[Number(active?.dataset.chunkIndex ?? 0)] : chunkAtOffset(chunks, caret);
-            const box = root.getBoundingClientRect();
-            if (chunk?.text.trim()) onChunkAction("comment", { paragraphId: root.dataset.paragraphId, nodeId: root.dataset.nodeId, start: chunk.start, end: chunk.end, text: chunk.text, x: box.left + box.width / 2, y: box.bottom });
-          }
+        if (highlighted) {
+          event.preventDefault(); event.stopPropagation();
+          onChunkAction("comment", highlighted);
         }
         return;
       }

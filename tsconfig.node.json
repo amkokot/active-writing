@@ -1,5 +1,6 @@
 {
   "files": [
+    "src/readPollBody.ts",
     "server/reviewHistory.ts",
     "scripts/awUpdates.ts",
     "scripts/awInbox.ts",

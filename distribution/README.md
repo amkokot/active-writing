@@ -117,7 +117,7 @@ unmatched. The source comparison retains the literal TeX changes for review.
 
 | Shortcut | Action |
 | --- | --- |
-| **Ctrl+M** | Comment on highlighted source text, or the active block when nothing is selected. Also works in title and heading fields. |
+| **Ctrl+M** | Open comments at your last spot. Select source or PDF text first to comment on it. Alt+4 toggles the panel. |
 | **Ctrl+Enter** | Compile the PDF; in a comment or reply, save instead. Notebook cells keep their run/preview shortcut. |
 | **Shift+Up / Left** | Previous comment while replying. |
 | **Shift+Down / Right** | Next comment while replying. Unsent reply text stays available when you return. |

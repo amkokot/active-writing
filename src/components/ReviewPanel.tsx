@@ -39,7 +39,7 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (!isCloseCommentShortcut(event) || window.document.getElementById("revision-controls")?.matches(":popover-open")) return;
+      if (!isCloseCommentShortcut(event) || window.document.querySelector(".pdf-reference-pane") || window.document.getElementById("revision-controls")?.matches(":popover-open")) return;
       event.preventDefault(); event.stopPropagation(); closePanel.current();
     };
     window.addEventListener("keydown", closeOnEscape);

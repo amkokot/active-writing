@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {ArrowLeftRight,ChevronDown,ChevronUp,X} from "lucide-react";
-import {sourceMarks,lineDiff} from "../lineDiff";
+import {lineDiff} from "../lineDiff";
+import {preferenceMarks} from "../comparisonPreference";
 import "./SourceCompare.css";
 import {markedLine} from "./MarkedLine";
 import {ComparisonPages,ComparisonPdf,fetchComparisonPdf,useComparisonCache} from "./ComparisonPages";
@@ -21,7 +22,7 @@ type Choice={file:string;key:string;at?:number;author?:string;commit?:string;pas
 type List={files:string[];sync:Choice[];saves:Choice[];incoming:Choice[];passes?:Choice[]};
 const label=(c:Choice)=>c.key==="current"?"Saved now":c.author?c.author+" · "+new Date(c.at!).toLocaleString()+(c.commit?" · "+c.commit.slice(0,7):""):(c.key.endsWith(".tex")?"Before save · ":"Before sync · ")+new Date(c.at!).toLocaleString();
 const current=(file:string):Choice=>({file,key:"current"});
-export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,prepare,onSaved}:{darkPdf:boolean;projectId:string;initial:string;close:()=>void;paper:ProjectDocument;onComment:(tasks:AttentionTask[],body:string)=>void;prepare:()=>Promise<ProjectDocument>;onSaved:(after:ProjectDocument,reason?:"reload")=>void}){
+export function SourceCompare({onOpenComments,darkPdf,onComment,projectId,initial,close,paper,prepare,onSaved,notice:preferenceNotice}:{onOpenComments?:()=>void;notice?:string;darkPdf:boolean;projectId:string;initial:string;close:()=>void;paper:ProjectDocument;onComment:(tasks:AttentionTask[],body:string)=>void;prepare:()=>Promise<ProjectDocument>;onSaved:(after:ProjectDocument,reason?:"reload")=>void}){
  const [edit,setEdit]=useState<{side:number;hit:ComparisonHit;sequence:number}>();
  const flush=useRef<(()=>Promise<void>)|undefined>(undefined),busy=useRef(false);
  const [leaving,setLeaving]=useState(false),[updated,setUpdated]=useState(false);
@@ -31,8 +32,14 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
  const [preview,setPreview]=useState<{source:string;digest:string;page:number}>();
  const sequence=useRef(0);
  async function openEditor(event:React.MouseEvent,k:number){
-   if(!diff||busy.current||comment||!pdf[k]||edit?.side===k)return;
-   const hit=pdfHit(event.target as HTMLElement,event.clientX,event.clientY,preview?.source??(k?diff.b:diff.a).join("\n"));
+   if(!diff||busy.current||comment||edit?.side===k)return;
+   const target=event.target as HTMLElement;
+   const lines=k?diff.b:diff.a;
+   const mark=target.closest<HTMLElement>("mark[data-column]");
+   const line=diff.rows[Number(mark?.closest<HTMLElement>("[data-row]")?.dataset.row)]?.[k];
+   const hit=mark&&line!=null?
+     {page:lines[line],point:Number(mark.dataset.column),fraction:line/lines.length,source:lines.join("\n")}:
+     pdfHit(target,event.clientX,event.clientY,preview?.source??lines.join("\n"));
    if(!hit)return;
    event.preventDefault();touched.current=true;busy.current=true;
    try{
@@ -75,7 +82,7 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
  const [error,setError]=useState(""),[index,setIndex]=useState(0),[full,setFull]=useState(false);
  const [data,setData]=useState<{pair:Choice[];diff:ReturnType<typeof lineDiff>;digests:string[]}>();
  const [pdf,setPdf]=useState([false,false]),[locked,setLocked]=useState(true);
- const pages=pdf.some(Boolean),both=pdf.every(Boolean),cache=useComparisonCache();
+ const pages=!!edit||pdf.some(Boolean),both=pdf.every(Boolean),cache=useComparisonCache();
  const diff=data?.pair===pair?data.diff:undefined;
  async function recompile(){
    if(building||!diff||busy.current)return;
@@ -133,7 +140,7 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
    }catch(e){if(token===sequence.current)setBuildError((e as Error).message);}
    finally{for(const r of results)URL.revokeObjectURL(r.pdf.url);setBuilding(false);}
  }
- const highlights=useMemo(()=>pages&&diff?differenceIndex(diff).map((match,k)=>({match,name:k?"aw-added":"aw-removed"})):[],[pages,diff]);
+ const highlights=useMemo(()=>pages&&diff?differenceIndex(diff).map((match,k)=>({match,name:k?"aw-added":"aw-removed",diff,file:pair[k].file})):[],[pages,diff,pair]);
  const stops=useMemo(()=>Array.from(new Set(highlights.flatMap(h=>Array.from(h.match.rows)))).sort((a,b)=>a-b),[highlights]);
  const [stop,setStop]=useState(-1),[finding,setFinding]=useState(false),[hint,setHint]=useState("");
  const search=useRef(0);
@@ -173,7 +180,8 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
    if(!preview||!edit||!diff)return null;
    const live=pair.findIndex(c=>c.key==="current"&&c.file===initial);
    if(live>=0)return highlights[live];
-   return {name:"aw-added",match:differenceIndex(lineDiff((edit.side?diff.a:diff.b).join("\n"),preview.source))[1]};
+   const current=lineDiff((edit.side?diff.a:diff.b).join("\n"),preview.source);
+   return {name:"aw-added",match:differenceIndex(current)[1],diff:current,file:initial};
  },[preview,edit?.side,diff,pair,highlights]);
  async function get(c:Choice,signal:AbortSignal){
    const q=new URLSearchParams({projectId,file:c.file,key:c.key});
@@ -206,7 +214,7 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
    if(body.current)body.current.scrollTop=0;
    body.current?.querySelector('[data-change="'+index+'"]')?.scrollIntoView({block:"center"});
  },[diff,index,full]);
- const marks=useMemo(()=>diff&&!both?sourceMarks(diff):undefined,[diff,both]);
+ const marks=useMemo(()=>diff&&!both?preferenceMarks(diff):undefined,[diff,both]);
  const rows=useMemo(()=>{
    if(!diff||both)return null;
    const {a,b,rows,changes}=diff;
@@ -223,13 +231,13 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
      if(!pages&&!full&&!changed&&i-(changes[group]??-10)>2&&(changes[group+1]??Infinity)-i>2&&
        [1,2].every(k=>{const p=rows[i-k];return !p||(p[0]!==null&&p[1]!==null&&a[p[0]]===b[p[1]])})){hidden++;continue;}
      fold(i);
-     const text=[l,r].map((line,k)=>markedLine(line,marks?.[k].get(i)));
+     const text=[l,r].map((line,k)=>markedLine(line,marks?.[k].get(i),diff,k,pair[k].file,i));
      output.push(<div key={i} data-row={changed?i:undefined} data-change={start?group:undefined} className={changed?"changed":""}>
        {[x,y].map((n,k)=><div key={k} className={n===null?"absent":""}><small>{n===null?"":n+1}</small><span>{text[k]}</span></div>)}
      </div>);
    }
    fold(rows.length);return output;
- },[diff,full,pages,both,marks]);
+ },[diff,full,pages,both,marks,pair]);
  function choose(k:number,c:Choice){setPair(pair.map((v,i)=>i===k?c:v))}
  const list=lists[initial];
  const touched=useRef(false),picker=useRef<HTMLInputElement>(null);
@@ -290,8 +298,13 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
    if(c.pass)return c.pass+(c.key.endsWith("-before")?" · Before":" · After");
    return c.author||label(c);
  };
- return createPortal(<dialog className="aw-compare reading-pair" ref={ref} aria-label="Compare changes" onCancel={e=>{e.preventDefault();if(comment)cancelComment();else if(versions)setVersions(false);else if(edit)void back();else close()}} onPointerDown={()=>{touched.current=true}} onKeyDown={e=>{touched.current=true;e.stopPropagation();if(edit&&!comment&&isNewCommentShortcut(e)){e.preventDefault();void startComment();}}}>
-   <header>{edit?<><button disabled={leaving||!!comment||commentBusy} onClick={()=>void back()}>← Back to comparison</button><button title="Comment on the selection or paragraph (Ctrl+M)" disabled={!!comment||commentBusy||leaving} onClick={()=>void startComment()}>Comment</button></>:<><button className="compare-versions" aria-expanded={versions} onClick={()=>setVersions(!versions)}>Versions <ChevronDown size={14}/></button>
+ return createPortal(<dialog className="aw-compare reading-pair" ref={ref} aria-label="Compare changes" onCancel={e=>{e.preventDefault();if(comment)cancelComment();else if(versions)setVersions(false);else if(edit)void back();else close()}} onPointerDown={()=>{touched.current=true}} onKeyDown={e=>{touched.current=true;e.stopPropagation();if(!comment&&!e.defaultPrevented&&isNewCommentShortcut(e.nativeEvent)){
+     e.preventDefault();
+     const field=editor();
+     if(edit&&field&&field===e.target&&field.selectionStart!==field.selectionEnd)void startComment();
+     else onOpenComments?.();
+   }}}>
+   <header>{edit?<><button disabled={leaving||!!comment||commentBusy} onClick={()=>void back()}>← Back to comparison</button><button title="Comment on the selection (Ctrl+M) or current paragraph" disabled={!!comment||commentBusy||leaving} onClick={()=>void startComment()}>Comment</button></>:<><button className="compare-versions" aria-expanded={versions} onClick={()=>setVersions(!versions)}>Versions <ChevronDown size={14}/></button>
      {!pages&&updated&&pair.some(c=>c.key==="current"&&c.file===initial)&&<button onClick={()=>{setUpdated(false);setPair([...pair])}}>Refresh edited text</button>}
      <button disabled={!diff} onClick={()=>{setVersions(false);setPdf([!both,!both])}}>{both?"Both LaTeX":"Both PDFs"}</button>
      {pages?<>
@@ -337,6 +350,7 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
        try{onComment(comment,value);cancelComment()}catch(e){setCommentNote((e as Error).message)}
      }}/>
    </div>}
+   {preferenceNotice&&!commentNote&&<small className="compare-pdf-note" role="status">{preferenceNotice}</small>}
    {!edit&&commentNote&&<button className="compare-pdf-note" role="status" onClick={()=>setCommentNote("")}>{commentNote} ×</button>}
    <div className="compare-options-anchor" hidden={!!edit||!versions}>
    <div className="compare-options">
@@ -399,7 +413,10 @@ export function SourceCompare({darkPdf,onComment,projectId,initial,close,paper,p
          {commentNote&&<small role="status">{commentNote}</small>}
        </div>}
      </div>)}
-   </ComparisonPages>:<div ref={body} className="aw-diff">{error?<p role="alert">{error}</p>:!diff?<p>Loading saved text…</p>:!count&&!full?<p>Same text. Choose a different file or earlier copy on either side.</p>:rows}</div>}
+   </ComparisonPages>:<div ref={body} className="aw-diff" onDoubleClick={e=>{
+     const side=(e.target as HTMLElement).closest<HTMLElement>("mark[data-side]")?.dataset.side;
+     if(side==="0"||side==="1")void openEditor(e,Number(side));
+   }}>{error?<p role="alert">{error}</p>:!diff?<p>Loading saved text…</p>:!count&&!full?<p>Same text. Choose a different file or earlier copy on either side.</p>:rows}</div>}
    </div>
  </dialog>,document.body);
 }

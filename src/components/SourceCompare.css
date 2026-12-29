@@ -50,6 +50,14 @@
 .aw-compare footer form input{border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--paper);padding:6px;font:inherit}
 ::highlight(aw-removed){background-color:rgba(244,99,81,.38)}
 ::highlight(aw-added){background-color:rgba(46,189,119,.4)}
+::highlight(aw-removed-preferred){background-color:rgba(248,89,70,.76)}
+::highlight(aw-added-preferred){background-color:rgba(30,193,111,.78)}
+.dark-pdf-display .pdf-text-layer ::highlight(aw-removed-preferred){background-color:#a83447}
+.dark-pdf-display .pdf-text-layer ::highlight(aw-added-preferred){background-color:#02754e}
+.aw-diff mark[role=button]{cursor:pointer}
+.aw-diff mark[role=button]:hover{text-decoration:underline}
+.aw-diff mark[aria-pressed=true][data-side="0"]{background:light-dark(#fa9386,#ac3646)}
+.aw-diff mark[aria-pressed=true][data-side="1"]{background:light-dark(#69dc99,#08764d)}
 dialog.aw-compare {padding:0;border:1px solid var(--line);border-radius:12px;width:96vw;height:92dvh;max-width:none;max-height:none;background:var(--paper);color:var(--ink);box-shadow:0 12px 64px #0003;margin:auto}
 .aw-compare[open]{display:flex;flex-direction:column}
 .aw-compare::backdrop{background:#12131c80}

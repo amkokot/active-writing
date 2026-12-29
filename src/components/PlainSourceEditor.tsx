@@ -9,6 +9,7 @@ import { createPlainRecoveryWriter } from "../windowWorkspace";
 import { useSavedReadingPosition } from "../useSavedReadingPosition";
 import type { ProjectDocument } from "../types";
 import { usePaneZoomGestures, useStoredPaneZoom } from "../usePaneZoom";
+import { revealSourceLine } from "../sourceViewport";
 import { textareaCaretTop } from "../textareaViewport";
 import { SourceLineNumbers } from "./SourceLineNumbers";
 interface SourceFile {file:string;source:string;revision:string;mainFile:string;positions:Array<{paragraphId:string;nodeId?:string;start:number;end:number}>}
@@ -20,11 +21,15 @@ const tools=[
   ["theme","Find related passages",Sparkles],["notebook","Open highlighted blocks in the notebook",Notebook],
   ["comment","Comment on highlighted blocks",MessageSquareText],["later","Return to highlighted blocks later",BookmarkPlus]
 ] as const;
-interface Props {onAction?:(action:Action,saved:SourceFile,value:string,start:number,end:number)=>void;onCompareComment?:()=>void;comparison?:ComparisonHit;document:ProjectDocument;file:string;onFile:(file:string)=>Promise<void>;onSaved:(document:ProjectDocument,reason?:"reload")=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:{paragraphId?:string;nodeId?:string;sequence:number;sourceOffset?:number;paragraphOffset?:number};preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;onSyncToPreview?:(paragraphId:string)=>void;readOnly?:boolean}
+interface Props {onAction?:(action:Action,saved:SourceFile,value:string,start:number,end:number)=>void;onCompareComment?:()=>void;comparison?:ComparisonHit;document:ProjectDocument;file:string;onFile:(file:string)=>Promise<void>;onSaved:(document:ProjectDocument,reason?:"reload")=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:{fromPdf?:boolean;paragraphId?:string;nodeId?:string;sequence:number;sourceOffset?:number;paragraphOffset?:number};preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;onSyncToPreview?:(paragraphId:string)=>void;readOnly?:boolean}
 export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved,flushRef,jump,preamble,onFocus,onSyncToPreview,readOnly,onAction,onCompareComment}:Props){
   const [text,setText]=useState(""),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState<string>();
   const [keptDrafts,setKeptDrafts]=useState<Array<{at:string;text:string}>>([]);
   const [incomingConflict,setIncomingConflict]=useState<string>();
+  useEffect(()=>{
+    window.dispatchEvent(new CustomEvent("aw-plain-health",{detail:error||incomingConflict}));
+    return ()=>{window.dispatchEvent(new CustomEvent("aw-plain-health"));};
+  },[error,incomingConflict]);
   const baseline=useRef<SourceFile|undefined>(undefined),draft=useRef(""),running=useRef<Promise<void>|undefined>(undefined),input=useRef<HTMLTextAreaElement>(null);
   const [toolsAt,showTools]=useState<{left:number;top:number}>();
   usePlainViewport(input,text);
@@ -63,7 +68,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     const operation=(async()=>{
       setSaving(true);
       try{
-        const id=`raw:${file}`,response=await fetch("/api/paperfocus/document",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({projectId:paper.project.id,mainFile:before.mainFile,revision:before.revision,paragraphEdits:{[id]:value},sourceRanges:[{paragraphId:id,file,start:0,end:before.source.length,text:before.source}]})});
+        const id=`raw:${file}`,response=await fetch("/api/paperfocus/document",{method:"POST",signal:AbortSignal.timeout(60000),headers:{"Content-Type":"application/json"},body:JSON.stringify({projectId:paper.project.id,mainFile:before.mainFile,revision:before.revision,paragraphEdits:{[id]:value},sourceRanges:[{paragraphId:id,file,start:0,end:before.source.length,text:before.source}]})});
         const result=await response.json();if(!response.ok)throw new Error(result.error || "Source could not be saved. Your draft is kept.");
         baseline.current={...before,source:value,revision:result.document.revision};keep(draft.current);saved(result.document);
         if(draft.current===value){try{windowStateCache().clearOwn(cacheKey);}catch{ /* retain recovery if storage is unavailable */ }}
@@ -110,8 +115,11 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     const position=comparison?comparisonPosition(comparison,draft.current):preamble?0:jump?.sourceOffset ?? (passage ? Math.min(passage.end,passage.start+(jump?.paragraphOffset ?? 0)) : undefined);
     if(position===undefined)return;
     appliedJump.current=key;
-    const editor=input.current;editor.focus();editor.setSelectionRange(position,position);
-    editor.scrollTop=Math.max(0,textareaCaretTop(editor,position)-40);
+    const editor=input.current,top=editor.scrollTop;
+    editor.focus({preventScroll:true});editor.setSelectionRange(position,position);
+    const line=textareaCaretTop(editor,position);
+    editor.scrollTop=jump?.fromPdf||comparison?revealSourceLine(top,line,editor.clientHeight):Math.max(0,line-40);
+    if(jump?.fromPdf)editor.closest(".editor-stage")?.dispatchEvent(new Event("compare-align"));
   },[jump?.sequence,preamble,loaded,file,text,paper.revision]);
   function locate(x?:number,y?:number){
     const el=input.current;
@@ -159,7 +167,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     onPointerUp={e=>{pointer.current=false;locate(e.clientX,e.clientY);}}
     onPointerCancel={()=>{pointer.current=false;}}
     onScroll={()=>showTools(undefined)}
-    onKeyDown={e=>{if(e.key==="Escape")showTools(undefined);if(onAction&&isNewCommentShortcut(e)){e.preventDefault();void act("comment");}}}
+    onKeyDown={e=>{if(e.key==="Escape"&&toolsAt){e.preventDefault();showTools(undefined);}if(onAction&&isNewCommentShortcut(e.nativeEvent)&&e.currentTarget.selectionStart!==e.currentTarget.selectionEnd){e.preventDefault();void act("comment");}}}
     onKeyUp={e=>{if(e.shiftKey||((e.ctrlKey||e.metaKey)&&e.key==="a"))locate();}}
     onChange={event=>{showTools(undefined);setNotice("");draft.current=event.target.value;setText(draft.current);keep(draft.current);}} onSelect={()=>{if(input.current?.selectionStart===input.current?.selectionEnd)showTools(undefined);if(draft.current!==baseline.current?.source)return;const caret=input.current?.selectionStart,position=baseline.current?.positions.find(p=>caret!==undefined && caret>=p.start && caret<=p.end);if(position?.nodeId)onFocus(position.paragraphId,position.nodeId);}}/></div>
   </div>;

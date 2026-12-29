@@ -17,7 +17,7 @@ export function useSourceMonitor(document?: ProjectDocument) {
       if (window.document.visibilityState === "hidden") { timer = setTimeout(poll, 12_000); return; }
       running = true;
       try {
-        const response = await fetch(`/api/paperfocus/source-status?projectId=${encodeURIComponent(projectId)}`, { signal: controller.signal });
+        const response = await fetch(`/api/paperfocus/source-status?projectId=${encodeURIComponent(projectId)}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Source checking is temporarily unavailable.");
         if (!cancelled && result.projectId === projectId) {

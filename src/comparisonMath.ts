@@ -42,7 +42,7 @@ export function comparisonScanner(pdf:boolean){
   return (line:string,emit:(w:ComparisonWord)=>void)=>{
     let script="";
     const pattern=/\\(?:begin|end)\s*\{(?:math|displaymath|equation|alignat|align|gather|multline|flalign|eqnarray)\*?\}|\\[\[\]() ]|\${1,2}|\\[a-zA-Z@]+|\\.|[\p{L}\p{M}\p{N}]+|[^\s]/gu;
-    const input=pdf?line.replace(/\\(?:label|index|href|includegraphics|[aA]utoref|[cC]ref|[eE]qref|[pP]ageref|ref|[cC]ite\w*|documentclass|usepackage)\*?(?:\s*\[[^\]]*\]){0,2}\s*\{[^{}]*\}|\\(?:begin|end)\s*\{(?!(?:math|displaymath|equation|alignat|align|gather|multline|flalign|eqnarray)\*?\})[^{}]*\}/g," "):line;
+    const input=pdf?line.replace(/\\(?:label|index|href|includegraphics|[aA]utoref|[cC]ref|[eE]qref|[pP]ageref|ref|[cC]ite\w*|documentclass|usepackage)\*?(?:\s*\[[^\]]*\]){0,2}\s*\{[^{}]*\}|\\(?:begin|end)\s*\{(?!(?:math|displaymath|equation|alignat|align|gather|multline|flalign|eqnarray)\*?\})[^{}]*\}/g,token=>" ".repeat(token.length)):line;
     let comment=false;
     for(const m of input.matchAll(pattern)){
       const raw=m[0],start=m.index;

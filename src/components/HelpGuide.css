@@ -1,0 +1,35 @@
+.aw-help-trigger { border:0;background:transparent }
+dialog.aw-guide {
+  padding:0;width:min(820px,94vw);height:min(660px,88dvh);max-width:96vw;
+  color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  overflow:hidden;box-shadow:0 20px 70px #0003;font:inherit;font-size:clamp(14px,1em,18px)
+}
+.aw-guide[open]{display:flex;flex-direction:column}
+.aw-guide::backdrop{background:#10152566}
+.aw-guide header,.aw-guide label,.aw-guide article>div {display:flex;align-items:center;gap:12px}
+.aw-guide header {padding:16px 20px;border-bottom:1px solid var(--line)}
+.aw-guide header>strong {margin-right:auto;font-size:1.12em}
+.aw-guide label {padding:0 10px;border:1px solid var(--line);border-radius:8px;color:var(--muted);gap:7px;min-width:0}
+.aw-guide label:focus-within {border-color:var(--accent)}
+.aw-guide label input {width:min(270px,36vw);min-width:0;height:34px;background:transparent;border:none;outline:none;color:var(--ink);font:inherit}
+.aw-guide-layout {display:grid;grid-template-columns: minmax(180px,27%) 1fr;min-height:0;flex:1}
+.aw-guide nav,.aw-guide-pages {overflow:auto;overscroll-behavior:contain}
+.aw-guide nav {padding:15px 10px;border-right:1px solid var(--line);background:var(--canvas)}
+.aw-guide nav button {display:block;text-align:left;width:100%;padding:10px 12px;border-radius:7px;font:inherit;font-size:.94em;color:var(--ink);height:auto}
+.aw-guide nav button:hover {background:var(--panel)}
+.aw-guide nav button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 15%,var(--panel));color:var(--ink);font-weight:600}
+.aw-guide-pages{padding:0 24px 24px}
+.aw-guide h2 {margin:24px 0 6px;font-size:1.23em}
+.aw-guide article{padding:14px 0;border-bottom:1px solid var(--line-soft)}
+.aw-guide article>div{justify-content:space-between}
+.aw-guide kbd{font:500 .85em ui-monospace,monospace;white-space:nowrap;padding:3px 7px;border-radius:5px;border:1px solid var(--line);box-shadow:0 1px var(--line);background:var(--canvas)}
+.aw-guide p {margin:6px 0 0;line-height:1.55;color:color-mix(in srgb,var(--ink) 80%,var(--muted))}
+@media(max-width:640px){
+ .aw-guide-layout{display:flex;flex-direction:column}
+ .aw-guide nav{display:flex;flex:none;padding:6px;white-space:nowrap}
+ .aw-guide nav button{width:auto}
+ .aw-guide header{padding:10px;flex-wrap:wrap}
+ .aw-guide label{order:3;flex:1 0 95%}
+ .aw-guide label input{width:100%}
+ .aw-guide-pages{padding:0 15px 16px}
+}

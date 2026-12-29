@@ -632,7 +632,9 @@ async function savedPdfStatus(workspaceRoot: string, parsed: Awaited<ReturnType<
   };
 }
 
+import { createEditorHealth } from "./editorHealth.ts";
 export function latexMiddleware(workspaceRoot: string) {
+  const editorHealth = createEditorHealth();
   const sourceStatus = createSourceMonitor();
   let exportingSource = false;
   let mutation = Promise.resolve();
@@ -652,6 +654,14 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       let matches = false;
       try { matches = new URL(req.headers.origin).host === req.headers.host; } catch { /* opaque origins are not trusted */ }
       if (!matches) { json(res, 403, { error: "Use this app's local origin." }); return; }
+    }
+    if(url.pathname==="/api/paperfocus/editor-health"){
+      if(req.method==="GET")json(res,200,editorHealth.list());
+      else if(req.method==="POST" && req.headers.origin===`http://${req.headers.host}`){
+        try{editorHealth.report(JSON.parse(await requestBody(req,2048)));json(res,200,{ok:true});}
+        catch{json(res,400,{error:"Invalid editor status."});}
+      }else json(res,403,{error:"Use the local editor."});
+      return;
     }
     if (url.pathname.startsWith("/api/paperfocus/subscription")) {
       json(res, 410, { error: "Direct subscription integration was removed. Use an installed local model; saved request history remains intact." });

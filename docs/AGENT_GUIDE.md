@@ -481,13 +481,9 @@ use the desktop's guarded records directly without another sync branch. Enroll o
 explicitly chosen workspaces; never expose every project merely to finish a trial.
 Phone comments retain the ordinary review scope and do not launch research jobs.
 
-## Editing speed
-
-Compile → Fast paper editing uses one TeX pass after an initial full build. It is optional and saves its setting in the browser. References and contents may need another pass. Use Compile full paper before sharing. Unchanged successful builds reuse their saved PDF. Plain TeX colors only the visible portion, and each keystroke retains a complete recoverable draft.
-
 ## Manuscript keyboard shortcuts
 
-Double-click the PDF in preview-only view to edit alongside it. Press Esc to return to reading. Close any open comments or menus first. Alt+1 also switches between split and preview-only views.
+Press Esc to switch between the full preview and your last editor or comparison layout. With comments open, the first Esc closes the panel. Menus and dialogs keep their own Esc actions. Double-click the PDF to edit alongside it. Alt+1 also switches between split and preview-only views.
 
 | Hold Alt and press | Action |
 | --- | --- |
@@ -498,4 +494,4 @@ Double-click the PDF in preview-only view to edit alongside it. Press Esc to ret
 | C / L / R | Compile options / LaTeX options / Comparison controls |
 | I / A / V | Inbox / Ask / View |
 
-Ctrl+M starts a comment. Ctrl+Enter saves a comment or reply, or compiles when editing the manuscript.
+Ctrl+M opens comments or starts a comment on selected text. Alt+4 toggles the panel. Ctrl+Enter saves a comment or reply, or compiles when editing the manuscript.

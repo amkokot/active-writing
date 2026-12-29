@@ -4943,3 +4943,34 @@ article.theme-card > p[contenteditable="true"]:focus { background: light-dark(#f
 .search-results .jump-section {display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--ink);}
 .search-results .jump-section:first-child {background:var(--accent-soft);color:var(--accent);}
 .search-results .jump-section kbd {font-size:10px;color:var(--muted);}
+
+/* Keep the same comment draft mounted when reviewing over the versions dialog. */
+dialog.review-host { color: inherit; font: inherit; }
+dialog.review-host:not(:modal) { display: contents; }
+dialog.review-host:modal {
+  display: flex; flex-direction: column; padding: 0; width: min(390px, 94vw);
+  height: 94dvh; margin: auto 2vw auto auto; overflow: hidden;
+  border: 1px solid var(--line); background: var(--panel); border-radius: 10px;
+}
+
+/* One independent reading copy. Preserve the source/preview ratio to its left. */
+.editor-stage.with-reference.preview-full { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.editor-stage.with-reference.preview-split {
+  grid-template-columns: minmax(0,var(--source-share)) 6px minmax(0,var(--preview-share)) 33.333%;
+}
+.pdf-reference-pane {
+  position:relative; min-width:0; min-height:0; display:flex; flex-direction:column;
+  border-left:1px solid var(--line); overflow:hidden; background:var(--panel);
+}
+.pdf-reference-pane .pdf-pagination {right:44px}
+.close-pdf-reference {
+  position:absolute; top:6px; right:12px; z-index:7; width:26px; height:26px;
+  padding:0; border:1px solid var(--line); border-radius:6px;
+  background:var(--panel); color:var(--muted);
+}
+.close-pdf-reference:hover {color:var(--ink);border-color:var(--accent)}
+@media(max-width:820px){
+  .editor-stage.with-reference.preview-split {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));}
+  .editor-stage.with-reference.preview-split .editing-surface {grid-column:1/-1;min-height:0}
+  .editor-stage.with-reference.preview-split .pane-divider {display:none}
+}

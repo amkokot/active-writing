@@ -72,8 +72,8 @@ export function SourceCommand({ nodeId, closing = false, command, editable, edit
         catch { setError("Browser storage is full. Keep this editor open and copy your command."); }
       }}
       onBlur={() => { void save().catch(() => undefined); }}
-      onKeyDown={event => { if (isNewCommentShortcut({ ...event, isComposing: event.nativeEvent.isComposing }) && editing?.comment) { event.preventDefault(); event.stopPropagation(); comment(); } }} />
-    {editing?.comment && <button className="command-comment-button" aria-label={documentTitle ? "Comment on document title" : closing ? "Comment on closing command" : "Comment on heading or opening command"} title={`${documentTitle ? "Comment on selected title text, or the whole title" : "Comment on selected heading text, or the whole command"} · Ctrl+M`} disabled={saving}
+      onKeyDown={event => { if (isNewCommentShortcut({ ...event, isComposing: event.nativeEvent.isComposing }) && editing?.comment && event.currentTarget.selectionStart!==event.currentTarget.selectionEnd) { event.preventDefault(); event.stopPropagation(); comment(); } }} />
+    {editing?.comment && <button className="command-comment-button" aria-label={documentTitle ? "Comment on document title" : closing ? "Comment on closing command" : "Comment on heading or opening command"} title={`${documentTitle ? "Comment on selected title text, or the whole title" : "Comment on selected heading text, or the whole command"} · Ctrl+M for selection`} disabled={saving}
       onMouseDown={event => event.preventDefault()} onClick={comment}><MessageSquareText size={14} /></button>}
     {error && <small role="alert">{error} <button onClick={() => { void save().catch(() => undefined); }}>Retry</button></small>}
   </div>;

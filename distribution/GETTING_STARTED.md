@@ -60,7 +60,7 @@ Desktop reports reflect the latest sync, not a live process check.
 
 | Shortcut | Action |
 | --- | --- |
-| **Ctrl+M** | Comment on selected source or PDF text, or the active block. In a title/heading field, comment on its selection or whole command. |
+| **Ctrl+M** | Open comments at your last spot. Select source or PDF text first to comment on it. Alt+4 toggles the panel. |
 | **Ctrl+Space** | Show citation, reference or figure suggestions inside the command's braces. Enter/Tab inserts; Escape closes. |
 | **Esc** | Close the comment panel; unsaved comment or reply text is discarded. |
 | **Ctrl+Enter** | Compile the PDF; in a comment or reply, save instead. Notebook cells keep their run/preview shortcut. |
@@ -163,6 +163,15 @@ it to move each pane independently. Change arrows jump between differences.
 Recompile refreshes PDFs and reuses an applicable saved build. Double-click a
 PDF passage to edit current source, then return to comparison. Comments also
 work here, including the three-column layout.
+
+## Read a reference alongside the paper
+
+Click an internal link in the current PDF to open its destination beside it.
+The two copies scroll independently. Follow more links in the side pane, or
+press **Esc** to return to the layout you had, including any comment draft.
+For a second copy without a link, click the page number and choose **Open a
+second copy**. To follow links in place, turn off **Open PDF links beside
+the current page** in **Advanced**.
 
 ## Comment from a PDF
 

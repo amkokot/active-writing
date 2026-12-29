@@ -18,7 +18,7 @@ export async function fetchComparisonPdf(request:Request){
  if(!res.ok)throw Error((await res.json()).error);
  return {url:URL.createObjectURL(await res.blob()),recovered:res.headers.get("X-Aw-Recovered")==="true",cached:res.headers.get("X-Aw-Cache")==="hit"};
 }
-export function ComparisonPdf({darkPdf,controlsTarget,title,request,cache,version=0,initialPage=1}:{darkPdf:boolean;controlsTarget?:HTMLElement|null;title:string;request:Request;cache:Map<string,Promise<Pdf>>;version?:number;initialPage?:number}){
+export function ComparisonPdf({active:visible=true,darkPdf,controlsTarget,title,request,cache,version=0,initialPage=1}:{active?:boolean;darkPdf:boolean;controlsTarget?:HTMLElement|null;title:string;request:Request;cache:Map<string,Promise<Pdf>>;version?:number;initialPage?:number}){
  const body=JSON.stringify(request);
  const page=useRef(initialPage);
  const [pdf,setPdf]=useState<Pdf>(),[error,setError]=useState(""),[attempt,retry]=useState(0);
@@ -39,7 +39,7 @@ export function ComparisonPdf({darkPdf,controlsTarget,title,request,cache,versio
  const startPage=useMemo(()=>page.current,[pdf?.url]);
  if(error)return <div className="comparison-failure" role="alert"><BuildWarning message={error}/> PDF unavailable <button onClick={()=>retry(attempt+1)}>Retry</button></div>;
  if(!pdf)return <p role="status">Compiling PDF…</p>;
- return <Suspense fallback={<p>Loading pages…</p>}><Viewer darkDisplay={darkPdf} renderControls={controlsTarget?controls=>createPortal(controls,controlsTarget):undefined} comparisonWarning={pdf.recovered?<BuildWarning message="PDF compiled with LaTeX errors. Check the source before sharing."/>:undefined} comparisonTitle={title} key={pdf.url} initialPage={startPage} onPageChange={n=>{page.current=n}} continuous url={pdf.url}/></Suspense>;
+ return <Suspense fallback={<p>Loading pages…</p>}><Viewer active={visible} darkDisplay={darkPdf} renderControls={controlsTarget?controls=>createPortal(controls,controlsTarget):undefined} comparisonWarning={pdf.recovered?<BuildWarning message="PDF compiled with LaTeX errors. Check the source before sharing."/>:undefined} comparisonTitle={title} key={pdf.url} initialPage={startPage} onPageChange={n=>{page.current=n}} continuous url={pdf.url}/></Suspense>;
 }
 
 // Mirror only movements from the driving pane. Keep fractional pixels across

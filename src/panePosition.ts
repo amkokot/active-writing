@@ -18,10 +18,13 @@ export function usePanePosition(identity:string,view:string,format:string,editor
   const stage=useRef<HTMLDivElement>(null);
   const places=useRef(new Map<string,Place>());
   const pending=useRef(false);
+  const livePdf=useRef<HTMLElement|null>(null);
   const source="editor/"+editor,preview="preview/"+format;
   useLayoutEffect(()=>{places.current.clear();pending.current=false},[identity]);
   function remember(){
     const current=stage.current;if(!current)return;
+    const pdf=current.querySelector<HTMLElement>(".preview-dock .pdf-continuous-scroll");
+    livePdf.current=pdf?.clientHeight?pdf:null;
     const earlier=current.querySelector<HTMLElement>(".revision-pane");
     const copy=earlier?.querySelector<HTMLElement>(".pdf-continuous-scroll,.aw-diff");
     if(earlier?.dataset.place&&copy?.clientHeight)places.current.set(earlier.dataset.place,capture(copy));
@@ -35,6 +38,8 @@ export function usePanePosition(identity:string,view:string,format:string,editor
     const current=stage.current;
     if(!current||!pending.current)return;
     pending.current=false;
+    const previousPdf=livePdf.current;
+    livePdf.current=null;
     const targets:[string,Place,boolean][]=[];
     if(view.startsWith("edit")){
       const pos=places.current.get(source)??places.current.get(preview);
@@ -48,7 +53,9 @@ export function usePanePosition(identity:string,view:string,format:string,editor
       for(let i=targets.length-1;i>=0;i--){
         const [selector,pos,first]=targets[i],pane=current!.querySelector<HTMLElement>(selector);
         if(!pane?.clientHeight||pane.matches("textarea:read-only")||pane.dataset.pageCount&&!pane.querySelector("canvas"))continue;
-        if(!pane.classList.contains("block-reel"))restore(pane,pos,first);
+        // The mounted PDF has already restored its page and center using
+        // the new scale. Replaying a pixel offset here causes a second jump.
+        if(pane!==previousPdf&&!pane.classList.contains("block-reel"))restore(pane,pos,first);
         targets.splice(i,1);
       }
       current!.dispatchEvent(new Event("compare-align"));

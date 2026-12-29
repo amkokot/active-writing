@@ -18,7 +18,7 @@ import {useStableEvent} from '../useStableEvent';
 import {samePreviewContent} from '../previewUpdates';
 import {ReadingComments} from "./PreviewComments";
 
-const PdfViewer = lazy(() =>
+export const PdfViewer = lazy(() =>
   import("./PdfViewer").then((module) => ({ default: module.PdfViewer })),
 );
 const RenderedPassage = lazy(() => import("./RenderedPassage"));

@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { AppState, WorkbenchData, WorkbenchStore } from "./types";
 import { receiveWorkbench, workbenchData, workbenchSync } from "./workbench";
 import { createJsonSnapshotter, snapshotRequest } from "./jsonSnapshot";
+import { readPollBody } from "./readPollBody";
 import { useSharedStorePoll } from "./useSharedStorePoll";
 import { announceSaved } from "./windowMessages";
 
@@ -82,13 +83,12 @@ export function useWorkbenchPersistence(projectId: string | undefined, state: Ap
   const ready = phase.projectId === projectId && phase.ready;
   useSharedStorePoll(projectId, "workbench", ready, async () => {
     if (!projectId || inFlight.current || phase.saving || phase.error) return;
-    const run = generation.current;
-    const response = await fetch(`/api/paperfocus/workbench?projectId=${encodeURIComponent(projectId)}`, { headers: pollEtag.current ? { "If-None-Match": pollEtag.current } : {} });
-    if (generation.current !== run || currentProject.current !== projectId || inFlight.current) return;
-    if (response.status === 304) return;
-    if (!response.ok) throw new Error("Saved work checking is temporarily unavailable.");
-    const remote = await response.json() as WorkbenchStore;
-    if (generation.current !== run || currentProject.current !== projectId || inFlight.current) return;
+    const run = generation.current, expected = revision.current;
+    const valid = () => generation.current === run && currentProject.current === projectId &&
+      !inFlight.current && revision.current === expected;
+    const response = await fetch(`/api/paperfocus/workbench?projectId=${encodeURIComponent(projectId)}`, { signal: AbortSignal.timeout(20000), headers: pollEtag.current ? { "If-None-Match": pollEtag.current } : {} });
+    const remote = await readPollBody<WorkbenchStore>(response, valid);
+    if (!remote || !valid()) return;
     pollEtag.current = response.headers.get("ETag") ?? undefined;
     const data = JSON.stringify(workbenchDataFromStore(remote));
     if (remote.revision === revision.current && data === saved.current) return;

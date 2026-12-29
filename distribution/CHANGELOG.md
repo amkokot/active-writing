@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Open PDF references alongside the current page, with an Advanced toggle and
+  Escape to restore the previous layout, including an unfinished comment.
+- Add a searchable help guide beside the inbox, with feature walkthroughs and
+  a keyboard shortcut index.
+- Reuse comparison pages when returning from editing and keep source jumps
+  short when the target is already visible.
+- Let Ctrl+M open comments without a selection and annotate selected text.
+- Mark preferred comparison wording and preserve double-click source navigation.
+- Release obsolete background responses and bound polling timeouts to reduce
+  stuck loads and save interruptions.
+
+
 - Integrate comparison into editing, with selectable baselines and saved positions.
 - Add PDF selection comments through Ctrl+M in editor and comparison views.
 - Apply the main theme to comparison PDFs, with an Advanced override, preserved

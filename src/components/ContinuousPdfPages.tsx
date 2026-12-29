@@ -17,6 +17,7 @@ import {registerChanges} from "../pdfChangeNavigation";
 export type PdfScrollTo = (page: number, y?: number, x?: number) => void;
 export const pdfPaintDocuments = new WeakMap<PDFDocumentProxy, Document>();
 interface Props {
+  retainBitmaps?:boolean;
   darkDisplay:boolean;
   document: PDFDocumentProxy; pages: number[]; scale: number; active: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -102,6 +103,7 @@ export function ContinuousPdfPages(props: Props) {
 
   // Keep selected text mounted when its page scrolls outside the canvas overscan.
   useEffect(() => {
+    if(!active)return;
     const update = () => {
       const selection = window.getSelection(), retained = new Set<number>();
       if (selection && !selection.isCollapsed) {
@@ -119,7 +121,7 @@ export function ContinuousPdfPages(props: Props) {
     setSelectedPages(new Set());
     window.document.addEventListener("selectionchange", update);
     return () => window.document.removeEventListener("selectionchange", update);
-  }, [document, scrollRef]);
+  }, [active, document, scrollRef]);
 
   useEffect(() => {
     let cancelled = false;
@@ -153,7 +155,7 @@ export function ContinuousPdfPages(props: Props) {
   }, [sizes, scale, active]);
 
   useEffect(() => {
-    const pane = scrollRef.current; if (!pane || !sizes.length) return;
+    const pane = scrollRef.current; if (!active || !pane || !sizes.length) return;
     let frame=0,settled:ReturnType<typeof setTimeout>|undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const save = () => {
@@ -207,7 +209,7 @@ export function ContinuousPdfPages(props: Props) {
     {error ? <p role="alert">Unable to lay out PDF pages: {error}</p> : !sizes.length ? <p>Preparing PDF pages…</p> :
       <div className="pdf-page-stack pdf-virtual-stack" ref={stackRef} style={{height:layout.at(-1)?.bottom??0,width:Math.max(...sizes.map(s=>s.width*scale))}}>{layout.filter(size=>mounted.has(size.page)).map(size => <div key={size.page} data-pdf-page={size.page} className="pdf-page-surface pdf-page-slot"
         style={{ top:size.top,width: size.width * scale, height: size.height * scale }} aria-label={`PDF page ${size.page}`}>
-        {active && <ContinuousPdfCanvas darkDisplay={props.darkDisplay} document={document} pageNumber={size.page} scale={scale} work={work} priority={priority} onPaint={painted} textEnabled={readingPages.has(size.page)||selectedPages.has(size.page)}
+        {(active||props.retainBitmaps) && <ContinuousPdfCanvas darkDisplay={props.darkDisplay} document={document} pageNumber={size.page} scale={scale} work={work} priority={priority} onPaint={painted} textEnabled={readingPages.has(size.page)||selectedPages.has(size.page)}
           onNaturalSize={naturalSize} onDestination={destination} onSourcePosition={sourcePosition} />}
       </div>)}</div>}
   </div>;

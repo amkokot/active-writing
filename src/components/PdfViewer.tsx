@@ -1,6 +1,7 @@
-import { memo, useEffect, useRef, useState } from "react";
+import {PdfReferenceContext} from "../pdfReference";
+import { memo, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, LoaderCircle, Search, ZoomIn, ZoomOut } from "lucide-react";
+import { Columns2, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, LoaderCircle, Search, ZoomIn, ZoomOut } from "lucide-react";
 import { getDocument, GlobalWorkerOptions, PDFWorker } from "pdfjs-dist";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -46,6 +47,7 @@ function claimPdfWorker() {
 }
 
 interface PdfViewerProps {
+  sharedPdf?: PDFDocumentProxy;
   comparisonWarning?:ReactNode;
   comparisonTitle?: string;
   continuous?: boolean;
@@ -74,23 +76,29 @@ interface SearchMatch { page: number; snippet: string }
 const textCache = new Map<string, string[]>();
 const normalize = (value: string) => value.normalize("NFKC").replace(/-\s+/g, "").replace(/\s+/g, " ").toLowerCase();
 
-function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false, active = true, darkDisplay = false, zoomFactor, onZoomFactorChange, url, readingIdentity, initialPage = 1, initialSearch = "", onPageChange, onSearchChange, alwaysShowSearch = false, unavailableDestinations, renderControls, visiblePages, jumpTarget, onSourcePosition, sectionParts, loadRevision }: PdfViewerProps) {
+function PdfViewerView({ sharedPdf, comparisonWarning, comparisonTitle, continuous = false, active = true, darkDisplay = false, zoomFactor, onZoomFactorChange, url, readingIdentity, initialPage = 1, initialSearch = "", onPageChange, onSearchChange, alwaysShowSearch = false, unavailableDestinations, renderControls, visiblePages, jumpTarget, onSourcePosition, sectionParts, loadRevision }: PdfViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRevision = useViewportRevision();
   const scrollRef = useRef<HTMLDivElement>(null);
   const continuousNavigator = useRef<PdfScrollTo | undefined>(undefined);
-  const [document, setDocument] = useState<PDFDocumentProxy>();
-  const liveDocument = useRef<PDFDocumentProxy | null>(null);
+  const openReference=useContext(PdfReferenceContext);
+  const referenceRequest=useRef(0);
+  const [document, setDocument] = useState<PDFDocumentProxy|undefined>(sharedPdf);
+  useEffect(()=>{
+    if(!openReference||!document)return;
+    return ()=>{referenceRequest.current++;openReference(current=>current?.pdf===document?undefined:current)};
+  },[openReference,document]);
+  const liveDocument = useRef<PDFDocumentProxy | null>(sharedPdf??null);
   const sectionPool = useRef<{ pool: SectionPdfPool; worker: PDFWorker; owner: string | null } | undefined>(undefined);
   const sectionEpoch = useRef(0);
   useEffect(() => () => { const saved = sectionPool.current; sectionPool.current = undefined; if (saved) void saved.pool.destroy().finally(() => saved.worker.destroy()); }, []);
-  const [pageNumber, setPageNumber] = useState(1);
+  const [pageNumber, setPageNumber] = useState(sharedPdf?initialPage:1);
   const [fitScale, setFitScale] = useState(0.55);
-  const [readerZoom, setReaderZoom] = useStoredPaneZoom("pdf-reader");
+  const [readerZoom, setReaderZoom] = useStoredPaneZoom(sharedPdf?"pdf-reference":"pdf-reader");
   const zoom = zoomFactor ?? readerZoom;
   const setZoom = onZoomFactorChange ?? setReaderZoom;
   usePaneZoomGestures(scrollRef, zoom, setZoom, false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!sharedPdf);
   const [error, setError] = useState<string>();
   const [links, setLinks] = useState<PdfLink[]>([]);
   const [history, setHistory] = useState<number[]>([]);
@@ -121,6 +129,7 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
 
   useEffect(() => {
     let cancelled = false;
+    if(sharedPdf)return; // The owner handles replacement and destruction.
     const epoch = ++sectionEpoch.current;
     const sectionOwner = new URL(url, window.location.origin).searchParams.get("projectId");
     if (sectionPool.current && sectionPool.current.owner !== sectionOwner) { const saved = sectionPool.current; sectionPool.current = undefined; void saved.pool.destroy().finally(() => saved.worker.destroy()); }
@@ -179,7 +188,7 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
       searchEpoch.current++;
       void task.destroy().finally(() => { worker?.destroy(); frame?.remove(); });
     };
-  }, [url, readingIdentity, loadRevision]);
+  }, [url, readingIdentity, loadRevision, sharedPdf]);
 
   useEffect(() => {
     const pane = scrollRef.current; if (continuous || !pane || !active || !document) return;
@@ -218,29 +227,36 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
     }
   }, [jumpTarget?.sequence, document]);
 
+  const fitPage=continuous ? selectedPages?.[0] ?? 1 : pageNumber;
   useEffect(() => {
     if (!active || !document || !scrollRef.current) return;
-    let cancelled = false;
+    let cancelled = false, naturalWidth=0, measuredWidth=0;
     const scroll = scrollRef.current;
-    const updateFit = async () => {
-      if (cancelled || liveDocument.current !== document || !readingPaneVisible(scroll)) return;
-      try {
-        const page = await document.getPage(continuous ? selectedPages?.[0] ?? 1 : pageNumber);
-        if (cancelled || liveDocument.current !== document || !readingPaneVisible(scroll)) return;
-        const natural = page.getViewport({ scale: 1 });
-        setFitScale(comparisonTitle && !renderControls ? Math.max(.1,(scroll.clientWidth-8)/natural.width) : pdfFitScale(scroll.clientWidth, natural.width));
-      } catch (reason: unknown) {
-        if (!cancelled && liveDocument.current === document) setError(reason instanceof Error ? reason.message : String(reason));
-      }
+    const updateFit = () => {
+      if (!naturalWidth || cancelled || liveDocument.current !== document) return;
+      const width=scroll.clientWidth;
+      if(!width || width===measuredWidth || !readingPaneVisible(scroll))return;
+      measuredWidth=width;
+      setFitScale(comparisonTitle && !renderControls ? Math.max(.1,(width-8)/naturalWidth) : pdfFitScale(width,naturalWidth));
     };
-    const observer = new ResizeObserver(() => void updateFit());
+    // Measure the page once. Layout toggles can then fit the existing bitmap
+    // in the same commit, before the browser shows the narrower pane.
+    scroll.addEventListener("aw-fit-pdf",updateFit);
+    const observer = new ResizeObserver(updateFit);
     observer.observe(scroll);
-    void updateFit();
+    void document.getPage(fitPage).then(page=>{
+      if(cancelled)return;
+      naturalWidth=page.getViewport({scale:1}).width;
+      updateFit();
+    }).catch((reason:unknown)=>{
+      if(!cancelled&&liveDocument.current===document)setError(reason instanceof Error?reason.message:String(reason));
+    });
     return () => {
       cancelled = true;
+      scroll.removeEventListener("aw-fit-pdf",updateFit);
       observer.disconnect();
     };
-  }, [active, document, continuous ? 0 : pageNumber, viewportRevision, comparisonTitle, !!renderControls]);
+  }, [active, document, fitPage, comparisonTitle, !!renderControls]);
 
   const scale = fitScale * zoom;
 
@@ -339,6 +355,7 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
       return;
     }
     try {
+      const request=++referenceRequest.current;
       const explicit = typeof destination === "string" ? await document.getDestination(destination) : destination;
       if (!explicit) { setNotice("This target isn't in this PDF. Compile the full paper to include it."); return; }
       const ref = explicit[0];
@@ -347,6 +364,13 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
       const top = position?.name === "XYZ" ? explicit[3] : position?.name === "FitH" ? explicit[2] : undefined;
       if (continuous) {
         const page = await document.getPage(index + 1);
+        if(request!==referenceRequest.current||liveDocument.current!==document)return;
+        if(openReference){
+          const y=typeof top==="number"?page.getViewport({scale:1}).convertToViewportPoint(0,top)[1]:0;
+          setNotice(undefined);
+          openReference({pdf:document,url,target:{page:index+1,y,sequence:request}});
+          return;
+        }
         navigate(index + 1);
         const y = typeof top === "number" ? Math.max(0, page.getViewport({ scale: 1 }).convertToViewportPoint(0, top)[1] - 25 / scale) : 0;
         continuousNavigator.current?.(index + 1, y);
@@ -461,11 +485,16 @@ function PdfViewerView({ comparisonWarning, comparisonTitle, continuous = false,
           <summary aria-label={`Page ${pageNumber} of ${document.numPages} · open page controls`}>
             <span>{pageNumber} / {document.numPages}</span><ChevronDown size={12} aria-hidden="true" />
           </summary>
-          <div className="pdf-page-picker-controls">{pagination}</div>
+          <div className="pdf-page-picker-controls">{pagination}
+            {openReference&&<button aria-label="Open a second copy" title="Open this page alongside" onClick={event=>{
+              event.currentTarget.closest("details")!.open=false;
+              openReference({pdf:document,url,target:{page:pageNumber,sequence:++referenceRequest.current}});
+            }}><Columns2 size={14}/></button>}
+          </div>
         </details>
       </nav>}
       {notice && <p className="pdf-link-notice" role="status">{notice}</p>}
-      {continuous ? <ContinuousPdfPages darkDisplay={darkDisplay} key={url} document={document} active={active} scale={scale} scrollRef={scrollRef} navigator={continuousNavigator}
+      {continuous ? <ContinuousPdfPages retainBitmaps={!!comparisonTitle} darkDisplay={darkDisplay} key={url} document={document} active={active} scale={scale} scrollRef={scrollRef} navigator={continuousNavigator}
         pages={selectedPages?.length ? selectedPages : Array.from({ length: document.numPages }, (_, i) => i + 1)} initialPage={pageNumber}
         resume={recoveryPosition.current} recoveryKey={recoveryKey} url={url} onPage={setPageNumber}
         pageIdentity={sectionParts ? page => { const part = sectionParts[sectionPageOwner(sectionParts, page)]; return part ? { sectionId: part.nodeId, sectionPage: page - part.pageOffset } : {}; } : undefined}

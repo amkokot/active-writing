@@ -25,6 +25,8 @@ import {pdfComment,type PdfQuote,type PdfHint} from "./pdfComment";
 import {useComparisonScroll} from "./components/ComparisonPages";
 import {capture as capturePane,usePanePosition} from "./panePosition";
 import {PdfDifferences} from "./pdfDifferences";
+import {Preferences} from "./components/Preference";
+import {preferenceId,preferenceComment,type Preference} from "./comparisonPreference";
 import { ResearchCorpusMenu } from './components/ResearchCorpusMenu';
 import { PdfDownload } from "./components/PdfDownload";
 import { SourceZipDownload } from "./components/SourceZipDownload";
@@ -71,7 +73,8 @@ import { sourceSelection } from "./comparisonComments";
 import { PlainSourceEditor } from "./components/PlainSourceEditor";
 import { Outline } from "./components/Outline";
 import { defaultHandoff, initialCollapsed } from "./workspaceTools";
-import { Preview } from "./components/Preview";
+import { Preview, PdfViewer } from "./components/Preview";
+import {PdfReferenceContext,type PdfReference} from "./pdfReference";
 import { PreviewComments } from "./components/PreviewComments";
 import { previewComments } from "./previewComments";
 import { ThemeWorkspace } from "./components/ThemeWorkspace";
@@ -79,6 +82,7 @@ import { TurboBar } from "./components/TurboBar";
 import { PriorityQueue } from "./components/PriorityQueue";
 import { NotebookLink } from "./components/NotebookLink";
 import { HandoffNotice } from "./components/HandoffNotice";
+import { HelpGuide } from "./components/HelpGuide";
 import { ResearchInbox } from "./components/ResearchInbox";
 import { WorkspaceTools } from "./components/WorkspaceTools";
 import { WorkspaceFolders } from "./components/WorkspaceFolders";
@@ -114,7 +118,7 @@ import { preserveEnvironmentMarks, wrapSourceBlock, validateEnvironmentFields } 
 import type { EnvironmentFields } from "./environmentEditing";
 import type { BlockTypes } from "./environmentEditing";
 import type { QueuedPassage } from "./queueEntries";
-import { isCompileShortcut } from "./commentKeyboard";
+import { isCompileShortcut, isNewCommentShortcut } from "./commentKeyboard";
 import type { SavedCaret } from "./acknowledgedSave";
 import { finishNavigationDraft, prepareProjectNavigation, sourceFileTarget } from "./projectNavigation";
 import { checkParagraph, turboWindows, scrollTurbo, reviewed, turboPass, undoCheck } from "./turbo";
@@ -127,6 +131,7 @@ import { selectedRewriteEdits, selectionPassages, verifySelection } from "./sele
 import { rankRelevantParagraphs, themeNameFromSelection } from "./similarity";
 import { hasSavedWindowState, loadState, saveState } from "./state";
 import { saveBrowserRecovery } from "./browserRecovery";
+import { useEditorHealth } from "./useEditorHealth";
 import {useDraftRecovery} from "./useDraftRecovery";
 import { applyWindowRequest, automaticLinkedManuscript, listWindowRecoveries, resetCompanionSession, windowWorkspaceUrl } from "./windowWorkspace";
 import type { WindowPanel } from "./windowWorkspace";
@@ -307,6 +312,20 @@ export default function App() {
   const [editorLocked,setEditorLocked]=useState(false);
   const [comparing,setComparing]=useState(false);
   const [advancedCompare,setAdvancedCompare]=useState(false);
+  const comparisonComments=useRef<HTMLDialogElement>(null);
+  const [commentsAboveCompare,setCommentsAboveCompare]=useState(false);
+  function openComparisonComments(){
+    if(!reviewOpen)openReview();
+    setCommentsAboveCompare(true);
+  }
+  useLayoutEffect(()=>{
+    const panel=comparisonComments.current;
+    if(!reviewOpen||!advancedCompare)setCommentsAboveCompare(false);
+    if(!panel||!commentsAboveCompare||!advancedCompare||!reviewOpen)return;
+    panel.close();
+    panel.showModal();
+    return ()=>{panel.close();panel.open=true};
+  },[reviewOpen,advancedCompare,commentsAboveCompare]);
   const [currentChanges,setCurrentChanges]=useState<React.ContextType<typeof PdfDifferences>>(null);
   const [compareSaving,setCompareSaving]=useState(false);
   const reviewWrite=useRef(Promise.resolve());
@@ -319,17 +338,22 @@ export default function App() {
     }).catch(()=>{console.warn("Aw could not record this review checkpoint.")});
   }
   function toggleReview(){
+    if(sidePdf&&reviewOpen){setPdfReference(undefined);return}
     if(!reviewOpen)openReview();
     else window.document.querySelector<HTMLButtonElement>(".review-panel .inspector-header button[title*='Esc']")?.click();
   }
-  async function beginCompare(){
+  async function beginCompare(restoreMode?:"hidden"|"split"){
     if(comparing)return;
     setCompareSaving(true);
     try{
       flushParagraph();
       const saved=await savePaper();
       await reviewWrite.current;
-      if(saved.project.id===latestDocument.current?.project.id&&saved.project.mainFile===latestDocument.current.project.mainFile&&latestState.current.destination==="manuscript"){ panePosition.remember();if(state.previewMode==="full")showLatexLayout("split");setComparing(true); }
+      if(saved.project.id===latestDocument.current?.project.id&&saved.project.mainFile===latestDocument.current.project.mainFile&&latestState.current.destination==="manuscript"){
+        panePosition.remember();
+        if(state.previewMode==="full")showLatexLayout(restoreMode??"split");
+        setComparing(true);
+      }
     }catch(error){setToast((error as Error).message)}finally{setCompareSaving(false)}
   }
   useEffect(()=>{setComparing(false);setAdvancedCompare(false)},[document?.project.id,document?.project.mainFile,state.destination]);
@@ -436,6 +460,7 @@ export default function App() {
   const [workbenchDetailsOpen, setWorkbenchDetailsOpen] = useState(false);
   useEffect(() => { setManuscriptPromptOpen(false); setWorkbenchDetailsOpen(false); setCompileMenuOpen(false); setLatexMenuOpen(false); setDisplayMenuOpen(false); }, [document?.project.id, state.destination]);
   const [compiling, setCompiling] = useState(false);
+  const [pdfReference,setPdfReference]=useState<PdfReference>();
   const [compileResult, setCompileResult] = useState<CompileResult>();
   const forwardSyncSequence = useRef(0);
   const [forwardSyncRequest, setForwardSyncRequest] = useState<{ identity: string; paragraphId: string; sequence: number; commentId?: string }>();
@@ -721,12 +746,24 @@ export default function App() {
   const effectivePreviewMode = state.destination === "notebook" ? "hidden" : comparing ? (state.previewMode==="split"?"split":"hidden") : phoneWorkspace
     ? phoneView === "source" ? phoneContext ? "split" : "hidden" : "full"
     : inspectorOpen && !commentColumnOpen ? "hidden" : state.previewMode;
+  const referenceEnabled=chromePreferences.referencePane&&!phoneWorkspace&&state.destination==="manuscript"&&
+    previewFormat==="pdf"&&effectivePreviewMode!=="hidden"&&!advancedCompare;
+  const sidePdf=referenceEnabled&&pdfReference?.url===compileResult?.pdfUrl?pdfReference:undefined;
+  useLayoutEffect(()=>{if(!sidePdf&&pdfReference)setPdfReference(undefined)},[sidePdf,pdfReference]);
   const panePosition=usePanePosition([state.destination,document?.project.id,document?.project.mainFile].join("/"),
     (comparing?"compare":effectivePreviewMode==="full"?"read":"edit")+effectivePreviewMode,previewFormat,preambleEditing?"plain":"blocks");
   const restoredLayout=useRef(false);
+  const readingReturn=useRef<{identity:string;compare:boolean;mode:"split"|"hidden"}|undefined>(undefined);
   const linkActive=comparing?scrollLocked:editorLocked;
   const canLink=effectivePreviewMode==="split"&&(comparing||preambleEditing||(!blockWindow&&!state.turbo.enabled));
   useComparisonScroll(panePosition.stage,canLink&&!comparing&&editorLocked,"editor");
+  useLayoutEffect(()=>{
+    panePosition.stage.current?.querySelectorAll(".pdf-canvas-scroll").forEach(pane=>pane.dispatchEvent(new Event("aw-fit-pdf")));
+  },[effectivePreviewMode,comparing,inspectorOpen,reviewOpen,state.outlineCollapsed,paneSplit.share,!!sidePdf]);
+  useEditorHealth({project:document?.project.id,backend:largerRecovery.backend,browser:browserRecoveryError,
+    indexed:largerRecovery.error,source:autoSaveError,comments:workbenchStorage.error,notebook:notebookStorage.error,
+    monitor:sourceMonitor.error,refresh:sourceRefreshError,conflicts:sourcePlan?.conflicts.length??0,
+    pending:Object.keys(state.paragraphEdits).length});
   const reloadLayout=useRef(false);
   useEffect(()=>{
     if(!document||restoredLayout.current)return;
@@ -740,6 +777,10 @@ export default function App() {
       if(state.destination!=="manuscript")return;
       setEditorLocked(saved.editorLocked===true);
       setScrollLocked(saved.locked!==false);
+      if(saved.readingReturn?.identity===manuscriptBuildIdentity(document)){
+        readingReturn.current={identity:saved.readingReturn.identity,compare:saved.readingReturn.compare===true,
+          mode:saved.readingReturn.mode==="hidden"?"hidden":"split"};
+      }
       if(saved.compare&&!state.sourceSaveContinuation&&!Object.keys(state.paragraphEdits).length){
         if(saved.place?.startsWith("earlier/")&&Number.isFinite(saved.position?.fraction))
           panePosition.places.current.set(saved.place,saved.position);
@@ -756,6 +797,7 @@ export default function App() {
         const copy=revisionPane?.querySelector<HTMLElement>(".pdf-continuous-scroll,.aw-diff");
         sessionStorage.setItem("aw-tab-layout-v1",JSON.stringify({
           project:document!.project.id,file:document!.project.mainFile,
+          readingReturn:readingReturn.current,
           compare:comparing,locked:scrollLocked,editorLocked,place:earlier,position:copy?.clientHeight?capturePane(copy):earlier&&panePosition.places.current.get(earlier),
         }));
       }catch{/* Optional tab layout only. */}
@@ -763,16 +805,37 @@ export default function App() {
     window.addEventListener("pagehide",store);
     return ()=>window.removeEventListener("pagehide",store);
   },[document?.project.id,document?.project.mainFile,comparing,scrollLocked,editorLocked]);
-  const returnToReading=useRef<string|undefined>(undefined);
+  function toggleReading(){
+    if(!document||compareSaving||manuscriptBusy||switchingSource||environmentBusy)return;
+    if(effectivePreviewMode!=="full"){void selectManuscriptView("read");return;}
+    const saved=readingReturn.current;
+    if(saved?.identity!==manuscriptBuildIdentity(document)){void selectManuscriptView("split");return;}
+    if(saved.compare)void beginCompare(saved.mode);
+    else void selectManuscriptView(saved.mode==="hidden"?"source":"split");
+  }
   const toolbarKey=useStableEvent((event:KeyboardEvent)=>{
-    if(event.defaultPrevented||event.isComposing||event.repeat||event.ctrlKey||event.metaKey||event.shiftKey||repositoryOpen||phoneWorkspace)return;
+    if(event.defaultPrevented||event.isComposing||event.repeat||repositoryOpen||phoneWorkspace)return;
+    // Selection handlers consume Ctrl+M first. A caret alone opens the last thread.
+    if(isNewCommentShortcut(event)&&document&&state.destination==="manuscript"&&!window.document.querySelector('dialog[open]:not(.review-host),[aria-modal="true"],:popover-open')){
+      event.preventDefault();
+      setPdfReference(undefined);
+      if(!reviewOpen)openReview();
+      return;
+    }
+    if(event.ctrlKey||event.metaKey||event.shiftKey)return;
+    if(event.altKey&&event.key.toUpperCase()==="H"&&!window.document.querySelector('dialog[open]:not(.review-host),[aria-modal="true"]')){
+      event.preventDefault();window.document.querySelector<HTMLButtonElement>(".aw-help-trigger")?.click();return;
+    }
     const toolbar=editorToolbarRef.current;
-    if(!toolbar||window.document.querySelector('dialog[open],[aria-modal="true"],:popover-open'))return;
+    if(!toolbar||window.document.querySelector('dialog[open]:not(.review-host),[aria-modal="true"],:popover-open'))return;
     if(!event.altKey){
-      if(event.key!=="Escape"||!document||returnToReading.current!==manuscriptBuildIdentity(document)||effectivePreviewMode!=="split"||
-         reviewOpen||inspectorOpen||comparing||compileMenuOpen||latexMenuOpen||toolbarControlsOpen||pendingSelection||
-         window.document.querySelector('[role="listbox"],[role="menu"],.editor-toolbar details[open]'))return;
-      event.preventDefault();void selectManuscriptView("read");return;
+      if(event.key==="Escape"&&sidePdf&&!window.document.querySelector('[role="listbox"],[role="menu"],.editor-toolbar details[open],.workspace-tools-menu,[data-dismissible-layer="open"]')){
+        event.preventDefault();setPdfReference(undefined);return;
+      }
+      if(event.key!=="Escape"||!document||state.destination!=="manuscript"||
+         reviewOpen||inspectorOpen||mobileOutlineOpen||compileMenuOpen||latexMenuOpen||toolbarControlsOpen||pendingSelection||
+         window.document.querySelector('[role="listbox"],[role="menu"],.editor-toolbar details[open],.workspace-tools-menu,[data-dismissible-layer="open"]'))return;
+      event.preventDefault();toggleReading();return;
     }
     const key=event.key.toUpperCase();
     if(!/^[A-Z0-9]$/.test(key))return;
@@ -789,8 +852,10 @@ export default function App() {
   async function selectManuscriptView(mode:"edit"|"read"|"split"|"source"){
     try{
       if(preambleEditing&&mode==="read")await savePaper();
-      if(mode==="read"){sourceSyncSequence.current++;setForwardSyncRequest(undefined);}
-      returnToReading.current=undefined;
+      if(mode==="read"){
+        if(document&&effectivePreviewMode!=="full")readingReturn.current={identity:manuscriptBuildIdentity(document),compare:comparing,mode:effectivePreviewMode};
+        sourceSyncSequence.current++;setForwardSyncRequest(undefined);
+      }
       panePosition.remember();
       if(mode!=="split")setComparing(false);
       showLatexLayout(mode==="read"?"full":mode==="split"?"split":mode==="source"?"hidden":effectivePreviewMode==="split"?"split":"hidden");
@@ -1046,7 +1111,7 @@ export default function App() {
     let retry = false;
     setSavingPaper(true);
     const operation = (async () => {
-      const response = await fetch("/api/paperfocus/document", { method: "POST", headers: { "Content-Type": "application/json" },
+      const response = await fetch("/api/paperfocus/document", { method: "POST", signal: AbortSignal.timeout(60000), headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId: source.project.id, mainFile: source.project.mainFile, revision: draftRevision, paragraphEdits: submittedEdits, sourceRanges: currentDraft.sourceSaveContinuation?.ranges }) });
       const result = await response.json();
       if (!response.ok) {
@@ -1504,7 +1569,7 @@ export default function App() {
   }
 
   async function readCurrentSource(projectId: string) {
-    const response = await fetch(`/api/paperfocus/document?projectId=${encodeURIComponent(projectId)}`);
+    const response = await fetch(`/api/paperfocus/document?projectId=${encodeURIComponent(projectId)}`, { signal: AbortSignal.timeout(30000) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Unable to read the current source.");
     return result as ProjectDocument;
@@ -2370,7 +2435,7 @@ export default function App() {
         if (currentNode?.environment !== node.environment || !currentNode.canChangeEnvironment) throw new Error("This environment changed while saving. Choose its type again.");
         setSavingPaper(true);
         const operation = (async () => {
-          const response = await fetch("/api/paperfocus/document", { method: "POST", headers: { "Content-Type": "application/json" },
+          const response = await fetch("/api/paperfocus/document", { method: "POST", signal: AbortSignal.timeout(60000), headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ projectId: source.project.id, mainFile: source.project.mainFile, revision: source.revision, environmentChange: { nodeId: currentNode.id, environment, fields } }) });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error ?? "Unable to change this type. Your text is kept.");
@@ -2412,6 +2477,7 @@ export default function App() {
     }
   },[reviewOpen,reviewTaskId,reviewPositionKey,unsavedComments.length]);
   function openReview(task?: AttentionTask, blockId?: string) {
+    setPdfReference(undefined);
     setUnsavedComments([]);
     setReviewBlockId(blockId);
     setWritingOpen(false);
@@ -2484,6 +2550,7 @@ export default function App() {
   const pdfCommentSequence=useRef(0);
   async function commentOnPdf(quote:PdfQuote,surface:HTMLElement){
     if(!document)return;
+    setPdfReference(undefined);
     const token=++pdfCommentSequence.current;
     const dirty=()=>unsavedComments.length||window.document.querySelector('.review-panel [data-comment-dirty="true"],.comment-reply-composer');
     if(dirty()){setToast("Save or close your current comment first.");return}
@@ -2528,6 +2595,31 @@ export default function App() {
       setUnsavedComments(tasks);
     } catch (error) { setToast(error instanceof Error ? error.message : String(error)); }
   }
+  const togglePreference=useStableEvent((choice:Preference)=>{
+    const doc=latestDocument.current, view=latestState.current;
+    if(!doc||!(comparing||advancedCompare))return;
+    const existing=view.attentionTasks.find(t=>t.sourceSnapshot?.rootFile===doc.project.mainFile&&preferenceId(t)===choice.key);
+    try{
+      if(existing){
+        const clear=existing.status!=="reviewed";
+        setState(current=>resolveReviewComment(current,existing.id,clear));
+      }else{
+        if(view.attentionTasks.length>=2000)throw Error("Comment limit reached.");
+        const task=preferenceComment(doc,view.paragraphEdits,choice);
+        setState(current=>queueAttentionTask(current,task));
+      }
+      recordActivity(doc,"comments");
+    }catch(error){setToast((error as Error).message);}
+  });
+  const preferences=useMemo(()=>{
+    if(!document||!(comparing||advancedCompare))return null;
+    const selected=new Set<string>();
+    for(const t of state.attentionTasks){
+      const id=preferenceId(t);
+      if(id&&t.status!=="reviewed"&&t.sourceSnapshot?.rootFile===document.project.mainFile)selected.add(id);
+    }
+    return {selected,toggle:togglePreference};
+  },[comparing,advancedCompare,state.attentionTasks,document?.project.mainFile,document?.project.id,togglePreference]);
   function resolveComment(id: string, resolved: boolean) {
     const next = resolved ? nextCommentAfterResolve(reviewBlockId ? blockComments[reviewBlockId] ?? [] : latestState.current.attentionTasks, id, latestState.current.attentionTasks) : undefined;
     setState(current => resolveReviewComment(current, id, resolved));
@@ -3038,14 +3130,14 @@ export default function App() {
     continueUsefulWork(task);
   }
 
-  function syncToSource(paragraphId: string, paragraphOffset?: number) {
+  function syncToSource(paragraphId: string, paragraphOffset?: number, fromPdf=false) {
     if (phoneWorkspace) setPhoneView("source");
     const paragraph = document?.paragraphs.find(item => item.id === paragraphId);
     if (!paragraph) return;
     forwardSyncSequence.current++; setForwardSyncRequest(undefined);
     flushParagraph();
     setState(current => ({ ...locateSourcePassage(current, paragraph.nodeId, paragraphId, manuscriptNodes), previewMode: "split" }));
-    setJumpTarget({ nodeId: paragraph.nodeId, paragraphId, paragraphOffset: Number.isFinite(paragraphOffset) ? paragraphOffset : undefined, flash: false, sequence: ++sourceSyncSequence.current });
+    setJumpTarget({ nodeId: paragraph.nodeId, paragraphId, fromPdf, paragraphOffset: Number.isFinite(paragraphOffset) ? paragraphOffset : undefined, flash: false, sequence: ++sourceSyncSequence.current });
   }
 
   async function syncPdf(direction: "forward" | "inverse", position: { paragraphId?: string; page?: number; x?: number; y?: number }, build = compileResult, commentId?: string) {
@@ -3065,7 +3157,7 @@ export default function App() {
       // Autosave may finish during the lookup. Navigation is approximate and
       // read-only: a revision change must not silently cancel an explicit jump.
       if (!currentSource || currentSource.project.mainFile !== document.project.mainFile || currentSource.project.engine !== document.project.engine) return;
-      if (direction === "inverse") syncToSource(target.paragraphId, target.paragraphOffset);
+      if (direction === "inverse") syncToSource(target.paragraphId, target.paragraphOffset, true);
       else {
         if (compileResult.originalPages && !compileResult.originalPages.includes(target.page)) setCompileResult(current => current ? { ...current, originalPages: undefined, viewNote: "Opened the full PDF to show this passage outside the selected pages." } : current);
         setPreviewJumpTarget({ ...target, sequence, commentId });
@@ -3104,6 +3196,7 @@ export default function App() {
       const cached = automatic && mode === "focus" && !originalPages ? manuscriptBuildCache.current.read(saved, requestedScope) : undefined;
       if (cached) { setCompileResult(cached); setCompileStale(false); return cached; }
       const response = await fetch("/api/paperfocus/compile", {
+        signal: AbortSignal.timeout(180000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -3140,6 +3233,10 @@ export default function App() {
     } catch (error) {
       if (!latestDocument.current || manuscriptBuildIdentity(latestDocument.current) !== manuscriptBuildIdentity(requestedDocument)) return;
       if (mode === "focus" && !originalPages && requestedScope !== renderedCompileScope.current) return;
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        setToast("Aw stopped waiting for a response. Check the saved source and PDF before retrying.");
+        return;
+      }
       // No TeX run took place: keep the previous PDF/build record instead of
       // presenting a file conflict as a LaTeX diagnostic in the preview.
       if (error instanceof SourceSaveConflict) { setToast(error.message); return; }
@@ -3263,6 +3360,7 @@ export default function App() {
   });
 
   return (
+    <Preferences.Provider value={preferences}>
     <SyntaxEnabled.Provider value={chromePreferences.syntax!==false}>
     <PdfColors.Provider value={chromePreferences.pdfTheme==="follow" && chromePreferences.palette!=="Classic"
       ? paperColors[chromePreferences.palette][chromePreferences.theme] : undefined}>
@@ -3286,6 +3384,7 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
+          <HelpGuide/>
           <ResearchInbox key={document?.project.id ?? "workspace"} project={document?.project.id ?? "workspace"} name={document?.project.name} />
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
             recent={recentDocument?.projectId===document.project.id?recentDocument.value:undefined} followRecent={followRecent} onFollowRecent={changeFollowRecent} onRefreshRecent={refreshRecentDocument}
@@ -3324,6 +3423,7 @@ export default function App() {
                 <small>Follow both directions in one gesture. Turn off to use browser scrolling.</small>
                 <small>Also use Ctrl/⌘ + wheel or +/− inside the editor. Wraps visually; saved LaTeX line breaks are unchanged.</small>
                 <label><input type="checkbox" checked={chromePreferences.compactAwLinks} onChange={event => setChromePreferences(current => ({ ...current, compactAwLinks: event.target.checked }))} /> Fold long references</label>
+                <label><input type="checkbox" checked={chromePreferences.referencePane} onChange={event=>setChromePreferences(current=>({...current,referencePane:event.target.checked}))}/> Open PDF links beside the current page</label>
                 <label><input type="checkbox" checked={chromePreferences.commentColumn} onChange={event => setChromePreferences(current => ({ ...current, commentColumn: event.target.checked }))} /> Keep preview beside comments</label>
                 <label><input type="checkbox" checked={chromePreferences.spelling} onChange={event=>setChromePreferences(current=>({...current,spelling:event.target.checked}))}/> Spellcheck prose</label>
                 <small>Uses your browser's spelling dictionary. Saved math, commands and reference keys are excluded; mathematical correctness is not checked.</small>
@@ -3393,7 +3493,7 @@ export default function App() {
         onClose={() => setSourcePanelOpen(false)} onCheck={() => void checkSourceFiles()} onRefresh={() => void refreshSourceFiles()}
         onCopy={(text) => void navigator.clipboard.writeText(text).then(() => setToast("Draft text copied. Paste into the passage you choose.")).catch(() => setToast("Clipboard unavailable. Select and copy the draft text manually."))} />}
 
-      <div className={`workspace ${!chromePreferences.sidebarPinned ? "compact-sidebar" : ""} ${inspectorOpen ? "has-inspector" : ""} ${referenceRequest ? "has-reference-reader" : ""} ${(state.destination === "notebook" ? !state.notebookIndexVisible : state.outlineCollapsed) ? "no-outline" : ""}`}>
+      <div className={`workspace ${!chromePreferences.sidebarPinned ? "compact-sidebar" : ""} ${inspectorOpen&&!sidePdf ? "has-inspector" : ""} ${referenceRequest ? "has-reference-reader" : ""} ${(state.destination === "notebook" ? !state.notebookIndexVisible : state.outlineCollapsed) ? "no-outline" : ""}`}>
         {mobileOutlineOpen && (
           <button
             className="mobile-outline-backdrop"
@@ -3422,7 +3522,7 @@ export default function App() {
               aria-label="Search paper"
               placeholder="Section or text" title="Jump to 2, A, A.1 or a heading"
               onKeyDown={e=>{
-                if(e.key==="Escape"){setSearchQuery("");e.currentTarget.blur();}
+                if(e.key==="Escape"){e.preventDefault();setSearchQuery("");e.currentTarget.blur();}
                 if(e.key==="Enter"&&!e.nativeEvent.isComposing&&sectionHits.length){
                   e.preventDefault();selectOutline(sectionHits[0].id);setSearchQuery("");e.currentTarget.blur();
                 }
@@ -3527,8 +3627,8 @@ export default function App() {
                 }
               }}><ChevronDown size={13}/></button>}
               {canLink&&<button aria-keyshortcuts="Alt+5" className="reference-toolbar-button revision-lock" aria-label="Lock scrolling" aria-pressed={linkActive} title={(linkActive?"Unlock scrolling":"Scroll both panes together")+" · Alt+5"} onClick={()=>comparing?setScrollLocked(value=>!value):setEditorLocked(value=>!value)}>{linkActive?<Link2 size={16}/>:<Unlink size={16}/>}</button>}
-              <button aria-keyshortcuts="Alt+1" className="reference-toolbar-button split-layout" aria-label="Manuscript view" title={(effectivePreviewMode==="split"?"Preview only":"Split view")+" · Alt+1"} aria-pressed={effectivePreviewMode==="split"} disabled={!document||compareSaving} onClick={()=>void selectManuscriptView(effectivePreviewMode==="split"?"read":"split")}><Columns2 size={14}/></button>
-              <button aria-keyshortcuts="Alt+4" className="reference-toolbar-button toolbar-comments" aria-label="Comments" title="Comments and replies · Ctrl+M to add · Alt+4" aria-pressed={reviewOpen} disabled={!document} onClick={toggleReview}><MessageSquareText size={15}/>{<small>{openTasks.filter(t=>t.review?.kind==="comment"&&!t.review.replyTo).length||""}</small>}</button>
+              <button aria-keyshortcuts="Alt+1" className="reference-toolbar-button split-layout" aria-label="Manuscript view" title={(effectivePreviewMode==="split"?"Preview only":"Split view")+" · Alt+1 · Esc toggles full preview"} aria-pressed={effectivePreviewMode==="split"} disabled={!document||compareSaving} onClick={()=>effectivePreviewMode==="hidden"?void selectManuscriptView("split"):toggleReading()}><Columns2 size={14}/></button>
+              <button aria-keyshortcuts="Alt+4" className="reference-toolbar-button toolbar-comments" aria-label="Comments" title="Ctrl+M opens comments or comments on selected text · Alt+4 toggles" aria-pressed={reviewOpen&&!sidePdf} disabled={!document} onClick={toggleReview}><MessageSquareText size={15}/>{<small>{openTasks.filter(t=>t.review?.kind==="comment"&&!t.review.replyTo).length||""}</small>}</button>
               <button aria-keyshortcuts="Alt+6" className="reference-toolbar-button source-preview-button" aria-label="Show source in preview" title="Show the current source passage in the PDF or rendered text · Alt+6" disabled={!document || !state.activeParagraphId || compiling} onClick={() => {
                 const paragraphId = pendingSelection?.paragraphId ?? sourcePositionReader.current?.()?.paragraphId ?? state.activeParagraphId;
                 if (paragraphId) syncToPreview(paragraphId);
@@ -3660,7 +3760,7 @@ export default function App() {
               if(pdf)void commentOnPdf(pdf.quote,pdf.surface);else addReviewComment();
             }} onReview={() => openReview()}
             onMore={() => setToolbarControlsOpen(open => !open)} context={phoneContext} onContext={()=>setPhoneContext(value=>!value)} contextSize={phoneContextSize} onContextSize={setPhoneContextSize} onCompile={()=>void compileCurrent()} compiling={compiling} zoom={phoneZoom} onZoom={setPhoneZoom} />}
-          <DirectPan.Provider value={!chromePreferences.nativePan}><PanePinch.Provider value={!chromePreferences.browserPinch}><EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div ref={panePosition.stage} className={`editor-stage preview-${effectivePreviewMode}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
+          <DirectPan.Provider value={!chromePreferences.nativePan}><PanePinch.Provider value={!chromePreferences.browserPinch}><EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div ref={panePosition.stage} className={`editor-stage preview-${effectivePreviewMode}${sidePdf?" with-reference":""}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
           {document&&state.destination==="manuscript"&&!advancedCompare&&(comparing||previewFormat==="pdf")&&
             <PdfCommentAction root={panePosition.stage} onComment={commentOnPdf}/>}
           {effectivePreviewMode !== "full" && (
@@ -3889,13 +3989,12 @@ export default function App() {
               const text = window.getSelection()?.toString() ?? "", source = state.paragraphEdits[paragraph.id] ?? paragraph.text, start = text ? source.indexOf(text) : -1;
               setPendingSelection(start >= 0 && source.indexOf(text, start + 1) < 0 ? { paragraphId: paragraph.id, nodeId: paragraph.nodeId, start, end: start + text.length, text, x: event.clientX, y: event.clientY } : undefined);
             }}>
-              <PdfDifferences.Provider value={comparing?currentChanges:null}><PreviewComments.Provider value={commentDisplay}><Preview
+              <PdfReferenceContext.Provider value={referenceEnabled?setPdfReference:undefined}><PdfDifferences.Provider value={comparing?currentChanges:null}><PreviewComments.Provider value={commentDisplay}><Preview
                 figureProject={document}
                 sectionNavigation={sectionNavigation}
                 recoveryIdentity={document ? { key: `preview:${document.project.id}:${document.project.mainFile}:${state.lens}:${state.focusedNodeId ?? "all"}`, revision: document.revision } : undefined}
                 jumpTarget={previewJumpTarget} onSyncToSource={id=>{setComparing(false);syncToSource(id)}} onPdfSourcePosition={(page, x, y) => {
                   if(document&&effectivePreviewMode==="full"&&!phoneWorkspace){
-                    returnToReading.current=manuscriptBuildIdentity(document);
                     showLatexLayout("split");
                   }
                   setComparing(false);void syncPdf("inverse", { page, x, y });}}
@@ -3915,22 +4014,36 @@ export default function App() {
                 theme={activeTheme}
                 compileResult={compileResult ? { ...compileResult, stale: Boolean(compileResult.stale || Object.keys(state.paragraphEdits).length || (compileResult.sourceRevision && compileResult.sourceRevision !== document?.revision)) } : undefined}
                 compiling={compiling}
-              /></PreviewComments.Provider></PdfDifferences.Provider>
+              /></PreviewComments.Provider></PdfDifferences.Provider></PdfReferenceContext.Provider>
             </div>
           )}
+          {sidePdf&&<section className="pdf-reference-pane" aria-label="PDF reference">
+            <button type="button" className="close-pdf-reference" aria-label="Close reference" title="Close reference (Esc)" onClick={()=>setPdfReference(undefined)}><X size={15}/></button>
+            <Suspense fallback={toolLoading}><PreviewComments.Provider value={commentDisplay}>
+              <PdfViewer continuous sharedPdf={sidePdf.pdf} key={sidePdf.pdf.loadingTask?.docId??sidePdf.url}
+                url={sidePdf.url} darkDisplay={darkPdf} readingIdentity="reference-pane"
+                initialPage={sidePdf.target.page} jumpTarget={sidePdf.target} renderControls={()=>null}
+                unavailableDestinations={compileResult?.unavailablePdfDestinations}
+                onSourcePosition={(page,x,y)=>{
+                  if(effectivePreviewMode==="full")showLatexLayout("split");
+                  setComparing(false);void syncPdf("inverse",{page,x,y});
+                }}/>
+            </PreviewComments.Provider></Suspense>
+          </section>}
           </div></EditorAssist></PanePinch.Provider></DirectPan.Provider>
         </main>
 
-        {advancedCompare&&document&&<SourceCompare darkPdf={darkPdf} key={document.project.id+document.project.mainFile} paper={document} projectId={document.project.id} initial={document.project.mainFile}
-          prepare={()=>savePaper()} onSaved={acceptPlainSave} close={()=>setAdvancedCompare(false)}
+        {advancedCompare&&document&&<SourceCompare onOpenComments={openComparisonComments} darkPdf={darkPdf} key={document.project.id+document.project.mainFile} paper={document} projectId={document.project.id} initial={document.project.mainFile}
+          prepare={()=>savePaper()} onSaved={acceptPlainSave} close={()=>setAdvancedCompare(false)} notice={toast}
           onComment={(tasks,body)=>{
             if(tasks.length+latestState.current.attentionTasks.length>2000)throw Error("Too many linked passages. Select a smaller range.");
             setState(current=>tasks.reduce((saved,task)=>editReviewComment(queueAttentionTask(saved,task),task.id,body),current));
             recordActivity(latestDocument.current,"comments");
           }}/>}
         {(writingOpen || reviewOpen || activeRewrite || activeHandoff || latexAssistantOpen || referenceRequest || replyTask) && (
-          <aside className="inspector-pane">
-            {reviewOpen && document && <Suspense fallback={toolLoading}><ReviewPanel key={document.project.id} document={document} unsaved={unsavedComments.some(task => task.id === reviewTaskId)} tasks={[...state.attentionTasks, ...unsavedComments]} edits={state.paragraphEdits} selectedId={reviewTaskId} instructions={state.handoffDrafts ?? {}} busy={savingHandoff} protectedText={!reviewEditing} onProtect={protect => setReviewEditing(!protect)}
+          <aside className="inspector-pane" inert={!!sidePdf} style={sidePdf?{display:"none"}:undefined}>
+            {reviewOpen && document && <dialog open ref={comparisonComments} className="review-host" aria-label="Comments" onCancel={e=>{e.preventDefault();setUnsavedComments([]);setReviewOpen(false)}}>
+              <Suspense fallback={toolLoading}><ReviewPanel key={document.project.id} document={document} unsaved={unsavedComments.some(task => task.id === reviewTaskId)} tasks={[...state.attentionTasks, ...unsavedComments]} edits={state.paragraphEdits} selectedId={reviewTaskId} instructions={state.handoffDrafts ?? {}} busy={savingHandoff} protectedText={!reviewEditing} onProtect={protect => setReviewEditing(!protect)}
               blockComments={reviewBlockId ? blockComments[reviewBlockId] ?? [] : undefined} onAllComments={() => setReviewBlockId(undefined)} onOutsideComment={task => openReview(task)}
               onReply={replyToComment}
               onClose={() => { setUnsavedComments([]); setReviewOpen(false); }} onSelect={task => openReview(task, reviewBlockId)} onJump={jumpToComment} onAdd={() => {setComparing(false);addReviewComment()}} onResolveMany={ids=>{
@@ -3947,7 +4060,7 @@ export default function App() {
               onAsk={task => {setComparing(false);useReviewTool(task, false)}} onRewrite={task => {setComparing(false);useReviewTool(task, true)}}
               onInstructions={(mode, instruction) => setState(current => ({ ...current, handoffDrafts: { ...current.handoffDrafts, [`review:${mode}`]: { ...defaultHandoff("codex", true), instruction } } }))}
               onExport={prepareReview} onSavePacket={saveReviewPacket} onImport={(id, reply) => { importPastedReply(id, reply, document.project.id); }}
-              onDraftReply={(id, replyDraft) => setState(current => ({ ...current, attentionTasks: current.attentionTasks.map(t => t.id === id ? { ...t, replyDraft, error: undefined } : t) }))} onArchive={dismissTask} /></Suspense>}
+              onDraftReply={(id, replyDraft) => setState(current => ({ ...current, attentionTasks: current.attentionTasks.map(t => t.id === id ? { ...t, replyDraft, error: undefined } : t) }))} onArchive={dismissTask} /></Suspense></dialog>}
             {writingOpen && document && <Suspense fallback={toolLoading}><WritingPanel key={document.project.id} tasks={state.attentionTasks} document={document} edits={state.paragraphEdits} selectedId={writingTaskId} instruction={state.handoffDrafts?.writing?.instruction ?? ""} theme={activeTheme} busy={savingHandoff || savingPaper || manuscriptBusy}
               onClose={() => setWritingOpen(false)} onSelect={returnToTask} onInstruction={instruction => setState(current => ({ ...current, handoffDrafts: { ...current.handoffDrafts, writing: { ...defaultHandoff("codex", true), instruction } } }))}
 onPrepare={prepareWriting} onFullNote={instruction => askInManuscript(true, undefined, `${manuscriptPurpose(document.project) === "overview" ? `Write a short collaborator overview (a few paragraphs or about a page), explaining the aim, main idea, current status and next step. Link to ${document.project.manuscriptOverviewTargets?.[document.project.mainFile] ?? "the main manuscript (ask which root if unspecified)"} for details. Do not turn this into a full research note. This request permits writing ${document.project.mainFile} only; preserve human work and locks.\n\n${instruction}` : `Write a full informative research note in ${document.project.mainFile}, not a publication draft. Use as much explanation and derivation as useful, preserve existing human work and wording locks, and link evidence to the notebook. This request permits writing this notes manuscript only.\n\n${instruction}`}`)} onImport={(id, reply) => { importPastedReply(id, reply, document.project.id); }} onReplyDraft={(id, replyDraft) => setState(current => ({ ...current, attentionTasks: current.attentionTasks.map(t => t.id === id ? { ...t, replyDraft } : t) }))}
@@ -4046,5 +4159,6 @@ onPrepare={prepareWriting} onFullNote={instruction => askInManuscript(true, unde
     </div>
     </PdfColors.Provider>
     </SyntaxEnabled.Provider>
+    </Preferences.Provider>
   );
 }

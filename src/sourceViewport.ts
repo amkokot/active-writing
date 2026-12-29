@@ -17,7 +17,15 @@ export interface SourceViewportPosition {
   paragraphId: string;
   viewportOffset: number;
 }
+// Keep a visible target still. For a distant jump leave context on both sides.
+export function revealSourceLine(top:number,line:number,height:number){
+  if(line>=top && line+24<=top+height)return top;
+  const margin=Math.min(140,height*.22);
+  return Math.max(0,line<top?line-margin:line-height+margin);
+}
+
 export interface SourceJumpTarget {
+  fromPdf?: boolean;
   nodeId: string;
   paragraphId?: string;
   sequence: number;

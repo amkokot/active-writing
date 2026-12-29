@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { AppState, NotebookStore } from "./types";
 import { receiveNotebook, notebookSync } from "./notebookSync";
 import { createJsonSnapshotter, snapshotRequest } from "./jsonSnapshot";
+import { readPollBody } from "./readPollBody";
 import { useSharedStorePoll } from "./useSharedStorePoll";
 import { announceSaved } from "./windowMessages";
 
@@ -75,13 +76,12 @@ export function useNotebookPersistence(projectId: string | undefined, state: App
   const ready = phase.projectId === projectId && phase.ready;
   useSharedStorePoll(projectId, "notebook", ready, async () => {
     if (!projectId || inFlight.current || phase.saving || phase.error) return;
-    const run = generation.current;
-    const response = await fetch(`/api/paperfocus/notebook?projectId=${encodeURIComponent(projectId)}`, { headers: pollEtag.current ? { "If-None-Match": pollEtag.current } : {} });
-    if (generation.current !== run || currentProject.current !== projectId || inFlight.current) return;
-    if (response.status === 304) return;
-    if (!response.ok) throw new Error("Notebook checking is temporarily unavailable.");
-    const remote = await response.json() as NotebookStore;
-    if (generation.current !== run || currentProject.current !== projectId || inFlight.current) return;
+    const run = generation.current, expected = revision.current;
+    const valid = () => generation.current === run && currentProject.current === projectId &&
+      !inFlight.current && revision.current === expected;
+    const response = await fetch(`/api/paperfocus/notebook?projectId=${encodeURIComponent(projectId)}`, { signal: AbortSignal.timeout(20000), headers: pollEtag.current ? { "If-None-Match": pollEtag.current } : {} });
+    const remote = await readPollBody<NotebookStore>(response, valid);
+    if (!remote || !valid()) return;
     pollEtag.current = response.headers.get("ETag") ?? undefined;
     const entries = JSON.stringify(remote.entries);
     if (remote.revision === revision.current && entries === saved.current) return;

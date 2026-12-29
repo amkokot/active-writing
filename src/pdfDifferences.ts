@@ -1,12 +1,12 @@
 import {passageWords,type lineDiff} from "./lineDiff.ts";
 import {comparisonText} from "./comparisonMath.ts";
 import {createContext} from "react";
-export const PdfDifferences=createContext<{name:string;match:(page:string,withRows?:boolean)=>number[][]}|null>(null);
+export const PdfDifferences=createContext<{name:string;match:(page:string,withRows?:boolean,columns?:boolean)=>number[][];diff?:ReturnType<typeof lineDiff>;file?:string}|null>(null);
 
 // Match unique surrounding prose across PDF spans, ligatures and line breaks.
 // Common phrases get a longer context before any occurrence is highlighted.
 export function differenceIndex(diff:ReturnType<typeof lineDiff>){
- const sides=[0,1].map(()=>({text:"",changed:[] as Array<{start:number;end:number;row:number;math:boolean}>}));
+ const sides=[0,1].map(()=>({text:"",changed:[] as Array<{start:number;end:number;row:number;math:boolean;column:number}>}));
  const words=passageWords(diff,true);
  const stacked=[new Map<number,number>(),new Map<number,number>()];
  for(const [k,side] of sides.entries()){
@@ -19,7 +19,7 @@ export function differenceIndex(diff:ReturnType<typeof lineDiff>){
      const start=side.text.length;
      side.text+=comparisonText(word.value);
      if(word.changed){
-       const token={start,end:side.text.length,row:word.row,math:word.math};
+       const token={start,end:side.text.length,row:word.row,math:word.math,column:word.start};
        for(let p=start;p<token.end;p++)side.changed[p]=token;
      }
    }
@@ -62,7 +62,7 @@ export function differenceIndex(diff:ReturnType<typeof lineDiff>){
    }
    const rows=new Set<number>();
    for(const token of changed)if(token)rows.add(token.row);
-   return Object.assign((page:string,withRows=false)=>{
+   return Object.assign((page:string,withRows=false,columns=false)=>{
      if(!indices.length&&!alternatives.size)return [];
      const offsets:number[]=[],flat=comparisonText(page,offsets),paint=new Uint32Array(flat.length);
      const located=new Set<number>();
@@ -80,7 +80,7 @@ export function differenceIndex(diff:ReturnType<typeof lineDiff>){
          if(!token||located.has(token.start)||paint[p+n]||width<14&&!token.math)continue;
          const from=p+token.start-start,to=p+token.end-start;
          if(from>=0&&to<=flat.length&&flat.slice(from,to)===text.slice(token.start,token.end)){
-           paint.fill(token.row+1,from,to);
+           paint.fill((columns?token.start:token.row)+1,from,to);
            located.add(token.start);
          }
        }
@@ -97,7 +97,7 @@ export function differenceIndex(diff:ReturnType<typeof lineDiff>){
        if(hit<0)continue;
        for(const j of [0,1]){
          const token=changed[pair.at+j];
-         if(token&&!located.has(token.start))paint[hit+pair.position+1-j]=token.row+1;
+         if(token&&!located.has(token.start))paint[hit+pair.position+1-j]=(columns?token.start:token.row)+1;
        }
      }
      const spans:number[][]=[];
@@ -105,7 +105,10 @@ export function differenceIndex(diff:ReturnType<typeof lineDiff>){
        const start=offsets[i];
        while(paint[i+1]===paint[i]&&offsets[i+1]-offsets[i]<5)i++;
        spans.push([start,offsets[i]+(page.codePointAt(offsets[i])!>65535?2:1)]);
-       if(withRows)spans.at(-1)!.push(paint[i]-1);
+       if(columns){
+         const token=changed[paint[i]-1];
+         spans.at(-1)!.push(token.row,token.column);
+       }else if(withRows)spans.at(-1)!.push(paint[i]-1);
      }
      return spans;
    },{rows});

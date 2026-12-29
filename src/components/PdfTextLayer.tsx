@@ -4,6 +4,8 @@ import type {pdfWorkQueue} from '../pdfViewport';
 import {usePdfComments} from './PreviewComments';
 
 import {PdfDifferences} from "../pdfDifferences";
+import {preferenceAt,type Preference} from "../comparisonPreference";
+import {usePreferenceClick} from "./Preference";
 
 /** Native, selectable text aligned with the same CSS-pixel viewport as the canvas. */
 export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, scale, onSourcePosition, work }: {
@@ -16,6 +18,7 @@ export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, sca
   const [ready,setReady] = useState<{document:PDFDocumentProxy;pageNumber:number;scale:number}>();
   usePdfComments(containerRef,pageNumber,scale,ready?.document===document && ready.pageNumber===pageNumber && ready.scale===scale);
   const changes=useContext(PdfDifferences);
+  const {context,click,cancel}=usePreferenceClick();
   useEffect(()=>{
     const host=containerRef.current;
     if(!changes||!host||ready?.document!==document||ready.pageNumber!==pageNumber||ready.scale!==scale||typeof Highlight==="undefined"||!CSS.highlights)return;
@@ -30,18 +33,37 @@ export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, sca
     // Keep edits visible inside saved comments, below the active comment.
     group.priority=2;
     CSS.highlights.set(changes.name,group);
-    const ranges:Range[]=[];
+    const strongName=changes.name+"-preferred";
+    const strong=CSS.highlights.get(strongName)??new Highlight();
+    strong.priority=4;
+    CSS.highlights.set(strongName,strong);
+    const ranges:{range:Range;choice?:Preference}[]=[];
     let pos=0;
-    for(const [a,b] of changes.match(text)){
+    const interactive=!!(context&&changes.diff&&changes.file);
+    for(const [a,b,row,column] of changes.match(text,true,interactive)){
       while(runs[pos+1]?.start<=a)pos++;
       const range=window.document.createRange();
       range.setStart(runs[pos].node,a-runs[pos].start);
       while(runs[pos+1]?.start<b)pos++;
       range.setEnd(runs[pos].node,b-runs[pos].start);
-      group.add(range);ranges.push(range);
+      const choice=interactive?preferenceAt(changes.diff!,changes.name==="aw-added"?1:0,changes.file!,row,column):undefined;
+      (choice&&context?.selected.has(choice.key)?strong:group).add(range);
+      ranges.push({range,choice});
     }
-    return ()=>{for(const r of ranges)group.delete(r);};
-  },[changes,ready,document,pageNumber,scale]);
+    function choose(event:MouseEvent){
+      cancel();
+      if(event.detail!==1||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.defaultPrevented||
+        !window.getSelection()?.isCollapsed)return;
+      const hit=ranges.find(({range,choice})=>choice&&Array.from(range.getClientRects()).some(r=>
+        event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom));
+      if(hit?.choice)click(hit.choice);
+    }
+    if(interactive&&ranges.length){
+      host.addEventListener("click",choose);
+      host.addEventListener("dblclick",cancel);
+    }
+    return ()=>{host.removeEventListener("click",choose);host.removeEventListener("dblclick",cancel);for(const {range} of ranges){group.delete(range);strong.delete(range);}};
+  },[changes,ready,document,pageNumber,scale,context]);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;

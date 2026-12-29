@@ -2,7 +2,8 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {capture,restore,previewSelector,type Place} from "../panePosition";
 import {ChevronDown,ChevronUp,Settings2} from "lucide-react";
 import {markedLine} from "./MarkedLine";
-import {lineDiff,sourceMarks} from "../lineDiff";
+import {lineDiff} from "../lineDiff";
+import {preferenceMarks} from "../comparisonPreference";
 import {differenceIndex,PdfDifferences} from "../pdfDifferences";
 import {changeReaders} from "../pdfChangeNavigation";
 import {ComparisonPdf,useComparisonCache,useComparisonScroll} from "./ComparisonPages";
@@ -48,9 +49,20 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
     return r.json();
   }
   useEffect(()=>{
-    if(!active||advanced){setPair(undefined);setKey("");return;}
+    // A quick trip to the editor should not destroy the parsed PDF and canvases.
+    // Revalidate the list and both digests on return, even on a warm switch.
+    if(!active){
+      if(!key&&!history)return;
+      const release=setTimeout(()=>{
+        setPair(undefined);setHistory(undefined);setKey("");
+        for(const pdf of cache.values())void pdf.then(v=>URL.revokeObjectURL(v.url),()=>{});
+        cache.clear();
+      },90000);
+      return ()=>clearTimeout(release);
+    }
+    if(advanced){setPair(undefined);setKey("");return;}
     const ctrl=new AbortController(),signal=ctrl.signal;
-    setError("");setHistory(undefined);setKey("");setNotice("");
+    setError("");setNotice("");
     async function load(){
       const read=()=>get<History>("list",signal);
       function install(h:History){
@@ -80,30 +92,32 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
     return ()=>ctrl.abort();
   },[active,projectId,file,retry,advanced]);
   useEffect(()=>{
-    if(!active||!key)return;
+    if(!active||!key||advanced)return;
     const ctrl=new AbortController(),signal=ctrl.signal;
     void Promise.all([get<Copy>(key,signal),get<Copy>("current",signal)]).then(([before,current])=>{
-      if(!signal.aborted)setPair({before,current,key,revision});
+      if(!signal.aborted)setPair(old=>old?.key===key&&old.revision===revision&&
+        old.before.digest===before.digest&&old.current.digest===current.digest?old:{before,current,key,revision});
     }).catch(e=>{if(!signal.aborted)setError(e.message)});
     return ()=>ctrl.abort();
-  },[active,projectId,file,key,revision]);
-  const ready=active&&pair?.key===key&&pair.revision===revision?pair:undefined;
+  },[active,projectId,file,key,revision,retry,advanced]);
+  const ready=pair?.key===key&&pair.revision===revision?pair:undefined;
   const changes=useMemo(()=>{
     if(!ready)return;
     const diff=lineDiff(ready.before.source,ready.current.source);
     const [left,right]=differenceIndex(diff);
     const rows=[...new Set([...left.rows,...right.rows])].sort((a,b)=>a-b);
-    return {diff,rows,old:{name:"aw-removed",match:left},now:{name:"aw-added",match:right}};
-  },[ready]);
+    return {diff,rows,old:{name:"aw-removed",match:left,diff,file},now:{name:"aw-added",match:right,diff,file}};
+  },[ready,file]);
   useEffect(()=>{
+    if(!active)return;
     onChanges(changes?.now??null);setIndex(-1);setFinding(false);
     return ()=>{selection.current++;onChanges(null)};
-  },[changes,onChanges]);
-  const marks=useMemo(()=>changes&&!showPdf?sourceMarks(changes.diff)[0]:undefined,[changes,showPdf]);
-  useComparisonScroll(root,!!changes&&locked&&split,true);
+  },[active,changes,onChanges]);
+  const marks=useMemo(()=>changes&&!showPdf?preferenceMarks(changes.diff)[0]:undefined,[changes,showPdf]);
+  useComparisonScroll(root,active&&!!changes&&locked&&split,true);
   useLayoutEffect(()=>{
     const pane=root.current,stage=pane?.parentElement;
-    if(!pane||!stage||!changes)return;
+    if(!active||!pane||!stage||!changes)return;
     const saved=positions.get(positionKey);
     function align(){
       const a=pane!.querySelector<HTMLElement>(".pdf-continuous-scroll,.aw-diff");
@@ -117,7 +131,7 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
     const observer=new MutationObserver(align);
     observer.observe(stage,{childList:true,subtree:true});align();
     return ()=>observer.disconnect();
-  },[changes,showPdf,key,positions,previewKey]);
+  },[active,changes,showPdf,key,positions,previewKey]);
   async function mark(name:string){
     if(!name.trim()||saving)return;
     setSaving(true);
@@ -159,8 +173,8 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
       setNotice("No matching PDF text. Try source.");
     }catch{setNotice("Couldn’t locate change.")}finally{if(token===selection.current)setFinding(false)}
   }
-  if(!active)return null;
-  return <div ref={root} className="revision-pane" role="region" aria-label="Previous version" data-place={positionKey}
+  if(!active&&(!showPdf||!ready||!changes))return null;
+  return <div ref={root} inert={!active} style={active?undefined:{display:"none"}} className="revision-pane" role="region" aria-label="Previous version" data-place={positionKey}
     onScrollCapture={event=>{
       const el=event.target as HTMLElement;
       if(el.matches(".pdf-continuous-scroll,.aw-diff")&&el.clientHeight&&el.scrollHeight>el.clientHeight)positions.set(positionKey,capture(el));
@@ -178,7 +192,7 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
           {v.edits!==undefined?` · ${v.edits} saves, ${v.comments} comments, ${v.replies} replies`:choices.counts.has(v.key)?` · near ${choices.counts.get(v.key)} comments (estimate)`:""}</option>)}</optgroup>)}
       </select>
       <button title="Save the current manuscript before a writing pass" aria-expanded={marking} onClick={()=>setMarking(!marking)}>Mark start</button>
-      <button onClick={()=>setSource(showPdf)} title="Switch the earlier copy between PDF and LaTeX">{showPdf?"TeX":"PDF"}</button>
+      <button onClick={()=>{if(resumedPlace.current)resumedPlace.current="earlier/"+key+(showPdf?"/tex":"/pdf");setSource(showPdf)}} title="Switch the earlier copy between PDF and LaTeX">{showPdf?"TeX":"PDF"}</button>
       
       <button aria-label="Previous change" disabled={!changes?.rows.length||finding} onClick={()=>void move(-1)} title="Previous change"><ChevronUp size={14}/></button>
       <button aria-label="Next change" disabled={!changes?.rows.length||finding} onClick={()=>void move(1)} title="Next change"><ChevronDown size={14}/></button>
@@ -193,9 +207,9 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
     {error?<p role="alert">{error} <button onClick={()=>setRetry(r=>r+1)}>Retry</button></p>:!history||key&&!ready?<p>Loading revision…</p>:
       !key?<p>Mark a starting point before the next edit, or <button onClick={onAdvanced}>import an original</button>.</p>:
       ready&&changes&&<div className="revision-copy" onDoubleClick={e=>{if(!(e.target as Element).closest("button,input,select"))onEdit()}}>
-        {showPdf?<PdfDifferences.Provider value={changes.old}><ComparisonPdf darkPdf={darkPdf} controlsTarget={pdfTools} key={key} title="Earlier version" cache={cache} request={{projectId,file,key,digest:ready.before.digest}}/></PdfDifferences.Provider>:
+        {showPdf?<PdfDifferences.Provider value={changes.old}><ComparisonPdf active={active} darkPdf={darkPdf} controlsTarget={pdfTools} key={key} title="Earlier version" cache={cache} request={{projectId,file,key,digest:ready.before.digest}}/></PdfDifferences.Provider>:
           <div className="aw-diff" tabIndex={0}>{changes.diff.rows.map(([a,b],row)=><div key={row} data-row={row} className={a===null||b===null||changes.diff.a[a]!==changes.diff.b[b]?"changed":""}>
-            <div className={a===null?"absent":""}><small>{a===null?"+":a+1}</small><span>{a===null?"":markedLine(changes.diff.a[a],marks?.get(row))}</span></div>
+            <div className={a===null?"absent":""}><small>{a===null?"+":a+1}</small><span>{a===null?"":markedLine(changes.diff.a[a],marks?.get(row),changes.diff,0,file,row)}</span></div>
           </div>)}</div>}
       </div>}
   </div>
