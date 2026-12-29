@@ -7,7 +7,7 @@ import {filterReviewThreads} from "../review";
 import {SlidersHorizontal} from "lucide-react";
 import {CommentSharing} from "./CommentSharing";
 import type { AttentionTask, ProjectDocument, HandoffDraft, ReviewComment } from "../types";
-import { reviewComments, reviewCommentQueue, reviewCommentTitle, defaultReviewInstructions, reviewCommentTarget, reviewCommentJumpLocation, adjacentReviewComment, nextCommentOutsideBlock } from "../review";
+import { reviewThreadSelection, reviewCommentQueue, reviewCommentTitle, defaultReviewInstructions, reviewCommentTarget, reviewCommentJumpLocation, adjacentReviewComment, nextCommentOutsideBlock } from "../review";
 import { checkTaskSource } from "../taskSource";
 import { LazyDisclosure } from "../lazyDisclosure";
 
@@ -19,7 +19,7 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
   onOutsideComment: (task: AttentionTask) => void;
   tasks: AttentionTask[]; document: ProjectDocument; edits: Record<string, string>; selectedId?: string; instructions: Record<string, HandoffDraft>; busy: boolean;
   protectedText: boolean; onProtect: (protect: boolean) => void;
-  onClose: () => void; onSelect: (task: AttentionTask) => void; onJump: (task: AttentionTask) => void; onAdd: () => void; onEdit: (id: string, body: string) => void; onResolve: (id: string, resolved: boolean) => void;
+  onClose: () => void; onSelect: (task: AttentionTask) => void; onJump: (task: AttentionTask) => void; onAdd: () => void; onEdit: (id: string, body: string) => void; onResolve: (id: string, resolved: boolean, panel: {next?: AttentionTask}) => void;
   onAsk: (task: AttentionTask) => void; onRewrite: (task: AttentionTask) => void; onInstructions: (mode: "human" | "ai", text: string) => void;
   onExport: (mode: "human" | "ai", scope: "paragraph" | "section" | "paper", route: "codex" | "chatgpt", instructions: string) => Promise<void>;
   onImport: (id: string, reply: string) => void; onArchive: (id: string) => void;
@@ -51,18 +51,21 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
   const filtered=!!(section||kind);
   const matches=filterReviewThreads(tasks,document,section,kind);
   const navigationTasks = blockComments ?? matches;
-  const outsideComment = blockComments && nextCommentOutsideBlock(tasks, blockComments, selectedId);
-  const open = reviewCommentQueue(navigationTasks), resolved = reviewComments(matches, true).filter(task => task.review?.kind === "comment" && !task.review.replyTo);
+  const { root, open, resolved, next, closed } = reviewThreadSelection(matches, selectedId, blockComments);
+  const outsideComment = blockComments && nextCommentOutsideBlock(tasks, blockComments, root?.id);
   const selection=JSON.stringify(navigationTasks.filter(t=>t.review?.kind==="comment").map(t=>[t.id,t.updatedAt,t.status]));
   function changeFilter(place:string,type:string){
     if(panel.current?.querySelector('[data-comment-dirty="true"]')){setNotice("Save your comment changes before filtering.");return}
     setSection(place);setKind(type);setConfirm(undefined);
     const list=reviewCommentQueue(filterReviewThreads(tasks,document,place,type));
-    if(list.length&&!list.some(t=>t.id===selectedId))onSelect(list[0]);
+    if(list.length&&!list.some(t=>t.id===root?.id))onSelect(list[0]);
   }
   useEffect(()=>{setSection("");setKind("");setConfirm(undefined)},[document.project.mainFile,!!blockComments]);
   const selected = (unsaved||blockComments?tasks:matches).find(t => t.id === selectedId && t.review?.kind === "comment");
   const comment = selected?.review as ReviewComment | undefined;
+  const original = comment?.replyTo && root?.id !== selectedId && root?.review?.kind === "comment" ? root : undefined;
+  const parent = comment?.replyTo && comment.replyTo !== original?.id
+    ? tasks.find(t => t.id === comment.replyTo && t.review?.kind === "comment") : undefined;
   const pdf=selected?.sourceSnapshot?.pdfSelection;
   const passage=pdf?<><small>{pdf.copy==="earlier"?"Earlier PDF":pdf.copy==="comparison"?"Comparison PDF":"PDF"} · p. {pdf.page}{pdf.approximate?" · Approximate match":""}</small>
     <blockquote>{pdf.text}</blockquote>
@@ -89,7 +92,7 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
       if (await copy(result.text)) setNotice("Annotated review copied for your web chat. Nothing was sent.");
     } catch (error) { setNotice(String(error instanceof Error ? error.message : error)); }
   }
-  const rows = (list: AttentionTask[]) => list.map(t => <button className={`review-list-item ${t.id === selectedId ? "is-active" : ""}`} key={t.id} onClick={() => onSelect(t)}><span>{t.review?.kind === "comment" ? reviewCommentTitle(t.review.body, t.review.quote) : t.title}</span><small>{t.review?.kind === "comment" && (t.review.author === "human" ? "Reviewer comment" : "Automated · unchecked")} · {t.sourceSnapshot?.nodeTitle}</small></button>);
+  const rows = (list: AttentionTask[]) => list.map(t => <button className={`review-list-item ${t.id === selectedId ? "is-active" : ""}`} key={t.id} onClick={() => { onSelect(t); if (panel.current) panel.current.scrollTop = 0; }}><span>{t.review?.kind === "comment" ? reviewCommentTitle(t.review.body, t.review.quote) : t.title}</span><small>{t.review?.kind === "comment" && (t.review.author === "human" ? "Reviewer comment" : "Automated · unchecked")} · {t.sourceSnapshot?.nodeTitle}</small></button>);
   function navigate(task:AttentionTask,jump=false){
 
     if(blockComments&&!blockComments.some(t=>t.id===task.id))onOutsideComment(task);
@@ -97,9 +100,9 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
     if(jump)onJump(task);
     if(panel.current)panel.current.scrollTop=0;
   }
-  const move = (direction: -1 | 1) => { const task = adjacentReviewComment(navigationTasks, selectedId, direction); if (task) navigate(task); };
+  const move = (direction: -1 | 1) => { const task = adjacentReviewComment(navigationTasks, root?.id, direction); if (task) navigate(task); };
   function moveReply(direction: -1 | 1) {
-    const task = adjacentReviewComment(navigationTasks, selectedId, direction);
+    const task = adjacentReviewComment(navigationTasks, root?.id, direction);
     if (task) { onSelect(task); setReplyingTo(task.id); }
   }
   function saveReply() {
@@ -125,7 +128,7 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
     {blockComments && <div className="block-comments-list" aria-label="Comments on this block"><strong>Comments on this block</strong>{rows(blockComments)}{!blockComments.length && <small>No open comments remain on this block.</small>}<button disabled={!outsideComment} title={outsideComment ? "Leave this block's list and open the next unresolved comment in queue order" : "No other open comments"} onClick={() => { if (outsideComment) onOutsideComment(outsideComment); }}>Next comment outside this block <ArrowRight size={14} /></button><button onClick={onAllComments}>Show all comments</button></div>}
     <div className="review-navigation" aria-label="Unresolved comments">
       <button aria-label="Previous unresolved comment" disabled={!open.length} onClick={() => move(-1)}><ArrowLeft size={14} /></button>
-      <CommentFinder tasks={matches} open={open} current={comment?.replyTo??selectedId} block={!!blockComments} choose={task=>navigate(task,true)}/>
+      <CommentFinder tasks={matches} open={open} current={root?.id} block={!!blockComments} choose={task=>navigate(task,true)}/>
       {!blockComments&&<button title="Filter comments" aria-label="Filter comments" aria-expanded={filters} aria-pressed={filtered} onClick={()=>setFilters(!filters)}><SlidersHorizontal size={14}/></button>}
       <button aria-label="Next unresolved comment" disabled={!open.length} onClick={() => move(1)}><ArrowRight size={14} /></button>
     </div>
@@ -155,16 +158,21 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
       <small className="thread-location" title={selected.sourceSnapshot?.rootFile}>{location ? document.nodes.find(node => node.id === location.nodeId)?.title || "Passage" : otherManuscript ? selected.sourceSnapshot?.rootFile : "Original passage unavailable"}</small>
       {location?.changedBlock && <small>{"fileFallback" in location ? "Passage changed. Jump returns to its source file." : "Passage changed. Jump goes to the nearest match."}</small>}
       {passage}
+      {original?.review?.kind === "comment" && <div className="thread-original" key={original.id}>
+        <button onClick={() => onSelect(original)}>Original comment <ArrowUpRight size={12}/></button>
+        <div>{original.review.body}</div>
+      </div>}
+      {comment.replyTo && <div className="thread-reply-label"><strong>Reply</strong>
+        {parent && <button onClick={() => onSelect(parent)}>Parent reply <ArrowUpRight size={12}/></button>}
+      </div>}
       <CommentField key={selected.id} projectId={document.project.id} id={selected.id} body={comment.body} autoFocus={comment.author === "human" && !comment.body} onEdit={onEdit} onSave={onClose} />
 
-      {comment.replyTo && <button onClick={() => { const parent = tasks.find(t => t.id === comment.replyTo); if (parent) onSelect(parent); }}>Original comment →</button>}
       {tasks.some(t => t.review?.kind === "comment" && t.review.replyTo === selected.id) && <div className="comment-thread-replies" aria-label="Replies to this comment"><strong>Replies</strong>{rows(tasks.filter(t => t.review?.kind === "comment" && t.review.replyTo === selected.id))}</div>}
-      {replyingTo !== selected.id && <div className="review-actions thread-actions"><button onClick={()=>setReplyingTo(selected.id)}><Reply size={14}/>Reply</button>      <button className="thread-resolve" onClick={() => {
-        const resolving=selected.status!=="reviewed";
-        const i=open.findIndex(t=>t.id===selected.id), next=open[i+1]??open[i-1];
-        onResolve(selected.id,resolving);
-        if(filtered&&resolving&&i>=0&&next)onSelect(next);
-      }}><Check size={14}/>{selected.status === "reviewed" ? "Reopen comment" : "Resolve"}</button></div>}
+      {replyingTo !== selected.id && root && <div className="review-actions thread-actions"><button onClick={()=>setReplyingTo(selected.id)}><Reply size={14}/>Reply</button>
+        <button className="thread-resolve" title={closed ? "Reopen the original comment" : "Resolve the original comment and all replies"} onClick={() => {
+          onResolve(root.id, !closed, {next});
+          if (panel.current) panel.current.scrollTop = 0;
+        }}><Check size={14}/>{closed ? "Reopen comment" : "Resolve"}</button></div>}
       {replyingTo === selected.id && <div className="comment-reply-composer"><textarea key={selected.id} autoFocus aria-label="Comment reply" title="Ctrl+Enter to save; Shift+arrow to move between comments" rows={3} maxLength={6000} placeholder="Write a reply..." value={replyDrafts[selected.id] ?? ""} onChange={event => setReplyDrafts(current => ({ ...current, [selected.id]: event.target.value }))} onKeyDown={event => {
         const action = commentShortcut({ ...event, isComposing: event.nativeEvent.isComposing }, true);
         if (action === undefined) return;

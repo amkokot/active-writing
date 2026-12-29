@@ -1,4 +1,4 @@
-import { filterReviewThreads } from "../src/review.ts";
+import { filterReviewThreads, reviewThreadSelection, commentMatches } from "../src/review.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
@@ -151,7 +151,40 @@ test("human replies append linked history, can be chained, and do not reopen res
   assert.throws(() => makeReviewCommentReply(closed, "   "));
   assert.throws(() => makeReviewCommentReply(closed, "a".repeat(6001)));
 });
-test("resolving a parent closes nested replies, keeps history, and never closes ancestors or siblings", () => {
+test("panel Resolve from any reply closes the top-level thread and advances by visible thread", () => {
+  const before = { ...comment(), id: "before", queuePosition: 0 };
+  const parent = { ...comment(), id: "parent", queuePosition: 1 };
+  const reply = makeReviewCommentReply(parent, "First response");
+  const nested = makeReviewCommentReply(reply, "Nested response");
+  const sibling = makeReviewCommentReply(parent, "Other response");
+  const after = { ...comment(), id: "after", queuePosition: 2 };
+  const tasks = [nested, before, sibling, after, reply, parent];
+  for (const selected of [reply, nested]) {
+    const view = reviewThreadSelection(tasks, selected.id);
+    assert.equal(view.root, parent);
+    assert.equal(view.closed, false);
+    assert.equal(view.next, after);
+    const saved = resolveReviewComment(state(tasks), view.root!.id, !view.closed);
+    const done = reviewThreadSelection(saved.attentionTasks, selected.id);
+    assert.deepEqual(done.open, [before, after]);
+    assert.equal(done.closed, true);
+    assert.deepEqual(done.resolved.map(t => t.id), [parent.id]);
+    assert.equal(reviewComments(saved.attentionTasks, true).length, 4);
+  }
+  const block = reviewThreadSelection(tasks, nested.id, [before, parent]);
+  assert.equal(block.next, before);
+  assert.equal(commentMatches(tasks, block.open, "Nested response")[0].label, "#2 · Reply");
+  const filtered = filterReviewThreads(tasks, document(), "", "answered");
+  assert.equal(reviewThreadSelection(filtered, nested.id).next, undefined);
+  const closed = resolveReviewComment(state(tasks), parent.id).attentionTasks;
+  const followup = makeReviewCommentReply(nested, "Another question");
+  const resumed = reviewThreadSelection([...closed, followup], followup.id);
+  assert.equal(resumed.root?.id, parent.id);
+  assert.equal(resumed.closed, false);
+  assert.equal(resumed.resolved.length, 0);
+});
+
+test("low-level comment resolution closes descendants and preserves unrelated records", () => {
   const parent = { ...comment(), id: "parent", queuePosition: 0 };
   const reply = { ...makeReviewCommentReply(parent, "Reply"), id: "reply", queuePosition: 1 };
   const nested = { ...makeReviewCommentReply(reply, "Nested reply"), id: "nested", queuePosition: 2, queueHiddenAt: "2026-10-15T10:00:00Z" };
@@ -498,6 +531,15 @@ test("new comments require explicit save and omit reply, resolve and export acti
     assert.match(saved, /Replies to this comment/);
     assert.match(saved, /Close comments \(Esc\)/);
     assert.doesNotMatch(saved, /2 open|1 \/ 2 open/);
+    const nested = makeReviewCommentReply(reply, "A follow-up.");
+    const deep = renderToStaticMarkup(createElement(ReviewPanel, { ...props, unsaved: false, tasks: [parent, reply, nested], selectedId: nested.id, blockComments: [parent] }));
+    assert.match(deep, /aria-label="Go to comment number"[^>]*value="1"[^>]*> \/ 1 on block/);
+    assert.match(deep, /Resolve the original comment and all replies/);
+    assert.match(deep, /Original comment[\s\S]*Please clarify\.[\s\S]*Parent reply[\s\S]*<textarea[^>]*>A follow-up\./);
+    assert.doesNotMatch(saved, /thread-original/);
+    const direct = renderToStaticMarkup(createElement(ReviewPanel, { ...props, unsaved: false, tasks: [parent, reply], selectedId: reply.id }));
+    assert.match(direct, /Original comment[\s\S]*Please clarify\.[\s\S]*<textarea[^>]*>A response\./);
+    assert.doesNotMatch(direct, /Parent reply/);
     const revised = { ...document, nodes:[{...document.nodes[0],id:"revised",title:"New heading",paragraphIds:["new"]}], paragraphs:[{...document.paragraphs[0],id:"new",nodeId:"revised",text:"Entirely different wording."}] };
     const fallback = renderToStaticMarkup(createElement(ReviewPanel,{...props,document:revised,unsaved:false}));
     const jump = fallback.match(/<button[^>]*aria-label="Jump to commented text"[^>]*>/)?.[0];

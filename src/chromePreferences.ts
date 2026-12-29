@@ -22,7 +22,7 @@ export interface ChromePreferences {
 }
 
 export const chromePreferencesKey = "active-writing.chrome.v1";
-export const defaultChromePreferences: ChromePreferences = { palette:"Classic", codeStyle:"Default", autoHideTopbar: false, hideTopbarByDefault: false, sidebarPinned: false, theme: "light", pdfTheme: "follow", automaticCompilation: false, sectionPdf: false, interfaceSize: "auto", browserPinch: false, nativePan: false, compactAwLinks: true, referencePane: true, commentColumn: true, spelling:true, latexCompletion:true };
+export const defaultChromePreferences: ChromePreferences = { palette:"Classic", codeStyle:"Default", syntax:true, autoHideTopbar: false, hideTopbarByDefault: false, sidebarPinned: false, theme: "light", pdfTheme: "follow", automaticCompilation: false, sectionPdf: false, interfaceSize: "auto", browserPinch: false, nativePan: false, compactAwLinks: true, referencePane: true, commentColumn: true, spelling:true, latexCompletion:true };
 
 // These are app-wide appearance choices, not part of a paper or its saved work.
 export function loadChromePreferences(storage?: Pick<Storage, "getItem">): ChromePreferences {
@@ -45,4 +45,81 @@ export function loadChromePreferences(storage?: Pick<Storage, "getItem">): Chrom
 export function saveChromePreferences(preferences: ChromePreferences, storage?: Pick<Storage, "setItem">): boolean {
   try { storage?.setItem(chromePreferencesKey, JSON.stringify(preferences)); return Boolean(storage); }
   catch { return false; }
+}
+
+// Project windows can run on separate localhost ports. Only these enumerated
+// appearance values belong in the host-wide cookie. Paper and tab state stay local.
+const appearanceCookie = "awAppearanceV1";
+function appearance(p: ChromePreferences) {
+  return { theme: p.theme, palette: p.palette, pdfTheme: p.pdfTheme, codeStyle: p.codeStyle, syntax: p.syntax !== false };
+}
+function encodeAppearance(p: ChromePreferences) {
+  return [p.theme, p.palette, p.pdfTheme, p.codeStyle, p.syntax === false ? "0" : "1"].join(".");
+}
+function sharedAppearance(doc: Document) {
+  try {
+    const raw = doc.cookie.split(/;\s*/).find(s => s.startsWith(appearanceCookie + "="))?.slice(appearanceCookie.length + 1);
+    if (!raw) return;
+    const [theme, palette, pdfTheme, codeStyle, syntax] = raw.split(".");
+    const parsed = loadChromePreferences({ getItem: () => JSON.stringify({ theme, palette, pdfTheme, codeStyle, syntax: syntax === "1" }) });
+    if (encodeAppearance(parsed) === raw) return appearance(parsed);
+  } catch { /* Local storage still works in some cookie-restricted browsers. */ }
+}
+
+export function createChromePreferencesStore(host: Window = window) {
+  function read(key: "sessionStorage" | "localStorage") {
+    try { if (host[key].getItem(chromePreferencesKey)) return loadChromePreferences(host[key]); }
+    catch { /* Storage can be disabled. */ }
+  }
+  const saved = read("localStorage");
+  let current = read("sessionStorage") ?? saved ?? loadChromePreferences();
+  function latestAppearance() {
+    return sharedAppearance(host.document) ?? appearance(read("localStorage") ?? current);
+  }
+  current = { ...current, ...latestAppearance() };
+  const listeners = new Set<() => void>();
+  let cookies: EventTarget | undefined;
+  try { cookies = (host as Window & {cookieStore?: EventTarget}).cookieStore; } catch { /* Restricted context. */ }
+  function publish() {
+    try { host.document.cookie = appearanceCookie + "=" + encodeAppearance(current) + "; Path=/; Max-Age=31536000; SameSite=Strict"; }
+    catch { /* Same-origin tabs can still share local storage. */ }
+  }
+  function refresh() {
+    const next = { ...current, ...latestAppearance() };
+    if (encodeAppearance(current) === encodeAppearance(next)) return;
+    current = next;
+    listeners.forEach(notify => notify());
+  }
+  function storage(event: StorageEvent) {
+    if (event.key === chromePreferencesKey || event.key === null) refresh();
+  }
+  function subscribe(notify: () => void) {
+    listeners.add(notify);
+    host.addEventListener("storage", storage);
+    host.addEventListener("focus", refresh);
+    host.addEventListener("pageshow", refresh);
+    host.document.addEventListener("visibilitychange", refresh);
+    cookies?.addEventListener("change", refresh);
+    refresh();
+    if (saved && !sharedAppearance(host.document)) publish();
+    return () => {
+      listeners.delete(notify);
+      host.removeEventListener("storage", storage);
+      host.removeEventListener("focus", refresh);
+      host.removeEventListener("pageshow", refresh);
+      host.document.removeEventListener("visibilitychange", refresh);
+      cookies?.removeEventListener("change", refresh);
+    };
+  }
+  function update(change: (p: ChromePreferences) => ChromePreferences) {
+    // A background tab may still have a pending notification. Merge the latest
+    // theme before changing any one setting, and never echo incoming updates.
+    const base = { ...current, ...latestAppearance() };
+    current = change(base);
+    if (encodeAppearance(current) !== encodeAppearance(base)) publish();
+    try { saveChromePreferences(current, host.localStorage); } catch { /* optional */ }
+    try { saveChromePreferences(current, host.sessionStorage); } catch { /* optional */ }
+    listeners.forEach(notify => notify());
+  }
+  return { subscribe, getSnapshot: () => current, update };
 }

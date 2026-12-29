@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
-import { chromePreferencesKey, defaultChromePreferences, loadChromePreferences, saveChromePreferences } from "../src/chromePreferences.ts";
+import { chromePreferencesKey, createChromePreferencesStore, defaultChromePreferences, loadChromePreferences, saveChromePreferences } from "../src/chromePreferences.ts";
 import { createHoverIntent, hoverRevealDelayMs } from "../src/hoverIntent.ts";
 import { compiledPdfDownloadUrl, pdfDownloadName } from "../src/pdfLinks.ts";
 
@@ -365,7 +365,7 @@ test("plain-source selection retains visible passage actions but no top environm
 test("top bar and sidebar choices persist independently of manuscript storage", () => {
   const stored = new Map();
   const storage = { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) };
-  const choices = { autoHideTopbar: true, hideTopbarByDefault: true, sidebarPinned: true, theme: "dark", darkPdf: true, automaticCompilation: true, sectionPdf: true, interfaceSize: "comfortable", compactAwLinks: false, commentColumn: false, spelling:false, latexCompletion:false };
+  const choices = { ...defaultChromePreferences, autoHideTopbar: true, hideTopbarByDefault: true, sidebarPinned: true, theme: "dark", pdfTheme: "dark", automaticCompilation: true, sectionPdf: true, interfaceSize: "comfortable", compactAwLinks: false, commentColumn: false, spelling:false, latexCompletion:false };
   assert.equal(saveChromePreferences(choices, storage), true);
   assert.deepEqual(loadChromePreferences(storage), { ...choices, sectionPdf: false });
   assert.deepEqual([...stored.keys()], [chromePreferencesKey]);
@@ -411,9 +411,53 @@ test("themes migrate safely and PDF dark display is independent and opt-in", () 
   assert.deepEqual(loadChromePreferences({ getItem: () => '{"sidebarPinned":true}' }), { ...defaultChromePreferences, sidebarPinned: true });
   assert.deepEqual(loadChromePreferences({ getItem: () => '{"theme":"dark","darkPdf":false}' }), { ...defaultChromePreferences, theme: "dark" });
   assert.deepEqual(loadChromePreferences({ getItem: () => '{"theme":"other","darkPdf":"true"}' }), defaultChromePreferences);
-  assert.deepEqual(loadChromePreferences({ getItem: () => '{"theme":"light","darkPdf":true}' }), { ...defaultChromePreferences, darkPdf: true });
+  assert.deepEqual(loadChromePreferences({ getItem: () => '{"theme":"light","darkPdf":true}' }), { ...defaultChromePreferences, pdfTheme: "dark" });
   assert.equal(loadChromePreferences({ getItem: () => '{"automaticCompilation":"true"}' }).automaticCompilation, false);
   assert.equal(loadChromePreferences({ getItem: () => '{"automaticCompilation":true}' }).automaticCompilation, true);
+});
+
+function appearanceWindow(localStorage = new Map(), jar) {
+  const storage = map => ({ getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) });
+  const document = Object.defineProperty(new EventTarget(), "cookie", {
+    get() { if (!jar) throw Error("cookies disabled"); return jar.value ?? ""; },
+    set(text) { if (!jar) throw Error("cookies disabled"); jar.value = text.split(";")[0]; jar.writes++; }
+  });
+  return Object.assign(new EventTarget(), { document, cookieStore: new EventTarget(), localStorage: storage(localStorage), sessionStorage: storage(new Map()) });
+}
+test("appearance follows other project ports, nested refreshes and stale tabs without echoing changes", () => {
+  const jar = {writes:0};
+  const a = appearanceWindow(new Map(), jar), b = appearanceWindow(new Map(), jar);
+  const first = createChromePreferencesStore(a), second = createChromePreferencesStore(b);
+  const stop = second.subscribe(() => {});
+  second.update(p => ({...p, sidebarPinned:true}));
+  const look = {theme:"dark", palette:"Fjord", pdfTheme:"light", codeStyle:"Courier", syntax:false};
+  first.update(p => ({...p,...look}));
+  b.cookieStore.dispatchEvent(new Event("change"));
+  const expected = {...defaultChromePreferences,...look,sidebarPinned:true};
+  assert.deepEqual(second.getSnapshot(),expected);
+  assert.deepEqual(createChromePreferencesStore(b).getSnapshot(),expected);
+  first.update(p => ({...p,palette:"Grove"}));
+  second.update(p => ({...p,spelling:false}));
+  assert.equal(second.getSnapshot().palette,"Grove");
+  assert.equal(jar.writes,2);
+  first.update(p => ({...p,palette:"Studio"}));
+  b.dispatchEvent(new Event("pageshow"));
+  assert.equal(second.getSnapshot().palette,"Studio");
+  stop();
+});
+test("appearance prefers durable settings over a stale tab and follows storage with cookies blocked", () => {
+  const shared = new Map(), a = appearanceWindow(shared), b = appearanceWindow(shared);
+  saveChromePreferences({...defaultChromePreferences,theme:"dark"},a.localStorage);
+  saveChromePreferences({...defaultChromePreferences,commentColumn:false},b.sessionStorage);
+  const first = createChromePreferencesStore(a), second = createChromePreferencesStore(b);
+  assert.equal(second.getSnapshot().theme,"dark");
+  const stop = second.subscribe(() => {});
+  first.update(p => ({...p,theme:"light",palette:"Solar"}));
+  b.dispatchEvent(Object.assign(new Event("storage"),{key:chromePreferencesKey}));
+  assert.equal(second.getSnapshot().palette,"Solar");
+  assert.equal(second.getSnapshot().commentColumn,false);
+  assert.equal(createChromePreferencesStore(b).getSnapshot().theme,"light");
+  stop();
 });
 
 test("automatic compilation is opt-in in Advanced and waits for visible, unblocked PDF work", async () => {

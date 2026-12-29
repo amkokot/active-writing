@@ -53,7 +53,7 @@ const topics:Topic[]=[
     ["Save a comment or reply","Only saved text joins the thread. Closing the panel with Esc discards unsaved comment or reply text.","Ctrl+Enter"],
     ["Previous comment","From the reply field or focused comment panel, move back.","Shift+↑ / ←"],
     ["Next comment","Move forward from the reply field or panel. In ordinary source text, Shift and the arrows select text.","Shift+↓ / →"],
-    ["Resolve","Resolve the thread when the issue is settled. Check filters and the count before using the bulk resolve action."]
+    ["Resolve","Resolve from any reply to close the original comment and all replies, then move to the next visible thread. The original comment stays above the reply you are reading. Check filters and the count before using bulk resolve."]
   ]},
   {title:"Compare versions",items:[
     ["Switch to Compare","Replace the editor with an earlier version. The current manuscript stays on the right in split view. Press again to edit.","Alt+3"],
@@ -79,7 +79,7 @@ const topics:Topic[]=[
     ["Download","Use the download menu for a PDF or a source ZIP. For Overleaf, upload the source ZIP and select the master TeX file."]
   ]},
   {title:"Appearance & controls",items:[
-    ["Light and dark","Switch the workspace theme. Under Advanced, choose whether the PDF follows Aw or keeps a fixed appearance.","Alt+8"],
+    ["Light and dark","Switch the workspace theme. Appearance is remembered across refreshes and shared with other Aw tabs and local project windows in this browser. Under Advanced, choose whether the PDF follows Aw or keeps a fixed appearance.","Alt+8"],
     ["Adjust readability","Use the top bar settings to choose a palette, interface size, editor typeface and syntax colors. Your LaTeX file is unaffected."],
     ["View menu","Open editor appearance, passage links, saved work and recovery.","Alt+V"],
     ["Toolbar controls","Show or hide the additional toolbar controls.","Alt+0"],

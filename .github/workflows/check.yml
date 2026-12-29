@@ -20,6 +20,8 @@ jobs:
         run: npm run check -- --test server/portableExport.test.ts --test server/workspaceFolders.test.ts --match 'assistant setup|public guidance|public application imports|clean app|allowlist|public tree|welcome setup|extracted package|optional sync|recipient verification|folder information'
       - name: Comments, documents and PDF navigation
         run: npm run test:document-navigation
+      - name: Comment threads and persistent appearance
+        run: node --test --test-concurrency=1 --test-name-pattern='appearance follows|appearance prefers|themes migrate|top bar and sidebar|temporary top-bar|navigation is compact|panel Resolve|new comments require' scripts/chromePreferences.test.mjs server/review.test.ts
       - name: Optional comment sharing and internal draft recovery
         run: node --test --test-concurrency=1 server/commentSharing.test.ts server/desktopComments.test.ts server/internalDraftRecovery.test.ts server/previewComments.test.ts
       - name: Text and mathematical comparison

@@ -1,6 +1,6 @@
 import { usePhoneViewport } from "./phoneViewport";
 import { MobileWorkspaceBar, type PhoneView } from "./components/MobileWorkspaceBar";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PaneDivider, usePaneSplit } from "./components/PaneDivider";
 import { EditorAssist } from "./EditorAssist";
 import { useSourceLines } from "./useSourceLines";
@@ -14,7 +14,7 @@ import { orderedNotebookEntries, moveNotebookEntry, fileNotebookEntry } from "./
 import { useDismissibleLayer } from "./useDismissibleLayer";
 import { useMediaQuery } from "./useMediaQuery";
 import { PanePinch, DirectPan } from "./usePaneZoom";
-import { chromePreferencesKey, loadChromePreferences, saveChromePreferences, palettes, codeStyles } from "./chromePreferences";
+import { createChromePreferencesStore, palettes, codeStyles } from "./chromePreferences";
 import { useStoredPaneZoom } from "./usePaneZoom";
 import { ToolbarDetails } from "./components/ToolbarDetails";
 import { ManuscriptSwitcher } from "./components/ManuscriptSwitcher";
@@ -211,11 +211,10 @@ export function beginOpeningPaper() {
 }
 
 export default function App() {
-  const [chromePreferences, setChromePreferences] = useState(() => {
-    try { return loadChromePreferences(sessionStorage.getItem(chromePreferencesKey) ? sessionStorage : localStorage); } catch { return loadChromePreferences(); }
-  });
+  const [chromeStore] = useState(() => createChromePreferencesStore());
+  const chromePreferences = useSyncExternalStore(chromeStore.subscribe, chromeStore.getSnapshot);
+  const setChromePreferences = chromeStore.update;
   const [editorTextZoom, setEditorTextZoom] = useStoredPaneZoom("editor");
-  useEffect(() => { try { saveChromePreferences(chromePreferences, sessionStorage); saveChromePreferences(chromePreferences, localStorage); } catch { /* Appearance remains usable without browser storage. */ } }, [chromePreferences]);
   const darkPdf = (chromePreferences.pdfTheme === "follow" ? chromePreferences.theme : chromePreferences.pdfTheme) === "dark";
   useLayoutEffect(() => {
     const root = window.document.documentElement.dataset;
@@ -2620,13 +2619,14 @@ export default function App() {
     }
     return {selected,toggle:togglePreference};
   },[comparing,advancedCompare,state.attentionTasks,document?.project.mainFile,document?.project.id,togglePreference]);
-  function resolveComment(id: string, resolved: boolean) {
-    const next = resolved ? nextCommentAfterResolve(reviewBlockId ? blockComments[reviewBlockId] ?? [] : latestState.current.attentionTasks, id, latestState.current.attentionTasks) : undefined;
+  function resolveComment(id: string, resolved: boolean, panel?: {next?: AttentionTask}) {
     setState(current => resolveReviewComment(current, id, resolved));
-    if (resolved && reviewOpen && reviewTaskId === id) {
+    if (resolved && reviewOpen && (panel || reviewTaskId === id)) {
+      // The panel knows its filtered order, including when the last match is gone.
+      const next = panel ? panel.next : nextCommentAfterResolve(reviewBlockId ? blockComments[reviewBlockId] ?? [] : latestState.current.attentionTasks, id, latestState.current.attentionTasks);
       if (next) openReview(next, reviewBlockId);
       else setReviewTaskId(undefined);
-    }
+    } else if (panel && !resolved) setReviewTaskId(id);
     setToast(resolved ? "Comment and replies resolved. The full thread remains in review history." : "Comment reopened. No request was sent.");
   }
   function replyToComment(id: string, body: string) {

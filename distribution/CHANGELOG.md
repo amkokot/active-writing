@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Resolve a comment from any reply to close its full thread and move to the next
+  visible comment. Keep the original comment above direct and nested replies.
+- Remember appearance across refreshes and browser restarts, and share theme,
+  palette, PDF appearance and source colors across local Aw project windows.
+
 - Open PDF references alongside the current page, with an Advanced toggle and
   Escape to restore the previous layout, including an unfinished comment.
 - Add a searchable help guide beside the inbox, with feature walkthroughs and

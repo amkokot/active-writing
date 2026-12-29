@@ -1,15 +1,15 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2026-12-29T04:14:22.427Z",
+  "createdAt": "2026-12-29T21:11:01.694Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
   "files": [
     {
       "path": ".github/workflows/check.yml",
-      "size": 2437,
-      "sha256": "319bc261948f0d18d3f7aa221a1b36554e820b1516f5b607c096dc2987c77899"
+      "size": 2766,
+      "sha256": "a1410104ef93bf4df4e3401283cad4582940217aba9de4d54f8951e324cf963b"
     },
     {
       "path": "AGENTS.md",
@@ -128,8 +128,8 @@
     },
     {
       "path": "distribution/CHANGELOG.md",
-      "size": 9251,
-      "sha256": "be8d85455c099bc5f1e4ce98c18bcb7901d4454e0ddef4397b1838613bf733b4"
+      "size": 9566,
+      "sha256": "ce2162a0ac8ed48b6757b7101f606f242c174a66e0097702adf3dc5d76159cbc"
     },
     {
       "path": "distribution/check.yml",
@@ -418,8 +418,8 @@
     },
     {
       "path": "public/ResearchInbox.html",
-      "size": 90157,
-      "sha256": "3157040cef47c90520148364a1d069e0d22ac36e22bd15b706a0822e88f24a5f"
+      "size": 90695,
+      "sha256": "e6d50aa2a205d69a8cb7d4c7b9ed2cedd96196ba0138ab774912bb55b7295696"
     },
     {
       "path": "scripts/awAgentState.ts",
@@ -693,8 +693,8 @@
     },
     {
       "path": "scripts/chromePreferences.test.mjs",
-      "size": 74573,
-      "sha256": "b7db873fc50a09ed4921e1e097b1df8104983a6735d94852bcf0aa60598e73fc"
+      "size": 77292,
+      "sha256": "ee872c2d19ede8f55fdcdab7e1debcae8672161d80ee079a973af4d9c4db76c6"
     },
     {
       "path": "scripts/desktopBuild.mjs",
@@ -1623,8 +1623,8 @@
     },
     {
       "path": "server/review.test.ts",
-      "size": 49019,
-      "sha256": "6320da0b829913b4e1355c8f491265f0719e2316916868c3c5bc47e276892339"
+      "size": 51807,
+      "sha256": "54c4cd7bf9bda7656fb8a8dc1479dde601b34cf701075592f4d44d0cdf45b1de"
     },
     {
       "path": "server/reviewExport.ts",
@@ -2133,8 +2133,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 338023,
-      "sha256": "5e02a63fd6881aaa85f147887fff972e8532bc7146579f14bcea121d77b7d6a9"
+      "size": 337934,
+      "sha256": "034529ed6a13bfb850e3717e58610f9876397d39db2666df9e78075087998aee"
     },
     {
       "path": "src/attention.ts",
@@ -2158,8 +2158,8 @@
     },
     {
       "path": "src/chromePreferences.ts",
-      "size": 3233,
-      "sha256": "fa517d345c97aaa1dc8f2cef4fc757d73a1822acaa17f43273d5ab244cc9ab7a"
+      "size": 7096,
+      "sha256": "86235d778be907a75eb1fbe87035129fc315f1bd5bfd6ece91009809bacfe966"
     },
     {
       "path": "src/commentBuffer.ts",
@@ -2338,8 +2338,8 @@
     },
     {
       "path": "src/components/HelpGuide.tsx",
-      "size": 12616,
-      "sha256": "6b406a9ed75105c21a0e2e6747f760fdd906cdf3324585abf3aa56a1e2f5d745"
+      "size": 12842,
+      "sha256": "63ea5ae823a41f36b9327dac4f1fd58ca3fc6706208bb7f6290f357de51147dc"
     },
     {
       "path": "src/components/LatexAssistant.tsx",
@@ -2513,8 +2513,8 @@
     },
     {
       "path": "src/components/ReviewPanel.tsx",
-      "size": 23631,
-      "sha256": "128c1125c3a53d1a10eda51b24c3bd66f0b1c132a09158204816af7cdd4ebb23"
+      "size": 24164,
+      "sha256": "431e02eaaa6fe6e28e70c3c6017d560a029b2b9e4889be98d1052474f72b2bce"
     },
     {
       "path": "src/components/RevisionPane.tsx",
@@ -3023,8 +3023,8 @@
     },
     {
       "path": "src/review.ts",
-      "size": 30184,
-      "sha256": "c61cc73cd1422250c5ad27db53ed5e8726bbceeffb541e83f45d9e399e64cc07"
+      "size": 31309,
+      "sha256": "b49cc8b02cf5b7673d77f2233bca4b35b64babd96474cd95fc3ffbb008f54d16"
     },
     {
       "path": "src/revisionChoice.ts",
@@ -3088,8 +3088,8 @@
     },
     {
       "path": "src/styles.css",
-      "size": 242181,
-      "sha256": "03089306b10cf804466188d5781b8179134df32960325c84a1e81ea6c9215ec0"
+      "size": 242849,
+      "sha256": "248ad483063d43a63f33fb6e91de8106245de90e6a4b9cf221466facae0ea481"
     },
     {
       "path": "src/syncAttention.ts",
@@ -3318,8 +3318,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 9251,
-      "sha256": "be8d85455c099bc5f1e4ce98c18bcb7901d4454e0ddef4397b1838613bf733b4"
+      "size": 9566,
+      "sha256": "ce2162a0ac8ed48b6757b7101f606f242c174a66e0097702adf3dc5d76159cbc"
     },
     {
       "path": ".gitattributes",

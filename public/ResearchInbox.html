@@ -17,7 +17,12 @@
         try {
           const host=parent!==window && parent.location.origin===location.origin
             ? parent.document.documentElement : null;
-          const prefs=host?.dataset || JSON.parse(localStorage.getItem(key)||"null");
+          let shared;
+          if(!host)try{
+            const match=document.cookie.match(/(?:^|;\s*)awAppearanceV1=(light|dark)\.(Classic|Studio|Solar|Fjord|Grove|Contrast)\./);
+            if(match)shared={theme:match[1],palette:match[2]};
+          }catch{}
+          const prefs=host?.dataset || shared || JSON.parse(localStorage.getItem(key)||"null");
           root.dataset.theme=prefs?.theme==="dark"?"dark":"light";
           root.dataset.palette=prefs?.palette||"Classic";
           if(host){
@@ -33,6 +38,12 @@
         new MutationObserver(restore).observe(parent.document.documentElement,
           {attributes:true,attributeFilter:["data-theme","data-palette"]});
       restore();
+      if(parent===window){
+        window.cookieStore?.addEventListener("change",restore);
+        window.addEventListener("focus",restore);
+        window.addEventListener("pageshow",restore);
+        document.addEventListener("visibilitychange",restore);
+      }
       window.addEventListener("storage",event=>{if(event.key===key||event.key===null)restore()});
       window.addEventListener("message",event=>{
         if(parent!==window&&event.source===parent&&event.origin===location.origin

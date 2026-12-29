@@ -13,6 +13,20 @@ export function reviewComments(tasks: AttentionTask[], resolved = false) {
 export function reviewCommentQueue(tasks: AttentionTask[]) {
   return attentionThreads(tasks).queue.filter(task => task.review?.kind === "comment");
 }
+/** Keep the displayed reply independent from the thread used for navigation and decisions.
+ * Block lists contain only roots, so look up the reply before restricting the queue. */
+export function reviewThreadSelection(tasks: AttentionTask[], selectedId?: string, blockComments?: AttentionTask[]) {
+  const { roots, queue, history, replies } = attentionThreads(tasks);
+  const root = selectedId ? roots.get(selectedId) : undefined;
+  const blockIds = blockComments && new Set(blockComments.map(t => t.id));
+  const open = queue.filter(t => t.review?.kind === "comment" && (!blockIds || blockIds.has(t.id)));
+  const resolved = history.filter(t => t.review?.kind === "comment" && t.status === "reviewed");
+  const index = open.findIndex(t => t.id === root?.id);
+  const next = index < 0 ? undefined : open[index + 1] ?? open[index - 1];
+  // A new reply can bring a previously resolved parent back into the queue.
+  const closed = root?.status === "reviewed" && !replies.get(root.id)?.some(t => t.status !== "reviewed");
+  return { root, open, resolved, next, closed };
+}
 export function filterReviewThreads(tasks:AttentionTask[],doc:ProjectDocument,section:string,kind:string){
   if(!section&&!kind)return tasks;
   const {roots}=attentionThreads(tasks);
@@ -37,6 +51,7 @@ export function commentMatches(tasks:AttentionTask[],open:AttentionTask[],query:
   const term=query.trim().toLowerCase();
   if(!term)return [];
   const numbers=new Map(open.map((task,i)=>[task.id,i+1]));
+  const {roots}=attentionThreads(tasks);
   const hits:{task:AttentionTask;label:string;snippet:string}[]=[];
   for(const task of [...open,...tasks.filter(t=>!numbers.has(t.id))]){
     const r=task.review;
@@ -45,7 +60,7 @@ export function commentMatches(tasks:AttentionTask[],open:AttentionTask[],query:
       .find(s=>s?.toLowerCase().includes(term));
     if(!text)continue;
     const start=Math.max(0,text.toLowerCase().indexOf(term)-32);
-    const number=numbers.get(r.replyTo??task.id);
+    const number=numbers.get(roots.get(task.id)?.id??task.id);
     const label=(number?"#"+number:task.status==="reviewed"?"Resolved":"Other")+(r.replyTo?" · Reply":"");
     hits.push({task,label,snippet:(start?"…":"")+text.slice(start,start+120)});
     if(hits.length===40)break;
