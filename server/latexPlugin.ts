@@ -1063,6 +1063,15 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
           const id = url.searchParams.get("projectId") ?? undefined, file = url.searchParams.get("sourceFile");
           if (file) { json(res, 200, await readSourceFile(workspaceRoot, id, file)); return; }
           const parsed = await editableProject(workspaceRoot, id);
+          if (url.searchParams.get("sourceTools")==="1") {
+            if(parsed.structureIssue)throw Error("Check the manuscript structure before searching included files.");
+            const nodes=new Map(parsed.paragraphs.map(p=>[p.id,p.nodeId]));
+            const pages=Object.entries(parsed.sources).filter(([file])=>file.endsWith(".tex")).map(([file,source])=>({
+              file,source,revision:parsed.revision,mainFile:parsed.project.mainFile,
+              positions:parsed.spans.filter(s=>s.file===file).map(s=>({paragraphId:s.id,nodeId:nodes.get(s.id),start:s.start,end:s.end}))
+            }));
+            json(res,200,{pages});return;
+          }
           const startupStatus = url.searchParams.get("startup") === "1"
             ? await savedPdfStatus(workspaceRoot, parsed).catch(() => null) : undefined;
           json(res, 200, { ...publicDocument(parsed), startupStatus }); return;

@@ -1,0 +1,34 @@
+.source-tools {
+  width:min(660px,94vw); max-height:80dvh; padding:16px; border:1px solid var(--line);
+  border-radius:12px; background:var(--panel); color:var(--ink); box-shadow:0 16px 70px #0003;
+  font:14px/1.5 system-ui,sans-serif; overscroll-behavior:contain;
+}
+.source-tools::backdrop {background:#12182444}
+.source-tools header,.source-tools .st-fields,.source-tools .st-options,.source-tools label,.source-tools button {
+  display:flex;align-items:center;gap:7px;
+}
+.source-tools header {margin-bottom:10px;font-size:16px}
+.source-tools header button:last-child,.source-tools .st-apply {margin-left:auto}
+.source-tools button {border:0;border-radius:6px;padding:7px 9px;color:inherit;background:transparent;font:inherit;cursor:pointer;text-align:left}
+.source-tools button:disabled {opacity:.55;cursor:default}
+.source-tools button:hover,.source-tools button:focus-visible {background:var(--accent-soft);color:var(--accent)}
+.source-tools :is(input:not([type=checkbox]),textarea) {width:100%;min-width:0;flex:1;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font:13px/1.5 var(--font-code,monospace)}
+.source-tools input[type=checkbox]{accent-color:var(--accent)}
+.source-tools .st-choice {width:100%;justify-content:space-between;margin-top:3px}
+.source-tools kbd,.source-tools small,.source-tools .st-choice code {color:var(--muted);font-size:12px}
+.source-tools .st-options {flex-wrap:wrap;font-size:12px;gap:10px;margin:9px 0}
+.source-tools .st-options button {padding:4px 8px}
+.source-tools .st-apply,.source-tools .st-fields button {background:var(--accent-soft);color:var(--accent)}
+.source-tools .st-results {overflow:auto;max-height:46dvh;overscroll-behavior:contain}
+.source-tools .st-result {display:flex;align-items:start;border-top:1px solid var(--line);padding:4px;gap:6px}
+.source-tools .st-result input {margin-top:11px}
+.source-tools .st-result>div {min-width:0;width:100%}
+.source-tools .st-result button {display:block;width:100%;overflow-wrap:anywhere}
+.source-tools .st-result code {display:block;white-space:pre-wrap;font:12px/1.55 var(--font-code,monospace)}
+.source-tools mark {background:#ffdf86;color:#362500}
+.source-tools ins {background:#b4edc8;color:#123920;text-decoration:none}
+.source-tools details {padding:0 9px 7px;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+.source-tools summary {color:var(--accent);cursor:pointer;font-size:12px}
+.source-tools .st-math {background:var(--paper);padding:14px;margin:8px 0;overflow:auto}
+.source-tools [role=alert] {border-left:3px solid var(--accent);padding-left:12px}
+@media(max-width:540px){.source-tools .st-fields {align-items:stretch;flex-direction:column}}

@@ -3,6 +3,7 @@ import { MobileWorkspaceBar, type PhoneView } from "./components/MobileWorkspace
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { PaneDivider, usePaneSplit } from "./components/PaneDivider";
 import { EditorAssist } from "./EditorAssist";
+import { SourceTools } from "./SourceToolsHost";
 import { useSourceLines } from "./useSourceLines";
 import type { SourceCommandRange, SourceCommandEditing } from "./components/SourceCommand";
 import { appName, appInitials } from "./brand";
@@ -548,11 +549,14 @@ export default function App() {
   const sidebarPointerNavigation = useRef(false);
   const chromePointerNavigation = useRef(false);
   const [chromeRevealed, setChromeRevealed] = useState(false);
-  const [sidebarRevealed, setSidebarRevealed] = useState(false);
+  const sidebarPane = useRef<HTMLElement>(null);
   const chromeHover=useRef<ReturnType<typeof createHoverIntent> | undefined>(undefined);
   const sidebarHover=useRef<ReturnType<typeof createHoverIntent> | undefined>(undefined);
   if(!chromeHover.current)chromeHover.current=createHoverIntent(()=>setChromeRevealed(true));
-  if(!sidebarHover.current)sidebarHover.current=createHoverIntent(()=>setSidebarRevealed(true));
+  // Hover only changes presentation. Keep the manuscript out of this update.
+  if(!sidebarHover.current)sidebarHover.current=createHoverIntent(()=>{
+    sidebarPane.current?.setAttribute("data-hover-revealed","true");
+  }, undefined, 120);
   const chromeHideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => { clearTimeout(chromeHideTimer.current);chromeHover.current?.cancel();sidebarHover.current?.cancel(); }, []);
   function delayChromeReveal(){clearTimeout(chromeHideTimer.current);if(!chromeRevealed)chromeHover.current?.enter();}
@@ -3359,6 +3363,12 @@ export default function App() {
     }catch(error){setToast((error as Error).message);}
   });
 
+  const prepareSourceTools=useStableEvent(async()=>{flushParagraph();return savePaper()});
+  const saveToolChanges=useStableEvent((paper:ProjectDocument)=>acceptPlainSave(paper));
+  const jumpFromTools=useStableEvent(async(spot:{file:string;start:number})=>{
+    setComparing(false);
+    return openPlainSource(spot.file,false,spot.start);
+  });
   return (
     <Preferences.Provider value={preferences}>
     <SyntaxEnabled.Provider value={chromePreferences.syntax!==false}>
@@ -3384,6 +3394,10 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
+          {document&&state.destination==="manuscript"&&<SourceTools key={document.project.id+":"+document.project.mainFile}
+            file={preambleEditing?plainFile??document.project.mainFile:undefined} active={state.activeParagraphId}
+            locked={environmentBusy||reviewOpen&&!reviewEditing||manuscriptBusy||sourceRefreshing}
+            prepare={prepareSourceTools} saved={saveToolChanges} jump={jumpFromTools} notice={setToast}/>}
           <HelpGuide/>
           <ResearchInbox key={document?.project.id ?? "workspace"} project={document?.project.id ?? "workspace"} name={document?.project.name} />
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
@@ -3502,13 +3516,17 @@ export default function App() {
             type="button"
           />
         )}
-        <aside className={`outline-pane ${mobileOutlineOpen ? "is-mobile-open" : ""}`} data-sidebar-content={state.destination} data-hover-revealed={sidebarRevealed ? "true" : undefined} onPointerEnter={()=>{if(!sidebarRevealed)sidebarHover.current?.enter();}} onClickCapture={()=>{sidebarHover.current?.cancel();setSidebarRevealed(true);}} onPointerDown={event => {
+        <aside ref={sidebarPane} className={`outline-pane ${mobileOutlineOpen ? "is-mobile-open" : ""}`} data-sidebar-content={state.destination}
+          onPointerEnter={event=>{if(event.pointerType!=="touch")sidebarHover.current?.enter();}}
+          onClick={event=>{sidebarHover.current?.cancel();event.currentTarget.dataset.hoverRevealed="true";}}
+          onPointerDown={event => {
           sidebarPointerNavigation.current = true;
+          if(event.button===0 && event.target instanceof Element && event.target.closest("button"))sidebarHover.current?.cancel();
           // Don't relocate a compact-grid button between mouse-down and click.
           // Click reveals it afterward; Tab/search focus still reveals immediately.
           if(event.pointerType==="mouse" && event.button===0 && event.target instanceof Element && event.target.closest("button"))event.preventDefault();
         }} onKeyDown={() => { sidebarPointerNavigation.current = false; }} onPointerLeave={event => {
-          sidebarHover.current?.cancel();setSidebarRevealed(false);
+          sidebarHover.current?.cancel();delete event.currentTarget.dataset.hoverRevealed;
           const focused = window.document.activeElement;
           // Pointer navigation shouldn't leave an idle sidebar expanded forever.
           // Keep deliberate keyboard focus and active search fields expanded.
@@ -3635,6 +3653,7 @@ export default function App() {
               }}><Scan size={14} /> Show in preview</button>
               {document?.project.researchCorpus && <ResearchCorpusMenu key={document.project.id} projectId={document.project.id} onSave={savePaper} notebookRevision={()=>latestState.current.notebookRevision??0} />}
               <div className="toolbar-secondary-controls" id="manuscript-toolbar-controls">
+              {toolbarControlsOpen&&<button type="button" aria-keyshortcuts="Control+Shift+P" title="Source tools · Ctrl+Shift+P" onMouseDown={e=>e.preventDefault()} onClick={()=>{window.dispatchEvent(new Event("aw-source-tools"));setToolbarControlsOpen(false)}}>Source tools</button>}
             {toolbarControlsOpen&&<PriorityQueue settings={state.suggestions} tasks={queueTasks} suggestion={workSuggestion} onSettings={(suggestions) => patchState({ suggestions })}
               scope={queueView.scope} onScope={scope => setQueueView(current => touchQueueView({ ...current, scope }))} queueLoading={projectQueue.loading} queueError={projectQueue.error} navigating={queueNavigating}
               activeId={currentQueueTask && document ? projectQueueId(document.project.id, currentQueueTask.id) : queueCursor}
@@ -3888,7 +3907,7 @@ export default function App() {
           ) : state.lens === "themes" ? (
             <div className="empty-editor"><Sparkles size={24} /><strong>No saved themes yet</strong><span>Select a passage in Manuscript view and choose Theme.</span></div>
           ) : preambleEditing && document ? (
-            <PlainSourceEditor key={`plain:${document.project.id}:${plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile}`} document={document} file={plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile} flushRef={plainSourceFlush} jump={jumpTarget} preamble={jumpTarget?.nodeId==="preamble"} readOnly={environmentBusy || reviewOpen && !reviewEditing || manuscriptBusy} onAction={(action,saved,value,start,end)=>{
+            <PlainSourceEditor key={`plain:${document.project.id}:${plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile}`} document={document} file={plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile} flushRef={plainSourceFlush} jump={jumpTarget} preamble={jumpTarget?.nodeId==="preamble"&&jumpTarget.sourceOffset===undefined} readOnly={environmentBusy || reviewOpen && !reviewEditing || manuscriptBusy} onAction={(action,saved,value,start,end)=>{
                 const doc=latestDocument.current;
                 if(!doc)return;
                 const {spans,command}=sourceSelection(doc,saved,value,start,end,saved.file);

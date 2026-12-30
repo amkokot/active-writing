@@ -33,6 +33,24 @@ const topics:Topic[]=[
     ["Show in preview","Place the caret in the source and find that passage in the preview. After edits the nearest PDF match may be approximate.","Alt+6"],
     ["Proofs, themes and Turbo","Look under Advanced for focused passes. Proofs brings statements and proofs together. Themes groups related passages. Turbo advances through paragraphs and tracks progress as you move."]
   ]},
+  {title:"Source tools",items:[
+    ["Multiple cursors","In Plain TeX, Alt-click to add a caret or select a word and add the next match. Type, paste, delete or move left and right together. Escape returns to one caret.","Ctrl+D"],
+    ["Select all matches","Select up to 100 exact occurrences in this file. For more, use Find and replace.","Ctrl+Shift+D"],
+    ["Fold passage","In Plain TeX, fold selected text or the enclosing environment or section. Double-click a folded marker to expand it. Expand all before searching or adding cursors.","Ctrl+Shift+[ / ]"],
+    ["Track file changes","In Plain TeX, review changes since opening this file, restore a passage or set a checkpoint. Markers stay through autosaves. Once enabled, use F7 and Shift+F7 to navigate. Switching files or refreshing resets the checkpoint.","F7"],
+    ["Source tools","Search commands from the manuscript, or open More controls → Source tools. Source jumps open Plain TeX.","Ctrl+Shift+P"],
+    ["Go to definition","Place the caret inside a label key or a macro. A unique definition opens directly.","F12"],
+    ["Find references","See the definition and direct uses in this manuscript. Expand a passage to preview its math.","Shift+F12"],
+    ["Browse labels and macros","Choose Browse labels and macros in Source tools. Type to filter definitions, then use the arrow keys and Enter to jump."],
+    ["Return to a source location","Step back or forward through source tool jumps.","Alt+← / →"],
+    ["Rename","Preview and confirm a label or macro rename across included TeX files. Check custom references separately.","F2"],
+    ["Find and replace","Search literal text or a regular expression. Select individual matches before saving. An empty replacement deletes the selected matches.","Ctrl+Shift+H"],
+    ["Matching delimiter","Jump between matching braces, brackets or environment boundaries.","Ctrl+Shift+\\"],
+    ["Check labels","Choose Check labels and references for duplicates, missing labels and labels without direct references."],
+    ["Preview an equation","Select mathematics or place the caret in an equation to experiment with its rendering in a scratchpad.","Ctrl+Shift+M"],
+    ["Insert a snippet","In Plain TeX, select text or place the caret, then choose Insert LaTeX snippet from Source tools."],
+    ["Comment out lines","Add or remove LaTeX percent signs on selected lines in Plain TeX.","Ctrl+/"]
+  ]},
   {title:"PDF & layout",items:[
     ["Split or read","Toggle the side-by-side layout. Drag the divider to resize or double-click it to balance the panes.","Alt+1"],
     ["Return to the last layout","Esc closes an open reference or comments first. Otherwise alternate between full-width reading and your last editing or comparison layout.","Esc"],

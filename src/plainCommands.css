@@ -1,0 +1,16 @@
+.aw-caret-layer {position:absolute;inset:0;pointer-events:none;visibility:visible}
+.aw-caret-layer i {position:absolute;background:var(--accent)}
+.source-line-numbers span[data-change] {box-shadow:3px 0 var(--accent);padding-right:3px}
+.source-line-numbers span[data-change=add] {box-shadow:3px 0 #23aa79}
+.source-line-numbers span[data-change=remove] {box-shadow:3px 0 #d35c48}
+.aw-changes {max-height:76dvh;width:min(720px,94vw);padding:0 16px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:14px/1.5 system-ui;overscroll-behavior:contain}
+.aw-changes::backdrop {background:#12182444}
+.aw-changes header {position:sticky;top:0;background:var(--panel);display:flex;align-items:center;gap:6px;padding:12px 0;flex-wrap:wrap}
+.aw-changes strong {margin-right:auto}
+.aw-changes small {display:block;color:var(--muted);margin-bottom:10px}
+.aw-changes section {border-top:1px solid var(--line);padding:8px 0}
+.aw-changes button {color:var(--ink);background:transparent;border:none;border-radius:5px;padding:4px 8px;cursor:pointer}
+.aw-changes button:hover {background:var(--accent-soft)}
+.aw-changes button:disabled {opacity:.5}
+.aw-changes pre {white-space:pre-wrap;overflow-wrap:anywhere;padding:6px 10px;margin:3px 0;font:13px/1.5 var(--font-code);border-left:3px solid #23aa79;background:color-mix(in srgb,#23aa79 12%,transparent)}
+.aw-changes pre.removed {border-color:#d35c48;background:color-mix(in srgb,#d35c48 12%,transparent)}

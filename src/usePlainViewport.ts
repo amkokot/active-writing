@@ -3,7 +3,8 @@ import {SyntaxEnabled,colorize} from "./useLatexSyntax";
 
 // The native editor owns wrapping, selection and undo. Ask it for the first
 // and last visible offsets instead of laying out another copy of the file.
-export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:string) {
+export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:string,folds?:{end:number;delta:number}[]) {
+  const adjustments=useRef(folds);
   const enabled=useContext(SyntaxEnabled);
   const notify=useRef<(()=>void)|undefined>(undefined);
   const latest=useRef(value);
@@ -20,6 +21,9 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
     let anchor=0,line=1,localEdit=false;
     let previous="",offset=-1,dirty=true;
     let firstRow=-1,needsText=true,paintY=0,localTyping=false,bufferGrowth=0,paintedLength=0;
+    let cursors:{start:number;end:number}[]=[],marks=new Map<number,string>();
+    const carets=document.createElement("div");
+    carets.className="aw-caret-layer";layer.append(carets);
     const numbers=document.createElement("div");
     gutter.append(numbers);
     const hide=()=>{layer.hidden=true;input.classList.remove("syntax-ready");};
@@ -36,6 +40,7 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
       // layers. Avoid native hit tests, tokenization and gutter measurements.
       if(!dirty&&!needsText&&!layer.hidden&&firstRow===row){
         copy.style.transform="translateY("+y+"px)";
+        if(cursors.length)carets.style.transform="translateY("+(y-paintY)+"px)";
         numbers.style.transform="translateY("+(y-paintY)+"px)";
         return;
       }
@@ -88,6 +93,20 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
       for(let pos=span.indexOf("\n");pos>=0;pos=span.indexOf("\n",pos+1))line+=start>anchor?1:-1;
       anchor=start;
       const range=document.createRange(),base=layer.getBoundingClientRect().top;
+      if(carets.childElementCount)carets.replaceChildren();
+      if(cursors.length){
+        carets.style.transform="none";
+        for(const c of cursors){
+          if(c.end<start||c.start>Math.min(end,start+slice.length))continue;
+          const a=Math.max(0,c.start-start),b=Math.min(slice.length,c.end-start);
+          range.setStart(copy.firstChild!,a);range.setEnd(copy.firstChild!,Math.max(a+1,b));
+          for(const r of range.getClientRects()){
+            const mark=document.createElement("i");
+            Object.assign(mark.style,{top:(r.top-base)/scale+"px",left:(r.left-rect.left)/scale+"px",width:(b>a?r.width/scale:2)+"px",height:r.height/scale+"px",opacity:b>a?".36":"1"});
+            carets.append(mark);
+          }
+        }
+      }
       const rows:Array<[number,number]>=[];
       let number=line;
       const first=start===0||text[start-1]==="\n"?0:(slice.indexOf("\n")+1||-1);
@@ -97,19 +116,28 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
         const box=range.getBoundingClientRect();
         const top=(box.top-base)/scale;
         if(top>=height+step)break;
-        rows.push([number,top]);
+        const extra=adjustments.current?.reduce((sum,f)=>sum+(f.end<=start+at?f.delta:0),0)??0;
+        rows.push([number+extra,top]);
         const next=slice.indexOf("\n",at);if(next<0)break;
         at=next+1;
       }
       rows.forEach(([n,top],i)=>{
         const label=(numbers.children[i] as HTMLElement|undefined)??numbers.appendChild(document.createElement("span"));
         if(label.textContent!==String(n))label.textContent=String(n);
+        if(marks.size||label.dataset.change){
+          const change=marks.get(n);
+          if(change)label.dataset.change=change;else delete label.dataset.change;
+        }
         label.style.top=top+"px";
       });
       while(numbers.children.length>rows.length)numbers.lastChild?.remove();
     };
     const schedule=()=>{if(!frame)frame=requestAnimationFrame(draw);};
     const resize=()=>{dirty=true;schedule();};
+    const drawCursors=(e:Event)=>{cursors=(e as CustomEvent).detail;needsText=true;schedule()};
+    const drawChanges=(e:Event)=>{marks=(e as CustomEvent).detail;needsText=true;schedule()};
+    input.addEventListener("aw-cursors",drawCursors);
+    input.addEventListener("aw-lines",drawChanges);
     const before=(e:InputEvent)=>{
       localEdit=input.selectionStart>anchor&&["insertText","insertLineBreak","deleteContentBackward","deleteContentForward","insertFromPaste"].includes(e.inputType);
       const firstBreak=previous.indexOf("\n");
@@ -135,11 +163,12 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
     return ()=>{
       cancelAnimationFrame(frame);clear?.();notify.current=undefined;
       observer.disconnect();typography.disconnect();
+      input.removeEventListener("aw-cursors",drawCursors);input.removeEventListener("aw-lines",drawChanges);
       input.removeEventListener("scroll",schedule);input.removeEventListener("beforeinput",before);
       input.removeEventListener("compositionstart",begin);input.removeEventListener("compositionend",finish);
       host.removeEventListener("focusin",schedule);host.removeEventListener("pointerup",schedule);
       hide();layer.remove();gutter.remove();
     };
   },[ref,enabled]);
-  useLayoutEffect(()=>{latest.current=value;notify.current?.();},[value]);
+  useLayoutEffect(()=>{latest.current=value;adjustments.current=folds;notify.current?.();},[value,folds]);
 }

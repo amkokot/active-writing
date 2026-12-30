@@ -163,16 +163,39 @@
   .workspace:not(.compact-sidebar) > .outline-pane .outline-lenses .lens-tab span,
   .compact-sidebar > .outline-pane:is([data-hover-revealed="true"], :focus-within) .outline-lenses .lens-tab span { display: inline; }
   .outline-lenses .lens-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .compact-sidebar > .outline-pane .search-box { height: 28px; margin-block: 4px 8px; }
-  .compact-sidebar > .outline-pane .outline-caption { min-height: 22px; margin: 3px 4px 5px; }
+  .compact-sidebar > .outline-pane .search-box { flex: 0 0 28px; height: 28px; margin-block: 4px; }
+  .compact-sidebar > .outline-pane .outline-caption { height: 26px; margin: 3px 4px 5px; }
   .compact-sidebar > .outline-pane:not([data-hover-revealed="true"]):not(:focus-within) .outline-caption { display: flex; visibility: hidden; }
-  .compact-sidebar > .outline-pane .outline-body { padding-inline: 4px; }
-  .compact-sidebar > .outline-pane .outline-body .outline-row { min-height: 30px; padding: 3px 4px !important; gap: 2px; grid-template-columns: 20px minmax(0, 1fr) 13px 24px 24px; }
-  .compact-sidebar > .outline-pane .outline-row .status-control { width: 20px; height: 24px; }
-  .compact-sidebar > .outline-pane .outline-row .outline-label { grid-column: 2; }
+  /* The first two targets stay at the same coordinates throughout hover. */
+  .compact-sidebar > .outline-pane .outline-body {
+    --rail-check: calc(20px * var(--aw-interface-scale));
+    --rail-number: calc(23px * var(--aw-interface-scale));
+    --rail-height: calc(30px * var(--aw-interface-scale));
+    padding-inline: 2px;
+    overflow-anchor: none;
+  }
+  .compact-sidebar > .outline-pane .outline-preamble { height: calc(24px * var(--aw-interface-scale)); padding-block: 0; }
+  .compact-sidebar > .outline-pane .outline-body .outline-row {
+    height: var(--rail-height); min-height: var(--rail-height); padding: 0 !important;
+    gap: 0; grid-template-columns: var(--rail-check) minmax(0, 1fr) 16px 24px 24px;
+  }
+  .compact-sidebar > .outline-pane:not([data-hover-revealed="true"]):not(:focus-within) .outline-body .outline-row {
+    grid-template-columns: var(--rail-check) minmax(0, 1fr);
+  }
+  .compact-sidebar > .outline-pane .outline-row .status-control { width: var(--rail-check); height: var(--rail-height); }
+  .compact-sidebar > .outline-pane .outline-row .outline-label {
+    grid-column: 2; height: var(--rail-height); padding: 0; flex-direction: row; align-items: center;
+  }
+  .compact-sidebar > .outline-pane .outline-label > * { pointer-events: none; }
+  .compact-sidebar > .outline-pane .outline-label .outline-rail-label {
+    display: block; flex: 0 0 var(--rail-number); order: -1; text-align: center;
+    font-size: calc(10px * var(--aw-interface-scale)); font-variant-numeric: tabular-nums;
+  }
+  .compact-sidebar > .outline-pane .outline-inline-number { display: none; }
+  .compact-sidebar > .outline-pane .outline-label small { flex: none; margin-left: 4px; }
   .compact-sidebar > .outline-pane .outline-row .outline-disclosure,
   .compact-sidebar > .outline-pane .outline-row .outline-disclosure-spacer { grid-column: 3; }
-  .compact-sidebar > .outline-pane .outline-full-label { margin-left: calc(var(--outline-depth, 0) * 12px); }
+  .compact-sidebar > .outline-pane .outline-label .outline-full-label { margin-left: calc(4px + var(--outline-depth, 0) * 10px); }
   .compact-sidebar > .outline-pane .notebook-contents { padding: 10px 6px; }
   .compact-sidebar > .outline-pane .notebook-contents header { min-height: 26px; margin-bottom: 10px; }
   .compact-sidebar > .outline-pane .notebook-contents > button { min-height: 34px; padding: 8px 6px; }

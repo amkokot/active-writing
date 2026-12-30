@@ -156,7 +156,7 @@ function OutlineView({
               {folded.includes(node.id) ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
             </button> : <span className="outline-disclosure-spacer" />}
             <button className="outline-label" aria-label={label} aria-current={current ? "location" : undefined} onClick={() => onSelectNode(node.id)} title={label}>
-              <span className="outline-full-label">{label}</span>
+              <span className="outline-full-label"><span className="outline-inline-number">{node.number ? node.number + " " : ""}</span>{node.title}</span>
               <span className="outline-rail-label" aria-hidden="true">{node.number ?? (compact?"–":index + 1)}</span>
               {draftCount > 0 && <small>{draftCount} draft{draftCount > 1 ? "s" : ""}</small>}
             </button>

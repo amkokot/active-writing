@@ -113,6 +113,28 @@ and simple subscripts and superscripts. It checks shorter mathematical matches
 only with unique context. Complex nested formulas and custom macros can remain
 unmatched. The source comparison retains the literal TeX changes for review.
 
+## Plain TeX editing tools
+
+Open **More controls → Source tools** or press **Ctrl+Shift+P**. Use **Alt+2** for the complete LaTeX file. The **?** menu lists all shortcuts.
+
+| In Plain TeX | Shortcut |
+| --- | --- |
+| Add a cursor or another exact match | Alt+click or Ctrl+D |
+| Select matching text in the file (up to 100 cursors) | Ctrl+Shift+D |
+| Return to one cursor | Escape |
+| Fold a selection, section or environment | Ctrl+Shift+[ |
+| Expand a marker or all folds | Double-click the marker or Ctrl+Shift+] |
+| Review changes, then move to the next or previous change | F7 or Shift+F7 |
+| Find a definition or preview its references | F12 or Shift+F12 |
+| Rename a label or macro | F2 |
+| Search and replace in included files | Ctrl+Shift+H |
+| Try an equation in a scratchpad | Ctrl+Shift+M |
+| Toggle LaTeX comments on selected lines | Ctrl+/ |
+
+Folding only changes the view. Expand folds before using multiple cursors or searching. Use F7 to mark changes since you opened the file. Autosave keeps this baseline. You can restore a single change, hide the marks or start a new checkpoint. Opening another file or refreshing ends that comparison. For longer reviews, use the manuscript comparison view.
+
+Rename previews cover direct uses of labels and commands. Check custom shortcuts and dynamically constructed names separately. Ordinary find and replace also searches comments and literal examples. Confirm only the matches you want to edit.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |

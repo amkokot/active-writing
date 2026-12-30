@@ -1,5 +1,10 @@
 {
   "files": [
+    "src/sourceTools.ts",
+    "src/plainOperations.ts",
+    "src/plainChanges.ts",
+    "src/lineDiff.ts",
+    "src/comparisonMath.ts",
     "src/readPollBody.ts",
     "server/reviewHistory.ts",
     "scripts/awUpdates.ts",

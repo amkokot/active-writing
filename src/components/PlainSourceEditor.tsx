@@ -1,3 +1,4 @@
+import {usePlainCommands} from "../usePlainCommands";
 import { usePlainViewport } from "../usePlainViewport";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import {Scan,Focus,CircleHelp,WandSparkles,Sparkles,Notebook,MessageSquareText,BookmarkPlus,Copy} from "lucide-react";
@@ -32,8 +33,9 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
   },[error,incomingConflict]);
   const baseline=useRef<SourceFile|undefined>(undefined),draft=useRef(""),running=useRef<Promise<void>|undefined>(undefined),input=useRef<HTMLTextAreaElement>(null);
   const [toolsAt,showTools]=useState<{left:number;top:number}>();
-  usePlainViewport(input,text);
   const [notice,setNotice]=useState("");
+  const commands=usePlainCommands(input,text,baseline.current?.source,loaded,setNotice,()=>showTools(undefined));
+  usePlainViewport(input,commands.view,commands.lineOffsets);
   const pointer=useRef(false);
   const positionsFor=useRef<SourceFile|undefined>(undefined);
   const dispatch=useStableEvent((...args:Parameters<NonNullable<Props["onAction"]>>)=>onAction?.(...args));
@@ -115,6 +117,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     const position=comparison?comparisonPosition(comparison,draft.current):preamble?0:jump?.sourceOffset ?? (passage ? Math.min(passage.end,passage.start+(jump?.paragraphOffset ?? 0)) : undefined);
     if(position===undefined)return;
     appliedJump.current=key;
+    if(commands.folded||commands.multi){commands.reveal(position);return}
     const editor=input.current,top=editor.scrollTop;
     editor.focus({preventScroll:true});editor.setSelectionRange(position,position);
     const line=textareaCaretTop(editor,position);
@@ -123,7 +126,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
   },[jump?.sequence,preamble,loaded,file,text,paper.revision]);
   function locate(x?:number,y?:number){
     const el=input.current;
-    if(!el||pointer.current||el.selectionStart===el.selectionEnd||(!onAction&&!onCompareComment)){showTools(undefined);return;}
+    if(commands.multi||!el||pointer.current||el.selectionStart===el.selectionEnd||(!onAction&&!onCompareComment)){showTools(undefined);return;}
     const r=el.getBoundingClientRect();
     const endpoint=el.selectionDirection==="backward"?el.selectionStart:el.selectionEnd;
     const lineHeight=parseFloat(getComputedStyle(el).lineHeight)||20;
@@ -133,7 +136,8 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
   }
   async function act(action:Action){
     const el=input.current;if(!el)return;
-    const {value,selectionStart:start,selectionEnd:end}=el;
+    const value=el.value,start=commands.full(el.selectionStart),end=commands.full(el.selectionEnd);
+    if(commands.folded&&end-start!==el.selectionEnd-el.selectionStart){setNotice("Expand the folded passage before selecting across it.");return}
     showTools(undefined);setNotice("");
     if(comparison){onCompareComment?.();return;}
     try{
@@ -145,12 +149,12 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
         saved=await res.json() as SourceFile;
       }
       if(input.current!==el||el.value!==value)return;
-      dispatch(action,saved,value,start,end);
+      dispatch(action,saved,commands.folded?draft.current:value,start,end);
     }catch(e){setNotice((e as Error).message);}
   }
   return <div className="plain-source-editor">
-    {comparison?<div className="plain-source-heading"><strong title={file}>Current manuscript · {file}</strong><small>{saving?"Saving…":error?"Draft kept":!loaded?"Opening…":draft.current!==baseline.current?.source?"Editing…":"Saved locally"}</small></div>:<div className="plain-source-heading"><select aria-label="Source file" value={file} onChange={event=>{void onFile(event.target.value);}}>{paper.files.filter(f=>f.endsWith(".tex")).map(f=><option key={f}>{f}</option>)}</select><small>{saving?"Saving…":error?"Draft kept":loaded?"Saved locally":"Opening source…"}</small><button disabled={!loaded || draft.current!==baseline.current?.source} onClick={()=>{
-      const caret=input.current?.selectionStart ?? 0, positions=baseline.current?.positions ?? [];
+    {commands.panel}{comparison?<div className="plain-source-heading">{commands.status}<strong title={file}>Current manuscript · {file}</strong><small>{saving?"Saving…":error?"Draft kept":!loaded?"Opening…":draft.current!==baseline.current?.source?"Editing…":"Saved locally"}</small></div>:<div className="plain-source-heading">{commands.status}<select aria-label="Source file" value={file} onChange={event=>{void onFile(event.target.value);}}>{paper.files.filter(f=>f.endsWith(".tex")).map(f=><option key={f}>{f}</option>)}</select><small>{saving?"Saving…":error?"Draft kept":loaded?"Saved locally":"Opening source…"}</small><button disabled={!loaded || draft.current!==baseline.current?.source} onClick={()=>{
+      const caret=commands.full(input.current?.selectionStart ?? 0), positions=baseline.current?.positions ?? [];
       const position=positions.find(p=>caret>=p.start && caret<=p.end) ?? positions.filter(p=>p.start<=caret).at(-1) ?? positions[0];
       if(position)onSyncToPreview?.(position.paragraphId);
     }}>Show in preview</button></div>}
@@ -161,14 +165,14 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     <div className="plain-source-input" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))showTools(undefined);}}>
     {toolsAt&&<div className="selection-actions selected-block-actions" role="group" aria-label="Highlight actions" style={{...toolsAt,position:"absolute",maxWidth:"100%"}} onMouseDown={e=>e.preventDefault()}>
       {tools.map(([action,label,Icon])=>comparison&&action!=="comment"?null:<button key={action} aria-label={label} title={label+(action==="comment"?" · Ctrl+M":"")} onClick={()=>void act(action)}><Icon size={12}/></button>)}
-      <button title="Copy selection" aria-label="Copy selection" onClick={()=>{const el=input.current;if(el)void navigator.clipboard.writeText(el.value.slice(el.selectionStart,el.selectionEnd)).catch(()=>setNotice("Press Ctrl+C to copy."));}}><Copy size={12}/></button>
-    </div>}{typeof document.caretPositionFromPoint!=="function"&&<SourceLineNumbers target={input} text={text} start={loaded?1:undefined}/>}<textarea ref={input} aria-label="Plain LaTeX source" wrap="soft" style={{fontSize:15*zoom,lineHeight:Math.round(25.5*zoom*2)/2+"px"}} spellCheck={false} readOnly={!loaded || readOnly} value={text}
+      <button title="Copy selection" aria-label="Copy selection" onClick={()=>{const el=input.current;if(el)void navigator.clipboard.writeText((commands.folded?text.replace(/\r\n?/g,"\n"):el.value).slice(commands.full(el.selectionStart),commands.full(el.selectionEnd))).catch(()=>setNotice("Press Ctrl+C to copy."));}}><Copy size={12}/></button>
+    </div>}{typeof document.caretPositionFromPoint!=="function"&&<SourceLineNumbers target={input} text={commands.view} start={loaded?1:undefined}/>}<textarea ref={input} data-folded={commands.folded||undefined} data-multiple={commands.multi||undefined} aria-label="Plain LaTeX source" wrap="soft" style={{fontSize:15*zoom,lineHeight:Math.round(25.5*zoom*2)/2+"px"}} spellCheck={false} readOnly={!loaded || readOnly} value={commands.view}
     onPointerDown={()=>{pointer.current=true;showTools(undefined);setNotice("");}}
     onPointerUp={e=>{pointer.current=false;locate(e.clientX,e.clientY);}}
     onPointerCancel={()=>{pointer.current=false;}}
     onScroll={()=>showTools(undefined)}
     onKeyDown={e=>{if(e.key==="Escape"&&toolsAt){e.preventDefault();showTools(undefined);}if(onAction&&isNewCommentShortcut(e.nativeEvent)&&e.currentTarget.selectionStart!==e.currentTarget.selectionEnd){e.preventDefault();void act("comment");}}}
     onKeyUp={e=>{if(e.shiftKey||((e.ctrlKey||e.metaKey)&&e.key==="a"))locate();}}
-    onChange={event=>{showTools(undefined);setNotice("");draft.current=event.target.value;setText(draft.current);keep(draft.current);}} onSelect={()=>{if(input.current?.selectionStart===input.current?.selectionEnd)showTools(undefined);if(draft.current!==baseline.current?.source)return;const caret=input.current?.selectionStart,position=baseline.current?.positions.find(p=>caret!==undefined && caret>=p.start && caret<=p.end);if(position?.nodeId)onFocus(position.paragraphId,position.nodeId);}}/></div>
+    onChange={event=>{showTools(undefined);setNotice("");const updated=commands.accept(event.target.value);if(updated===undefined)return;draft.current=updated;setText(draft.current);keep(draft.current);}} onSelect={()=>{if(input.current?.selectionStart===input.current?.selectionEnd)showTools(undefined);if(draft.current!==baseline.current?.source)return;const caret=commands.full(input.current?.selectionStart??0),position=baseline.current?.positions.find(p=>caret!==undefined && caret>=p.start && caret<=p.end);if(position?.nodeId)onFocus(position.paragraphId,position.nodeId);}}/></div>
   </div>;
 }
