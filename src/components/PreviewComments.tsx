@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, type RefObject } from "react";
-import { commentMatch, compactText, type PreviewComment } from "../previewComments";
+import { commentMatch, compactText, pdfRanges, type PreviewComment } from "../previewComments";
 import type { PreviewLocation } from "../types";
 
 export const PreviewComments = createContext<{
@@ -9,7 +9,7 @@ export const PreviewComments = createContext<{
 // Each mounted page owns just its own ranges. Rendering, zooming and unloading
 // one page never clears another page's highlights or the user's selection.
 function markText(host: HTMLElement, marks: PreviewComment[], reading: boolean, open?: (id:string)=>void,
-  jump?: { id: string; y: number; scale: number }) {
+  jump?: { id: string; y: number; scale: number }, page=0) {
   const owned: Array<{name: string; range: Range; mark: PreviewComment}> = [];
   let activeFound = false, missed = false;
   if (typeof Highlight !== "undefined" && CSS.highlights) {
@@ -32,18 +32,31 @@ function markText(host: HTMLElement, marks: PreviewComment[], reading: boolean, 
       }
       return runs[a];
     };
+    const copy=host.closest(".revision-pane")?"earlier":host.closest(".compare-pane")&&!host.closest(".current-preview")?"comparison":"current";
+    const locate=reading?undefined:pdfRanges(text,page,copy,folded,offsets);
     for (const mark of marks) {
-      const standard = commentMatch(folded, mark, reading);
+      const exact=locate?.(mark);
+      const standard = exact ? undefined : commentMatch(folded, mark, reading);
       // For a short selection without enough surrounding words, a deliberate
       // SyncTeX jump supplies a second check. Never guess between duplicates.
-      const nearby = !standard && jump && mark.active && mark.id === jump.id &&
+      const nearby = !exact && !standard && jump && mark.active && mark.id === jump.id &&
         mark.quote.length >= 3 && folded.indexOf(mark.quote) === folded.lastIndexOf(mark.quote);
       const match = standard ?? (nearby ? commentMatch(folded, mark, true) : undefined);
-      if (!match) { missed = true; continue; }
-      const start = offsets[match.start], last = offsets[match.end - 1];
-      let end = last + (text.codePointAt(last)! > 0xffff ? 2 : 1);
-      if (mark.punctuation && (mark.typeset || match.end-match.start >= mark.quote.length) &&
-          text.startsWith(mark.punctuation,end)) end+=mark.punctuation.length;
+      let start:number,end:number;
+      if(exact) ({start,end}=exact);
+      else if(match){
+        start=offsets[match.start];
+        const last=offsets[match.end-1];
+        end=last+(text.codePointAt(last)!>0xffff?2:1);
+        if(mark.punctuation && (mark.typeset || match.end-match.start >= mark.quote.length) &&
+            text.startsWith(mark.punctuation,end)) end+=mark.punctuation.length;
+        if(!reading){
+          const expected=mark.pdf?.copy===copy?mark.pdf.text:mark.printed;
+          // Compact matching erases operators. Don't mark x-y for x+y.
+          const ops=(s:string)=>s.replace(/−/g,"-").match(/[+<>=≤≥≠±×∈∑-]/g)?.join("");
+          if(expected&&ops(expected)&&ops(text.slice(start,end))!==ops(expected))continue;
+        }
+      } else { missed=true; continue; }
       const firstRun = point(start), lastRun = point(end-1);
       const range = document.createRange();
       range.setStart(firstRun.node, start-firstRun.start);
@@ -120,7 +133,7 @@ export function usePdfComments(container:RefObject<HTMLDivElement|null>, page:nu
     const host = container.current;
     if (!host || !ready || !marks.length) return;
     const highlight = markText(host,marks,false,open,
-      jump?.page === page && jump.commentId && jump.y !== undefined ? {id:jump.commentId,y:jump.y,scale} : undefined);
+      jump?.page === page && jump.commentId && jump.y !== undefined ? {id:jump.commentId,y:jump.y,scale} : undefined,page);
     // A changed passage or an equation may have no text equivalent in this
     // build. Show its SyncTeX position in the margin only on an explicit jump.
     if (!highlight.activeFound && jump?.page === page && jump.y !== undefined &&

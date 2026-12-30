@@ -1,4 +1,5 @@
 import {usePlainCommands} from "../usePlainCommands";
+import {Pin} from "lucide-react";
 import { usePlainViewport } from "../usePlainViewport";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import {Scan,Focus,CircleHelp,WandSparkles,Sparkles,Notebook,MessageSquareText,BookmarkPlus,Copy} from "lucide-react";
@@ -34,7 +35,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
   const baseline=useRef<SourceFile|undefined>(undefined),draft=useRef(""),running=useRef<Promise<void>|undefined>(undefined),input=useRef<HTMLTextAreaElement>(null);
   const [toolsAt,showTools]=useState<{left:number;top:number}>();
   const [notice,setNotice]=useState("");
-  const commands=usePlainCommands(input,text,baseline.current?.source,loaded,setNotice,()=>showTools(undefined));
+  const commands=usePlainCommands(input,text,baseline.current?.source,loaded,setNotice,()=>showTools(undefined),paper);
   usePlainViewport(input,commands.view,commands.lineOffsets);
   const pointer=useRef(false);
   const positionsFor=useRef<SourceFile|undefined>(undefined);
@@ -164,6 +165,7 @@ export function PlainSourceEditor({comparison,document:paper,file,onFile,onSaved
     {notice&&<small role="status">{notice}</small>}
     <div className="plain-source-input" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))showTools(undefined);}}>
     {toolsAt&&<div className="selection-actions selected-block-actions" role="group" aria-label="Highlight actions" style={{...toolsAt,position:"absolute",maxWidth:"100%"}} onMouseDown={e=>e.preventDefault()}>
+      {!comparison&&<button title="Pin to math shelf · Ctrl+Shift+Y" aria-label="Pin to math shelf" onClick={()=>window.dispatchEvent(new CustomEvent("aw-pin"))}><Pin size={12}/></button>}
       {tools.map(([action,label,Icon])=>comparison&&action!=="comment"?null:<button key={action} aria-label={label} title={label+(action==="comment"?" · Ctrl+M":"")} onClick={()=>void act(action)}><Icon size={12}/></button>)}
       <button title="Copy selection" aria-label="Copy selection" onClick={()=>{const el=input.current;if(el)void navigator.clipboard.writeText((commands.folded?text.replace(/\r\n?/g,"\n"):el.value).slice(commands.full(el.selectionStart),commands.full(el.selectionEnd))).catch(()=>setNotice("Press Ctrl+C to copy."));}}><Copy size={12}/></button>
     </div>}{typeof document.caretPositionFromPoint!=="function"&&<SourceLineNumbers target={input} text={commands.view} start={loaded?1:undefined}/>}<textarea ref={input} data-folded={commands.folded||undefined} data-multiple={commands.multi||undefined} aria-label="Plain LaTeX source" wrap="soft" style={{fontSize:15*zoom,lineHeight:Math.round(25.5*zoom*2)/2+"px"}} spellCheck={false} readOnly={!loaded || readOnly} value={commands.view}

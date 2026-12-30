@@ -214,6 +214,21 @@ export function writingLocks(tasks: AttentionTask[], document: ProjectDocument, 
   return locked;
 }
 
+/** A deliberate review of existing wording. No pending proposal or source write. */
+export function lockExistingWording(document:ProjectDocument,paragraphId:string,reviewed:string):AttentionTask{
+  const p=document.paragraphs.find(p=>p.id===paragraphId);
+  if(!p||p.text!==reviewed||!p.file)throw Error("The passage moved or changed. Reopen its history before locking.");
+  try{validateWritingText(reviewed)}catch{throw Error("Choose a single paragraph of up to 350 words, without structural commands.")}
+  if(document.paragraphs.filter(q=>q.file===p.file&&q.text===reviewed).length!==1)throw Error("Two paragraphs in this file have identical text. A reliable lock needs a unique passage.");
+  const snapshot=writingSnapshot(document,{},"paragraph",p.nodeId,p.id);
+  snapshot.returnAnchor={rootFile:document.project.mainFile,file:p.file,paragraphId:p.id,paragraphText:p.text,revision:document.revision};
+  const id=crypto.randomUUID(),now=new Date().toISOString();
+  const task:AttentionTask={id,title:"Reviewed wording",status:"reviewed",route:"local",createdAt:now,updatedAt:now,nodeId:p.nodeId,paragraphId,sourceSnapshot:snapshot,
+    writing:{kind:"paragraph",roundId:"manual-"+id,externalId:"wording-lock",action:"replace",purpose:"Preserve reviewed wording",rationale:"Locked directly in passage history.",
+      proposedText:reviewed,draftText:reviewed,placement:{text:reviewed,before:reviewed,createdAt:now},decision:"accepted",curatedText:reviewed,decidedAt:now}};
+  validateWritingTask(task);return task;
+}
+
 export function unlockWritingParagraph(state: AppState, id: string): AppState {
   return { ...state, attentionTasks: state.attentionTasks.map(t => t.id === id && t.writing?.kind === "paragraph" && t.writing.decision === "accepted" && !t.writing.unlockedAt ? { ...t, writing: { ...t.writing, unlockedAt: new Date().toISOString() } } : t) };
 }

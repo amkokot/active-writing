@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Keep the exact PDF selection for a comment when the page is unchanged.
+  After reflow, use the surrounding words, punctuation and math symbols to
+  distinguish similar passages. Select a reply to highlight its original thread.
+- Use the math shelf, comparison filters and revision coverage to revisit
+  definitions and check edits. Prepare a focused review brief from the editor,
+  a notebook cell or the offline review command.
+
 - Resolve a comment from any reply to close its full thread and move to the next
   visible comment. Keep the original comment above direct and nested replies.
 - Remember appearance across refreshes and browser restarts, and share theme,

@@ -41,7 +41,7 @@ export function parseBibliography(source: string, file: string): CitationEntry[]
       fieldPattern.lastIndex = end;
     }
     const fromJournal = fields.journal?.match(/arxiv:\s*((?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?)/i)?.[1];
-    entries.push({ key, title: fields.title?.replace(/[{}]/g, ""), author: fields.author, year: fields.year,
+    entries.push({ key, title: fields.title?.replace(/[{}]/g, ""), author: fields.author, year: fields.year, ...(fields.abstract?{abstract:fields.abstract.slice(0,1200)}:{}),
       url: safeLink(fields.url), doi: fields.doi?.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ""),
       arxivId: arxivId(fields.eprint ?? "") ?? arxivId(fields.url ?? "") ?? arxivId(fromJournal ?? ""),
       file: fields.file, bibliographyFile: file });

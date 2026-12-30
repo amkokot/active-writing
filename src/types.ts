@@ -119,6 +119,7 @@ export interface DocumentLabel {
 
 export interface CitationEntry {
   key: string;
+  abstract?: string;
   title?: string;
   author?: string;
   year?: string;

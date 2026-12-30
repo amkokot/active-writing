@@ -4,6 +4,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { PaneDivider, usePaneSplit } from "./components/PaneDivider";
 import { EditorAssist } from "./EditorAssist";
 import { SourceTools } from "./SourceToolsHost";
+import {pdfSpot,restorePdf,type ReadingData} from "./readingContext";
+import {lockExistingWording} from "./writing";
 import { useSourceLines } from "./useSourceLines";
 import type { SourceCommandRange, SourceCommandEditing } from "./components/SourceCommand";
 import { appName, appInitials } from "./brand";
@@ -23,6 +25,7 @@ import {SourceCompare} from "./components/SourceCompare";
 import {RevisionPane} from "./components/RevisionPane";
 import {PdfCommentAction,pickPdfSelection} from "./components/PdfCommentAction";
 import {pdfComment,type PdfQuote,type PdfHint} from "./pdfComment";
+import {mathParts} from "./mathText";
 import {useComparisonScroll} from "./components/ComparisonPages";
 import {capture as capturePane,usePanePosition} from "./panePosition";
 import {PdfDifferences} from "./pdfDifferences";
@@ -77,7 +80,7 @@ import { defaultHandoff, initialCollapsed } from "./workspaceTools";
 import { Preview, PdfViewer } from "./components/Preview";
 import {PdfReferenceContext,type PdfReference} from "./pdfReference";
 import { PreviewComments } from "./components/PreviewComments";
-import { previewComments } from "./previewComments";
+import { previewComments, rememberLocation } from "./previewComments";
 import { ThemeWorkspace } from "./components/ThemeWorkspace";
 import { TurboBar } from "./components/TurboBar";
 import { PriorityQueue } from "./components/PriorityQueue";
@@ -311,6 +314,7 @@ export default function App() {
   const [scrollLocked,setScrollLocked]=useState(true);
   const [editorLocked,setEditorLocked]=useState(false);
   const [comparing,setComparing]=useState(false);
+  const [bookmarkedRevision,setBookmarkedRevision]=useState<{key:string;sequence:number}>();
   const [advancedCompare,setAdvancedCompare]=useState(false);
   const comparisonComments=useRef<HTMLDialogElement>(null);
   const [commentsAboveCompare,setCommentsAboveCompare]=useState(false);
@@ -356,7 +360,7 @@ export default function App() {
       }
     }catch(error){setToast((error as Error).message)}finally{setCompareSaving(false)}
   }
-  useEffect(()=>{setComparing(false);setAdvancedCompare(false)},[document?.project.id,document?.project.mainFile,state.destination]);
+  useEffect(()=>{setComparing(false);setAdvancedCompare(false);setBookmarkedRevision(undefined)},[document?.project.id,document?.project.mainFile,state.destination]);
   const [reviewEditing, setReviewEditing] = useState(true);
   const [reviewTaskId, setReviewTaskId] = useState<string>();
   const [reviewBlockId, setReviewBlockId] = useState<string>();
@@ -2551,23 +2555,27 @@ export default function App() {
       themeLenses: [...current.themeLenses.filter(t => t.id !== theme.id), theme], turbo: { ...current.turbo, enabled: false } }));
   }
   const pdfCommentSequence=useRef(0);
-  async function commentOnPdf(quote:PdfQuote,surface:HTMLElement){
+  async function commentOnPdf(quote:PdfQuote,surface:HTMLElement,copyOnly:boolean|"pin"=false){
     if(!document)return;
-    setPdfReference(undefined);
+    if(!copyOnly)setPdfReference(undefined);
     const token=++pdfCommentSequence.current;
     const dirty=()=>unsavedComments.length||window.document.querySelector('.review-panel [data-comment-dirty="true"],.comment-reply-composer');
-    if(dirty()){setToast("Save or close your current comment first.");return}
+    if(!copyOnly&&dirty()){setToast("Save or close your current comment first.");return}
     try{
-      if(plainSourceFlush.current)await plainSourceFlush.current();
+      if(copyOnly!=="pin"&&plainSourceFlush.current)await plainSourceFlush.current();
       const make=(hint?:PdfHint)=>{
         const doc=latestDocument.current;
         if(!doc||doc.project.id!==document.project.id||doc.project.mainFile!==document.project.mainFile)throw Error("Manuscript changed. Select the text again.");
-        if(latestState.current.attentionTasks.length>=2000)throw Error("Too many open tasks. Archive earlier work first.");
+        if(!copyOnly&&latestState.current.attentionTasks.length>=2000)throw Error("Too many open tasks. Archive earlier work first.");
         return pdfComment(doc,latestState.current.paragraphEdits,quote,hint);
       };
       let task:AttentionTask;
       try{task=make()}
       catch(error){
+        if(copyOnly==="pin"){
+          window.dispatchEvent(new CustomEvent("aw-pin",{detail:{pin:{text:quote.text,title:"PDF excerpt · p. "+quote.page}}}));
+          return;
+        }
         if(quote.copy!=="current"||!compileResult?.success||quote.text.length>12000)throw error;
         const {page,x,y}=quote;
         const response=await fetch("/api/paperfocus/source-sync",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -2576,7 +2584,23 @@ export default function App() {
         if(!response.ok)throw error;
         task=make(await response.json());
       }
-      if(!surface.isConnected||token!==pdfCommentSequence.current||dirty())return;
+      if(!surface.isConnected||token!==pdfCommentSequence.current)return;
+      if(copyOnly&&task.review?.kind==="comment"){
+        const {start,end,quote:fragment}=task.review;
+        const raw=task.sourceSnapshot?.paragraphs.find(p=>p.id===task.paragraphId)?.text;
+        const formula=raw&&mathParts(raw).find(p=>p.math&&p.start<=start&&end<=p.end);
+        const latex=raw&&formula?raw.slice(formula.start,formula.end):fragment;
+        const approx=task.sourceSnapshot?.pdfSelection?.approximate;
+        if(copyOnly==="pin"){
+          const useQuote=approx||quote.copy!=="current";
+          window.dispatchEvent(new CustomEvent("aw-pin",{detail:{pin:{text:useQuote?quote.text:latex,title:(quote.copy==="earlier"?"Earlier PDF":"PDF")+" · p. "+quote.page,id:useQuote?undefined:task.paragraphId}}}));
+          return;
+        }
+        if((approx||latex!==fragment)&&!window.confirm((approx?"Approximate source match.":"Enclosing formula.")+" Copy this LaTeX?\n\n"+latex.slice(0,800)+(latex.length>800?"…":"")))return;
+        await navigator.clipboard.writeText(latex);setToast("Copied LaTeX.");return;
+      }
+      if(copyOnly||dirty())return;
+      rememberLocation(task.id,quote.anchor);
       window.getSelection()?.removeAllRanges();setPendingSelection(undefined);setToast("");
       openReview(task);setUnsavedComments([task]);
     }catch(error){setToast(error instanceof Error?error.message:String(error))}
@@ -3364,6 +3388,73 @@ export default function App() {
   });
 
   const prepareSourceTools=useStableEvent(async()=>{flushParagraph();return savePaper()});
+  const readingData=useStableEvent(():ReadingData=>{
+    const doc=latestDocument.current!,s=latestState.current;
+    const el=window.document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Plain LaTeX source"]');
+    const zoom=(key:string)=>{try{return Number(sessionStorage.getItem("active-writing.zoom."+key)??localStorage.getItem("active-writing.zoom."+key))||1}catch{return 1}};
+    const revisionPane=comparing?panePosition.stage.current?.querySelector<HTMLElement>(".revision-pane"):undefined;
+    const copy=revisionPane?.querySelector<HTMLElement>(".pdf-continuous-scroll,.aw-diff");
+    const safe=async()=>{
+      if(unsavedComments.length||window.document.querySelector('.review-panel [data-comment-dirty="true"],.comment-reply-composer'))throw Error("Finish the current comment before switching places.");
+      const saved=await prepareSourceTools();
+      if(saved.project.id!==doc.project.id||saved.project.mainFile!==doc.project.mainFile)throw Error("The manuscript changed. Reopen the tools.");
+    };
+    return {doc,tasks:s.attentionTasks,edits:s.paragraphEdits,place:{
+      name:"",id:s.activeParagraphId,file:preambleEditing?plainFile??doc.project.mainFile:undefined,
+      offset:el&&!el.dataset.folded?el.selectionStart:undefined,mode:s.previewMode,compare:comparing,comment:reviewOpen?reviewTaskId:undefined,
+      format:previewFormat,earlier:revisionPane?.dataset.place,left:copy?.clientHeight?capturePane(copy):undefined,
+      lock:comparing?scrollLocked:editorLocked,paragraphHint:doc.paragraphs.find(p=>p.id===s.activeParagraphId)?.text.slice(0,120),
+      pdf:pdfSpot(),zoom:zoom("preview"),editorZoom:zoom("editor")
+    },locate:async id=>{
+      await safe();
+      const p=latestDocument.current?.paragraphs.find(x=>x.id===id);
+      if(!p)throw Error("This passage moved. Reopen the tools.");
+      setComparing(false);setPreambleEditing(false);navigateNode(p.nodeId,p.id);
+      setJumpTarget({nodeId:p.nodeId,paragraphId:p.id,sequence:Date.now()});
+      setPreviewJumpTarget({paragraphId:p.id,sequence:++sourceSyncSequence.current});
+      return true;
+    },restore:async place=>{
+      await safe();
+      const candidates=place.paragraphHint?latestDocument.current?.paragraphs.filter(x=>x.text.startsWith(place.paragraphHint!)):[];
+      const p=candidates?.length===1?candidates[0]:latestDocument.current?.paragraphs.find(x=>x.id===place.id);
+      if(place.file&&!doc.files.includes(place.file))throw Error("The bookmarked file moved.");
+      if(!p&&!place.file&&!place.pdf)throw Error("The bookmarked passage moved.");
+      if(p)navigateNode(p.nodeId,p.id);
+      if(place.file){
+        if(!await openPlainSource(place.file,false,place.offset))return false;
+      }else{
+        setPreambleEditing(false);
+        if(p)setJumpTarget({nodeId:p.nodeId,paragraphId:p.id,sequence:Date.now()});
+      }
+      if(place.format)setPreviewFormat(place.format);
+      if(place.lock!==undefined)(place.compare?setScrollLocked:setEditorLocked)(place.lock);
+      if(place.compare&&place.earlier){
+        if(place.left)panePosition.places.current.set(place.earlier,place.left);
+        setBookmarkedRevision({key:place.earlier,sequence:Date.now()});
+      }
+      showLatexLayout(place.mode);setComparing(place.compare);
+      const task=s.attentionTasks.find(t=>t.id===place.comment);
+      if(task){setReviewTaskId(task.id);setReviewOpen(true);setReviewBlockId(undefined)}else setReviewOpen(false);
+      setTimeout(()=>{
+        if(latestDocument.current?.project.id!==doc.project.id||latestDocument.current.project.mainFile!==doc.project.mainFile)return;
+        for(const [key,value] of [["editor",place.editorZoom],["preview",place.zoom]] as const)if(value)window.dispatchEvent(new CustomEvent("active-writing-pane-zoom",{detail:{key,zoom:value}}));
+        if(place.pdf)restorePdf(place.pdf);
+      },60);return true;
+    },comment:task=>{openReview(task);void jumpToComment(task)},wording:async(id,text,unlock)=>{
+      await safe();
+      const saved=latestDocument.current!,state=latestState.current;
+      if(saved.project.id!==doc.project.id||saved.project.mainFile!==doc.project.mainFile||saved.paragraphs.find(p=>p.id===id)?.text!==text)throw Error("Passage changed. Reopen its history.");
+      const lock=writingLocks(state.attentionTasks,saved,state.paragraphEdits).get(id);
+      if(lock?.id!==unlock)throw Error("Lock changed. Reopen its history.");
+      if(unlock){setState(s=>unlockWritingParagraph(s,unlock));return}
+      if(state.attentionTasks.length>=2000)throw Error("Archive older work before adding another lock.");
+      const task=lockExistingWording(saved,id,text);
+      setState(s=>({...s,attentionTasks:[...s.attentionTasks,task]}));
+    },copyTex:(pin,selection)=>{
+      const pdf=selection??(panePosition.stage.current&&pickPdfSelection(panePosition.stage.current));
+      if(pdf)void commentOnPdf(pdf.quote,pdf.surface,pin?"pin":true);else setToast("Select text on one PDF page first.");
+    }};
+  });
   const saveToolChanges=useStableEvent((paper:ProjectDocument)=>acceptPlainSave(paper));
   const jumpFromTools=useStableEvent(async(spot:{file:string;start:number})=>{
     setComparing(false);
@@ -3397,7 +3488,7 @@ export default function App() {
           {document&&state.destination==="manuscript"&&<SourceTools key={document.project.id+":"+document.project.mainFile}
             file={preambleEditing?plainFile??document.project.mainFile:undefined} active={state.activeParagraphId}
             locked={environmentBusy||reviewOpen&&!reviewEditing||manuscriptBusy||sourceRefreshing}
-            prepare={prepareSourceTools} saved={saveToolChanges} jump={jumpFromTools} notice={setToast}/>}
+            revision={document.revision} rootKey={JSON.stringify([document.project.id,document.project.mainFile])} read={readingData} prepare={prepareSourceTools} saved={saveToolChanges} jump={jumpFromTools} notice={setToast}/>}
           <HelpGuide/>
           <ResearchInbox key={document?.project.id ?? "workspace"} project={document?.project.id ?? "workspace"} name={document?.project.name} />
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
@@ -3992,8 +4083,13 @@ export default function App() {
           </section>
           )}
 
-          {document&&state.destination==="manuscript"&&<RevisionPane darkPdf={darkPdf} key={document.project.id+":"+document.project.mainFile}
+          {document&&state.destination==="manuscript"&&<RevisionPane bookmark={bookmarkedRevision} darkPdf={darkPdf} key={document.project.id+":"+document.project.mainFile}
             active={comparing} locked={scrollLocked} split={effectivePreviewMode==="split"} positions={panePosition.places.current} previewKey={panePosition.preview} projectId={document.project.id} file={document.project.mainFile} revision={document.revision}
+            paragraphs={document.paragraphs} onRenderedJump={id=>{
+              const target=paragraphs.find(p=>p.id===id);
+              if(target&&!panePosition.stage.current?.querySelector('[data-preview-paragraph="'+CSS.escape(id)+'"]'))navigateNode(target.nodeId,id);
+              setPreviewJumpTarget({paragraphId:id,sequence:++sourceSyncSequence.current});
+            }}
             tasks={state.attentionTasks} digest={document.mainDigest} advanced={advancedCompare}
             pdf={previewFormat==="pdf"} onChanges={setCurrentChanges} onAdvanced={()=>setAdvancedCompare(true)}
             onEdit={()=>void selectManuscriptView('edit')} />}

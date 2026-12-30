@@ -20,6 +20,10 @@ test("PDF comment uses nearby words to distinguish repeated TeX and survives com
   assert.equal(merged.store.attentionTasks[0].sourceSnapshot?.pdfSelection?.page,2);
   assert.throws(()=>pdfComment(doc,{}, {...quote,before:"",after:""}),/Several/);
 });
+test("an exact PDF selection includes punctuation on both sides in the source",()=>{
+  const task=pdfComment(doc,{p:"Another (result!) appears there."},{...quote,text:"(result!)",before:"Another ",after:" appears there."});
+  assert.equal(task.review?.kind==="comment"&&task.review.quote,"(result!)");
+});
 test("earlier PDF wording is retained and a changed LaTeX match permits navigation only",()=>{
   const task=pdfComment(doc,{},{...quote,copy:"earlier",text:"previous",after:" estimate of our sample mean."});
   assert.equal(task.sourceSnapshot?.pdfSelection?.text,"previous");

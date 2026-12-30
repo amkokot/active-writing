@@ -9,8 +9,17 @@ import { manuscriptWritingPolicy, manuscriptPurpose } from "../src/manuscripts.t
 import { canonical } from "../server/syncProtocol.ts";
 
 export async function reviewCommand(argv:string[]) {
-  if(!argv.length || argv.includes('--help'))return 'Aw comments, offline; no server, models or source changes.\nnode scripts/awReview.ts list --workspace HOME --project ID [--manuscript ROOT.tex] [--all]\nnode scripts/awReview.ts inspect --workspace HOME --project ID --comment ID\nnode scripts/awReview.ts reply --workspace HOME --project ID --comment ID --revision REV --file BODY.txt [--commit]\nReplies preview by default, append once and leave the thread open. Read project guidance/current writing policy before revision. No resolve, source-edit, task execution or approval command.';
+  if(!argv.length || argv.includes('--help'))return 'Aw comments, offline; no server, models or source changes.\nnode scripts/awReview.ts brief --workspace HOME --project ID --manuscript ROOT.tex [--comment ID | --limit N] [--offset N --revision REV --source-revision HASH]\nnode scripts/awReview.ts list --workspace HOME --project ID [--manuscript ROOT.tex] [--all]\nnode scripts/awReview.ts inspect --workspace HOME --project ID --comment ID\nnode scripts/awReview.ts reply --workspace HOME --project ID --comment ID --revision REV --file BODY.txt [--commit]\nReplies preview by default, append once and leave the thread open. Read project guidance/current writing policy before revision. No resolve, source-edit, task execution or approval command.';
   const [command,...args]=argv,flags:Record<string,string>={};
+  if(command==='brief'){
+    for(let i=0;i<args.length;i+=2){
+      const key=args[i].slice(2);
+      if(!args[i].startsWith('--')||!['workspace','project','manuscript','comment','revision','source-revision','limit','offset'].includes(key)||key in flags||!args[i+1]||args[i+1].startsWith('--'))throw Error("Invalid brief option or missing value");
+      flags[key]=args[i+1];
+    }
+    if(!flags.workspace||!flags.project)throw Error('Confirm --workspace and --project');
+    return (await import("./awReviewBrief.ts")).reviewBrief(flags);
+  }
   if(!['list','inspect','reply'].includes(command))throw Error('Use list, inspect or reply');
   for(let i=0;i<args.length;i++){
     const key=args[i].slice(2);
@@ -44,7 +53,8 @@ export async function reviewCommand(argv:string[]) {
   const docs=new Map<string,Awaited<ReturnType<typeof parseProject>>|undefined>(),errors=new Map<string,string>();
   const rows=[];
   for(const task of selected.slice(0,100)){
-    const root=task.sourceSnapshot!.rootFile;
+    const root=task.sourceSnapshot?.rootFile;
+    if(!root){rows.push({id:task.id,sourceError:"Missing manuscript identity. Inspect the saved thread before editing."});continue}
     if(!docs.has(root)){try{docs.set(root,await parseProject(flags.workspace,flags.project,false,root));}catch(error){docs.set(root,undefined);errors.set(root,(error as Error).message);}}
     const doc=docs.get(root),target=doc?reviewCommentTarget(task,doc):undefined,review=task.review!;
     if(review.kind!=='comment')continue;

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {commentMatch, compactText, previewComments} from "../src/previewComments.ts";
+import {pageKey,pdfRanges,commentMatch, compactText, previewComments} from "../src/previewComments.ts";
 import type {AttentionTask} from "../src/types.ts";
 
 function task(text:string, quote=text, id="c") {
@@ -26,6 +26,35 @@ test("preview matches TeX emphasis across ligatures and hyphenated PDF text with
   const offsets:number[]=[];
   const found=commentMatch(compactText(output,offsets),mark(task(source)),false)!;
   assert.equal(output.slice(offsets[found.start],offsets[found.end-1]+1),"An eﬃcient esti-\nmator");
+});
+
+test("a saved PDF selection picks the right identical occurrence, even for symbols alone",()=>{
+  const text="x + y and x + y",start=text.lastIndexOf("+");
+  const m=mark(task("x + y","+"));
+  m.pdf={page:1,text:"+",copy:"current",approximate:true};
+  m.location={key:pageKey(text),start,end:start+1};
+  assert.deepEqual(pdfRanges(text,1,"current")(m),{start,end:start+1});
+  assert.equal(pdfRanges("a "+text,1,"current")(m),undefined);
+  assert.equal(pdfRanges(text,1,"earlier")(m),undefined);
+  assert.equal(pdfRanges(text,1,"current")({...m,location:undefined}),undefined);
+});
+
+test("reflowed formulas preserve signs, brackets and supplementary glyph offsets",()=>{
+  const q="($\\alpha_i \\leq x+y$)";
+  const m=mark(task("First estimate "+q+" for the sample",q));
+  const output="First estimate (αᵢ ≤ x−y) elsewhere. First estimate (αᵢ ≤ 𝑥 +\ny) for the sample.";
+  const hit=pdfRanges(output,3,"current")(m)!;
+  assert.equal(output.slice(hit.start,hit.end),"(αᵢ ≤ 𝑥 +\ny)");
+});
+
+test("original PDF text follows the earlier copy, while the current copy uses its own wording",()=>{
+  const m=mark(task("The latest revised result appears here","revised result"));
+  m.pdf={page:2,text:"(first!)",copy:"earlier",approximate:true};
+  const text="(first!) The latest revised result appears here";
+  for(const copy of ["current","earlier"] as const){
+    const hit=pdfRanges(text,2,copy)(m)!;
+    assert.equal(text.slice(hit.start,hit.end),copy==="earlier"?"(first!)":"revised result");
+  }
 });
 
 test("short comment needs PDF context, ambiguous and missing matches stay unpainted",()=>{

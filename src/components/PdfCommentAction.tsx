@@ -1,6 +1,7 @@
 import {useEffect,type RefObject} from "react";
 import {isNewCommentShortcut} from "../commentKeyboard";
 import {useStableEvent} from "../useStableEvent";
+import {pageKey} from "../previewComments";
 import type {PdfQuote} from "../pdfComment";
 
 type Picked={quote:PdfQuote;surface:HTMLElement};
@@ -19,11 +20,13 @@ export function pickPdfSelection(root:HTMLElement):Picked|undefined{
   const scale=parseFloat(layer.style.getPropertyValue("--total-scale-factor"))||1;
   const context=document.createRange();
   context.selectNodeContents(layer);context.setEnd(range.startContainer,range.startOffset);
-  const before=context.toString().slice(-110);
+  const prefix=context.toString(),before=prefix.slice(-110);
+  const raw=range.toString(),start=prefix.length+raw.length-raw.trimStart().length;
+  const anchor={key:pageKey(layer.textContent??""),start,end:start+raw.trim().length};
   context.selectNodeContents(layer);context.setStart(range.endContainer,range.endOffset);
   const after=context.toString().slice(0,110);
   return {surface,
-    quote:{text,before,after,page:Number(surface.dataset.pdfPage),
+    quote:{anchor,text,before,after,page:Number(surface.dataset.pdfPage),
       copy:surface.closest(".revision-pane")?"earlier":surface.closest(".compare-pane")&&!surface.closest(".current-preview")?"comparison":"current",
       x:(first.left-box.left+Math.min(3,first.width/2))/scale,y:(first.top-box.top+first.height/2)/scale}};
 }

@@ -2,6 +2,9 @@
 .editor-toolbar .aw-compare-open+.revision-dropdown{min-width:18px;width:18px;padding:0;margin-left:-6px;border-radius:0 5px 5px 0;color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
 .revision-menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(360px,100vw - 16px);max-height:65dvh;padding:8px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #0002}
 .revision-menu .revision-tools{gap:6px;padding:0;border:0}
+.revision-menu .revision-focus label{white-space:nowrap}
+.revision-pane .aw-diff [data-row][aria-current=true]{box-shadow:inset 3px 0 var(--accent);background:var(--accent-soft)}
+.review-panel .review-batch{flex-wrap:wrap}
 .revision-menu .revision-tools select{flex:1 0 100%;max-width:100%}
 .revision-menu .revision-tools button{min-height:28px;min-width:28px}
 .revision-menu .revision-tools button:last-child{margin-left:auto}

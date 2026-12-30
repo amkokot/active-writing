@@ -5,10 +5,16 @@ import {textareaCaretTop} from "./textareaViewport";
 import {expandView,foldView,foldRange,mapOffset,multipleEdit,occurrence,type Fold,type Span} from "./plainOperations";
 import type {Change} from "./plainChanges";
 import "./plainCommands.css";
+import {lineCommand,pairedNames} from "./lineCommands";
+import {latexCatalogue,latexCompletion} from "./latexCompletion";
+import type {ProjectDocument} from "./types";
 
 const selection=(el:HTMLTextAreaElement)=>({start:el.selectionStart,end:el.selectionEnd});
 const normalized=(t:string)=>t.replace(/\r\n?/g,"\n");
-export function usePlainCommands(ref:RefObject<HTMLTextAreaElement|null>,text:string,base:string|undefined,loaded:boolean,notice:(s:string)=>void,hide:()=>void){
+export function usePlainCommands(ref:RefObject<HTMLTextAreaElement|null>,text:string,base:string|undefined,loaded:boolean,notice:(s:string)=>void,hide:()=>void,paper:ProjectDocument){
+  const [picker,pick]=useState<{value:string;start:number;end:number;options?:{value:string;detail:string}[];suffix?:string}>();
+  const box=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{if(picker){box.current?.showModal();box.current?.querySelector<HTMLElement>("input,button:not([tabindex])")?.focus()}},[picker]);
   const [folds,setFolds]=useState<Fold[]>([]);
   const [count,countTo]=useState(0);
   const [tracking,track]=useState(false),[review,open]=useState(false);
@@ -137,11 +143,43 @@ export function usePlainCommands(ref:RefObject<HTMLTextAreaElement|null>,text:st
     if(name==="multiple")add();
     if(name==="allMatches")add(true);
     if(name==="changes"){hide();cursors([]);track(true);open(true)}
+    if(name==="line"||name==="complete"||name==="pair"||name==="select"){
+      if(active.length){notice("Expand folds first with Ctrl+Shift+].");return}
+      const {start,end}=selection(el);
+      if(name==="line")pick({start,end,value:el.value});
+      if(name==="select"){const s=lineCommand(el.value,{start,end},"select")!;el.setSelectionRange(s.start,s.end)}
+      if(name==="pair"){
+        const pair=pairedNames(el.value,start);
+        if(!pair||el.readOnly){notice("Place the caret inside a matching environment name.");return}
+        cursors(pair);
+      }
+      if(name==="complete"){
+        const m=latexCompletion(el.value,start,latexCatalogue(paper));
+        if(!m||el.readOnly){notice("Place the caret inside a citation, reference or figure path.");return}
+        pick({start:m.start,end:m.end,value:el.value,options:m.options,suffix:m.close});
+      }
+    }
   });
   const key=useStableEvent((e:KeyboardEvent)=>{
-    if(!e.ctrlKey&&!e.metaKey&&e.key!=="F7"&&!multi.current.length)return;
+    if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key!=="F7"&&!multi.current.length)return;
     const el=ref.current;if(!el||e.target!==el||e.isComposing||e.defaultPrevented)return;
     const ctrl=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+    const request=ctrl&&!e.altKey?(e.code==="Space"?"complete":k==="g"?"line":k==="l"?"select":k==="e"&&e.shiftKey?"pair":""):"";
+    if(request){e.preventDefault();e.stopPropagation();command(request);return}
+    const action=e.altKey&&!ctrl?(k==="arrowup"?e.shiftKey?"copyUp":"up":k==="arrowdown"?e.shiftKey?"copyDown":"down":undefined):ctrl&&e.shiftKey&&k==="k"?"remove":undefined;
+    const wrap=ctrl&&!e.altKey&&!e.shiftKey&&el.selectionEnd>el.selectionStart?(k==="b"?"textbf":k==="i"?"emph":""):"";
+    if(action||wrap){
+      e.preventDefault();e.stopPropagation();
+      if(el.readOnly)return;
+      if(active.length||multi.current.length){notice("Expand folds and use one selection for this command.");return}
+      const s=selection(el),prefix="\\"+wrap+"{";
+      const edit=action?lineCommand(el.value,s,action):{from:s.start,to:s.end,value:prefix+el.value.slice(s.start,s.end)+"}",start:s.start+prefix.length,end:s.end+prefix.length};
+      if(!edit||edit.value===undefined||(!edit.value&&edit.from===edit.to))return;
+      el.setSelectionRange(edit.from,edit.to);
+      if(document.execCommand(edit.value?"insertText":"delete",false,edit.value))el.setSelectionRange(edit.start,edit.end);
+      else el.setSelectionRange(s.start,s.end);
+      return;
+    }
     if(ctrl&&!e.altKey&&k==="d"){e.preventDefault();e.stopPropagation();add(e.shiftKey);return}
     if(ctrl&&e.shiftKey&&(e.code==="BracketLeft"||e.code==="BracketRight")){
       e.preventDefault();e.stopPropagation();command(e.code==="BracketLeft"?"fold":"expand");return
@@ -249,7 +287,18 @@ export function usePlainCommands(ref:RefObject<HTMLTextAreaElement|null>,text:st
     el.setSelectionRange(h.start,h.start+h.after.length);
     if(!document.execCommand(h.before?"insertText":"delete",false,h.before))notice("Could not restore that change.");
   }
-  const panel=review&&createPortal(<dialog className="aw-changes" ref={dialog} onCancel={()=>open(false)} aria-label="File changes">
+  const panel=picker?createPortal(<dialog ref={box} className="aw-changes aw-picker" onCancel={()=>pick(undefined)} aria-label={picker.options?"Complete argument":"Go to line"}>
+    <header><strong>{picker.options?"Complete argument":"Go to line"}</strong><button tabIndex={-1} aria-label="Close" onClick={()=>pick(undefined)}>×</button></header>
+    {picker.options?picker.options.map(o=><button key={o.value} onClick={()=>{
+      box.current?.close();pick(undefined);const el=ref.current;
+      if(!el||el.readOnly||el.value!==picker.value)return;
+      el.focus();el.setSelectionRange(picker.start,picker.end);document.execCommand("insertText",false,o.value+(picker.suffix??""));
+    }}>{o.value}<small>{o.detail}</small></button>):<form onSubmit={e=>{
+      e.preventDefault();let line=Number(new FormData(e.currentTarget).get("line")),n=0;
+      while(--line>0){const next=picker.value.indexOf("\n",n);if(next<0)break;n=next+1}
+      box.current?.close();pick(undefined);if(ref.current?.value===picker.value)point(n);
+    }}><input name="line" type="number" aria-label="Line number" required min={1} max={picker.value.split("\n").length}/><button>Go</button></form>}
+  </dialog>,document.body):review&&createPortal(<dialog className="aw-changes" ref={dialog} onCancel={()=>open(false)} aria-label="File changes">
     <header><strong>Changes since {checkpoint===undefined?"opening":"checkpoint"}</strong>
       <button onClick={()=>{setCheckpoint(normalized(text));setChanges(undefined)}}>New checkpoint</button>
       <button onClick={()=>{track(false);open(false)}}>Hide marks</button>

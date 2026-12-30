@@ -35,7 +35,7 @@ jobs:
       - name: Central progress and safe reading updates
         run: node --test --test-name-pattern='central|unused monitor|independent pin|competing titles|beyond 32|delayed first copy|notebook display choices|notebook presentation rebase|notebook report tables' server/centralExperimentMonitor.test.ts server/syncNotebookPresentation.test.ts server/syncJournalSetup.test.ts server/syncReading.test.ts server/replyMarkdown.test.ts
       - name: Plain source navigation, folding, cursors and revision guards
-        run: node --test server/sourceTools.test.ts
+        run: node --test server/sourceTools.test.ts server/pdfComment.test.ts server/agentBrief.test.ts server/revisionFocus.test.ts
       - run: npm run build
       - run: node scripts/seedWelcome.mjs
       - run: node scripts/awResearch.ts discover --offline --workspace .

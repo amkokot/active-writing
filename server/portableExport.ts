@@ -17,7 +17,7 @@ const publicGuides=new Set(['DESKTOP_ASSISTANCE.md','REMOTE_RESEARCH.md','OUTSID
 const tools = ["awVisualImport.ts", "examples/research_visuals.py", "awResearch.ts", "awOffline.ts", "awVersions.ts", "awWriting.ts", "awAgentState.ts", "awSync.ts", "awShare.ts", "awShareTypeset.ts", "awSharePdf.py", "syncAgentTrial.mjs", "desktopLauncher.mjs", "desktopServer.mjs", "desktopBuild.mjs", "installDesktopShortcut.ps1", "research-requirements.txt", "scientificSmoke.py", "checkChanges.mjs", "checkPlan.mjs", "shareReaderServer.mjs", "exportAw.mjs", "portableSetup.mjs", "seedWelcome.mjs", "preparePublicAw.mjs", "portableAwTrial.mjs", "uiTrialServer.mjs", "sharingPdfTrial.ts"];
 tools.push("awRemoteBootstrap.py", "awRemoteSession.py", "remotePersistenceProbe.py", "awSyncWatch.ts", "installSyncTask.ps1", "runSyncHidden.vbs", "awPair.ts", "awSyncBlob.ts", "awStore.ts");
 tools.push("awDelegate.ts", "awDelegate.py", "awDelegateChecks.py", "awLocalRuntime.py");
-tools.push("awReview.ts");
+tools.push("awReview.ts","awReviewBrief.ts");
 tools.push("awComments.ts","awDraftRecovery.ts");
 tools.push("awDesktopGit.ts","awComparison.ts");
 tools.push('awUpdates.ts','awInbox.ts','awInboxSetup.ts');

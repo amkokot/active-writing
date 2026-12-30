@@ -10,6 +10,17 @@ import type { AttentionTask, ProjectDocument, HandoffDraft, ReviewComment } from
 import { reviewThreadSelection, reviewCommentQueue, reviewCommentTitle, defaultReviewInstructions, reviewCommentTarget, reviewCommentJumpLocation, adjacentReviewComment, nextCommentOutsideBlock } from "../review";
 import { checkTaskSource } from "../taskSource";
 import { LazyDisclosure } from "../lazyDisclosure";
+import {WordingDiff} from "./WordingDiff";
+
+function CommentComparison({task,paper,edits,id,approximate}:{task:AttentionTask;paper:ProjectDocument;edits:Record<string,string>;id?:string;approximate:boolean}){
+  const saved=task.sourceSnapshot;
+  const before=saved?.paragraphs.find(p=>p.id===saved.focusParagraphId)??saved?.paragraphs[0];
+  const current=paper.paragraphs.find(p=>p.id===id);
+  if(!before||!current||before.command)return <small>Full passage unavailable. Use Jump to text to check the source.</small>;
+  const now=edits[current.id]??current.text;
+  if(!approximate&&before.text===now)return <small>Unchanged since this comment.</small>;
+  return <WordingDiff key={task.id} before={before.text} now={now} approximate={approximate}/>;
+}
 
 export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, onAllComments, onOutsideComment, tasks, document, edits, selectedId, instructions, busy, protectedText, onProtect, onClose, onSelect, onJump, onAdd, onEdit, onResolve, onAsk, onRewrite, onInstructions, onExport, onImport, onArchive, onDraftReply, onSavePacket }: {
   onResolveMany:(ids:string[])=>void;
@@ -142,6 +153,7 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
       </select>
     </div>}
     <div className="review-batch">
+      {!blockComments&&!unsaved&&!!open.length&&<button title="Check which passages changed since you commented" onClick={()=>window.dispatchEvent(new CustomEvent("aw-source-tools",{detail:"coverage"}))}>Revision coverage</button>}
       {filtered&&!blockComments&&<button onClick={()=>changeFilter("","")}>Clear filters</button>}
       {!!open.length&&<button disabled={busy} onClick={()=>setConfirm(selection)}>{filtered||blockComments?"Resolve matching":"Resolve all"} ({open.length})…</button>}
     </div>
@@ -158,6 +170,9 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
       <small className="thread-location" title={selected.sourceSnapshot?.rootFile}>{location ? document.nodes.find(node => node.id === location.nodeId)?.title || "Passage" : otherManuscript ? selected.sourceSnapshot?.rootFile : "Original passage unavailable"}</small>
       {location?.changedBlock && <small>{"fileFallback" in location ? "Passage changed. Jump returns to its source file." : "Passage changed. Jump goes to the nearest match."}</small>}
       {passage}
+      {!unsaved&&location&&!otherManuscript&&<LazyDisclosure summary="Compare passage">
+        <CommentComparison task={selected} paper={document} edits={edits} id={location.paragraphId} approximate={!!location.approximate}/>
+      </LazyDisclosure>}
       {original?.review?.kind === "comment" && <div className="thread-original" key={original.id}>
         <button onClick={() => onSelect(original)}>Original comment <ArrowUpRight size={12}/></button>
         <div>{original.review.body}</div>

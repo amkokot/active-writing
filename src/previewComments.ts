@@ -1,9 +1,12 @@
-import type { AttentionTask } from "./types.ts";
+import type { AttentionTask, TaskSourceSnapshot } from "./types.ts";
 
 // Visual hints only. These matches must never become edit or save locations.
 export interface PreviewComment {
   id: string; paragraphId: string; heading?: string; active: boolean;
   quote: string; before: string; after: string; typeset: boolean;
+  printed?:string;
+  pdf?:TaskSourceSnapshot["pdfSelection"];
+  location?:GlyphAnchor;
   pieces?: string[];
   punctuation?: string;
 }
@@ -41,8 +44,14 @@ export function previewComments(tasks: AttentionTask[], drafts: AttentionTask[],
     for (const task of comments) locations.set(task.id, id);
   }
   const result: PreviewComment[] = [];
-  const selectedReview = selected ? tasks.find(t => t.id === selected)?.review : undefined;
-  const activeId = selectedReview?.kind === "comment" ? selectedReview.replyTo ?? selected : selected;
+  let activeId=selected, locationsById:Map<string,GlyphAnchor>|undefined;
+  const visited=new Set<string>();
+  while(activeId&&!visited.has(activeId)){
+    visited.add(activeId);
+    const review=tasks.find(t=>t.id===activeId)?.review;
+    if(review?.kind!=="comment"||!review.replyTo)break;
+    activeId=review.replyTo;
+  }
   for (const task of [...tasks,...drafts]) {
     const review = task.review, snapshot = task.sourceSnapshot;
     if (review?.kind !== "comment" || review.replyTo || task.status === "reviewed" ||
@@ -56,12 +65,89 @@ export function previewComments(tasks: AttentionTask[], drafts: AttentionTask[],
     const pieces = review.quote.split(reference).map(visibleText);
     result.push({ id: task.id, paragraphId, heading: original.command ? original.nodeId : undefined,
       active: draft || task.id === activeId, quote: visibleText(review.quote), typeset: /[\\$]/.test(review.quote),
+      pdf:snapshot.pdfSelection,
+      location:snapshot.pdfSelection?(locationsById??=readLocations()).get(task.id):undefined,
+      printed:pieces.length===1?glyphs(printed(review.quote)):undefined,
       pieces: pieces.length > 1 ? pieces : undefined,
       punctuation: review.quote.trimEnd().match(/[.,;:!?]+$/)?.[0],
       before: anchored ? visibleText(original.text.slice(Math.max(0, review.start - 110), review.start).split(reference).at(-1)!).slice(-32) : "",
       after: anchored ? visibleText(original.text.slice(review.end, review.end + 110).split(reference)[0]).slice(0,32) : "" });
   }
   return result;
+}
+
+
+// Coordinates are only a display hint for an unchanged text layer. Keep a
+// bounded local index, with no manuscript text or changes to synced comments.
+export type GlyphAnchor = {key:number; start:number; end:number};
+export function pageKey(text:string) {
+  let key=2166136261;
+  for(let i=0;i<text.length;i++) key=Math.imul(key^text.charCodeAt(i),16777619);
+  return key;
+}
+const indexName="aw.pdf.locations.v1";
+function readLocations():Map<string,GlyphAnchor> {
+  try {return new Map(JSON.parse(localStorage.getItem(indexName)??"[]"))}
+  catch {return new Map()}
+}
+export function rememberLocation(id:string,anchor?:GlyphAnchor){
+  if(!anchor)return;
+  const locations=readLocations();
+  locations.set(id,anchor);
+  try {localStorage.setItem(indexName,JSON.stringify([...locations].slice(-400)))} catch { /* optional */ }
+}
+
+const symbols:Record<string,string>={le:"≤",leq:"≤",ge:"≥",geq:"≥",neq:"≠",ne:"≠",times:"×",pm:"±",
+  cdot:"·",infty:"∞",to:"→",rightarrow:"→",in:"∈",sum:"∑",prod:"∏",approx:"≈",partial:"∂",int:"∫"};
+function printed(source:string) {
+  return source.replace(/\\(?:label|index|begin|end|href)\s*\{[^{}]*\}/g,"")
+    .replace(/\\([a-zA-Z@]+)/g,(_,name:string)=>greek.get(name.toLowerCase().replace(/^var/,""))??
+      (Object.hasOwn(symbols,name)?symbols[name]:""))
+    .replace(/\\[()[\],;! :]|[{}$^_~]/g,"").replace(/\\([%&#])/g,"$1");
+}
+function glyphs(raw:string,offsets?:number[]) {
+  let text="",pos=0;
+  for(const char of raw){
+    const value=char.normalize("NFKC").replace(/[\s\u00ad\u200b]/g,"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/−/g,"-");
+    text+=value;
+    if(offsets)for(let i=0;i<value.length;i++) offsets.push(pos);
+    pos+=char.length;
+  }
+  return text;
+}
+
+// Keep punctuation and operators. PDF.js can split a single expression
+// across many spans. Index once per mounted page, independent of span edges.
+export function pdfRanges(raw:string,page:number,copy:"current"|"earlier"|"comparison", folded=compactText(raw), positions?:number[]){
+  const offsets:number[]=[], text=glyphs(raw,offsets),key=pageKey(raw);
+  if(!positions){positions=[];compactText(raw,positions)}
+  const chars=positions;
+  function index(at:number){
+    let lo=0,hi=chars.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(chars[mid]<at)lo=mid+1;else hi=mid}
+    return lo;
+  }
+  return (mark:PreviewComment)=>{
+    const original=mark.pdf?.copy===copy?mark.pdf:undefined;
+    const anchored=original?.page===page;
+    const pos=mark.location;
+    if(original&&anchored&&pos?.key===key&&Number.isInteger(pos.start)&&Number.isInteger(pos.end)&&
+      pos.start>=0&&pos.end>pos.start&&pos.end<=raw.length&&
+      glyphs(raw.slice(pos.start,pos.end))===glyphs(original.text))return {start:pos.start,end:pos.end};
+    const needle=original?glyphs(original.text):mark.printed;
+    if(!needle)return;
+    let best=-1,tied=false,start=0,end=0;
+    for(let i=text.indexOf(needle);i>=0;i=text.indexOf(needle,i+1)){
+      const a=offsets[i],last=offsets[i+needle.length-1],b=last+(raw.codePointAt(last)!>65535?2:1);
+      const left=index(a),right=index(b);
+      let l=0,r=0;
+      while(l<mark.before.length&&folded[left-1-l]===mark.before.at(-1-l))l++;
+      while(r<mark.after.length&&folded[right+r]===mark.after[r])r++;
+      if(l+r>best){best=l+r;tied=false;start=a;end=b}
+      else if(l+r===best)tied=true;
+    }
+    if(!tied&&best>=0&&((anchored&&(!mark.location||best>=3||needle.length>=6))||best+needle.length>=16||(needle.length>=3&&best>=6)))return {start,end};
+  };
 }
 
 function referenceMatch(text:string, parts:string[], before:string, after:string) {

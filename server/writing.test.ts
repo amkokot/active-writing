@@ -13,6 +13,18 @@ import { readWorkbench, validateWorkbench, writeWorkbench } from "./workbenchSto
 import { parseProject, registerProject, saveEdits } from "./projects.ts";
 import { desktopServer } from "../scripts/desktopServer.mjs";
 import { writingCommand, writingOptions } from "../scripts/awWriting.ts";
+import {lockExistingWording} from "../src/writing.ts";
+
+test("direct wording locks require the exact passage and survive unrelated revisions",()=>{
+  const doc=document(),p=doc.paragraphs[0];
+  assert.throws(()=>lockExistingWording(doc,p.id,"different"),/moved or changed/);
+  const task=lockExistingWording(doc,p.id,p.text);
+  const s=state([task]);
+  assert.equal(writingLocks([task],{...doc,revision:"next"},{}).get(p.id)?.id,task.id);
+  assert.equal(writingLocks([task],doc,{[p.id]:"changed"}).size,0);
+  assert.equal(writingLocks(unlockWritingParagraph(s,task.id).attentionTasks,doc,{}).size,0);
+  assert.throws(()=>lockExistingWording({...doc,paragraphs:[...doc.paragraphs,{...p,id:"p5"}]},p.id,p.text),/identical/);
+});
 
 function document(): ProjectDocument {
   return { project: { id: "paper", name: "Writing trial", folder: "paper", mainFile: "main.tex", createdAt: "now" }, revision: "first", files: ["main.tex", "sections/discussion.tex"], rootFiles: ["main.tex"],

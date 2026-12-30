@@ -1,9 +1,9 @@
-import {compactText} from "./previewComments.ts";
+import {compactText,type GlyphAnchor} from "./previewComments.ts";
 import {makeReviewComment} from "./review.ts";
 import type {ProjectDocument,TaskSourceSnapshot} from "./types.ts";
 
 type Origin=NonNullable<TaskSourceSnapshot["pdfSelection"]>;
-export type PdfQuote=Omit<Origin,"approximate">&{before:string;after:string;x:number;y:number};
+export type PdfQuote=Omit<Origin,"approximate">&{anchor?:GlyphAnchor;before:string;after:string;x:number;y:number};
 export type PdfHint={paragraphId:string;paragraphOffset?:number;approximate?:boolean};
 
 // Keep offsets into the original TeX. Never use PDF character offsets as
@@ -27,9 +27,13 @@ export function pdfComment(doc:ProjectDocument,edits:Record<string,string>,q:Pdf
       let left=0,right=0;
       while(left<before.length&&before.at(-1-left)===text[i-1-left])left++;
       while(right<after.length&&after[right]===text[i+needle.length+right])right++;
-      const start=offsets[i],last=offsets[i+needle.length-1];
+      let start=offsets[i],last=offsets[i+needle.length-1];
       let end=last+(raw.codePointAt(last)!>65535?2:1);
-      if(raw.startsWith(q.text,start))end=start+q.text.length;
+      const prefix=q.text.search(/[\p{L}\p{N}]/u);
+      if(prefix>=0&&start>=prefix&&raw.startsWith(q.text,start-prefix)){
+        start-=prefix;
+        end=start+q.text.length;
+      }
       const context=left+right;
       if(needle.length<5&&context<4&&!hinted)continue;
       const exact=raw.slice(start,end)===q.text;

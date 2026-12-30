@@ -7,6 +7,33 @@ import {registerProject,editableProject,readSourceFile,saveEdits} from "./projec
 import {matching,searchSources,sourcePatch,tokenAt,type Query} from "../src/sourceTools.ts";
 import {expandView,foldView,foldRange,mapOffset,multipleEdit,occurrence} from "../src/plainOperations.ts";
 import {plainChanges} from "../src/plainChanges.ts";
+import {lineCommand,pairedNames} from "../src/lineCommands.ts";
+import {inspectTex,notation,since,trace} from "../src/manuscriptStudy.ts";
+import type {ProjectDocument} from "../src/types.ts";
+
+test("source tools line movement respects whole selections and end of file",()=>{
+  const s="one\ntwo\nthree";
+  for(const [a,b,action,want] of [[0,4,"down","two\none\nthree"],[4,6,"up","two\none\nthree"],[8,13,"remove","one\ntwo"],[4,8,"copyDown","one\ntwo\ntwo\nthree"],[4,4,"remove","one\nthree"]] as const){
+    const r=lineCommand(s,{start:a,end:b},action)!;
+    assert.equal(s.slice(0,r.from)+r.value+s.slice(r.to),want);
+  }
+  const math="\\begin{align}\n\\begin{split}x\\end{split}\n% \\end{align}\n\\end{align}";
+  assert.equal(pairedNames(math,8)?.[0].start,math.lastIndexOf("align"));
+  assert.equal(pairedNames(math,math.indexOf("split"))?.[0].start,math.lastIndexOf("split"));
+  assert.equal(pairedNames("\\begin{a}\\end{b}",7),undefined);
+});
+test("source tools distinguish introductions, proof references, citations and reading changes",()=>{
+  const doc={nodes:[{id:"th",kind:"theorem",title:"Result"},{id:"pr",kind:"proof",proofFor:["th"]},{id:"s",kind:"section",title:"Other"}],
+    labels:[{key:"a",nodeId:"th",paragraphId:"1"},{key:"b",nodeId:"s",paragraphId:"3"}],
+    paragraphs:[{id:"1",nodeId:"th",text:"Let \\mathcal{P} denote a family."},{id:"2",nodeId:"pr",text:"By \\ref{b}."},{id:"3",nodeId:"s",text:"See \\eqref{a}."}]} as ProjectDocument;
+  assert.equal(notation(doc,"\\mathcal{P}")[0].title,"Possible introduction");
+  assert.deepEqual(trace(doc,"1").map(x=>x.note),["b","a"]);
+  const files=[{file:"x.tex",source:"Theorem 4.1\n\\cite{missing}\n% \\cite{ignored}\n\\begin{figure}\\label{a}\\end{figure}\n\\ref{a}"}];
+  assert.deepEqual(inspectTex(files,doc).map(x=>x.line).sort(),[1,2]);
+  assert.equal(since(doc.paragraphs,doc).length,0);
+  const previous=[{...doc.paragraphs[0],text:"Old"},doc.paragraphs[1],{id:"0",text:"Removed",nodeId:"th"}];
+  assert.deepEqual(since(previous,doc).map(x=>[x.before?.id,x.now?.id]),[["1","1"],[undefined,"3"],["0",undefined]]);
+});
 
 test("source tools fold nested environments without serializing markers",()=>{
   const text="\\section{A}\n\\begin{proof}\nA long hidden argument.\n\\end{proof}\nMore.\n% \\section{ignore}\n\\section{B}\nLast.";

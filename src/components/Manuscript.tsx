@@ -1,6 +1,6 @@
 import { useBlockSyntax } from "../useLatexSyntax";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { BookmarkPlus, CircleHelp, Focus, Link2, MessageSquareText, Scan, Sparkles, WandSparkles } from "lucide-react";
+import { BookmarkPlus, CircleHelp, Focus, Link2, MessageSquareText, Scan, Sparkles, WandSparkles,Notebook,Pin } from "lucide-react";
 import { referenceTokens, sourceReferenceSummary, expandSourceReference } from "../references";
 import { deleteSourceText, editableCaret, editableText, editableRangeAt, restoreEditableCaret, splitEditCaret } from "../editableText";
 import { chunkAtOffset, hasTrailingLineBreak, joinChunkAtStart, removeEmptyChunk, sourceChunks } from "../sourceChunks";
@@ -971,7 +971,8 @@ export function Manuscript({
             <button title="Ask about highlighted blocks" aria-label="Ask about highlighted blocks" onClick={() => onChunkAction("ask", pendingSelection)}><CircleHelp size={12} /></button>
             <button title="Rephrase highlighted blocks" aria-label="Rephrase highlighted blocks" disabled={readOnly} onClick={onBeginRewrite}><WandSparkles size={12} /></button>
             {!turbo && <button title="Find related passages" aria-label="Find related passages" onClick={onCreateTheme}><Sparkles size={12} /></button>}
-            <button title="Open highlighted blocks in the notebook" aria-label="Open highlighted blocks in the notebook" onClick={onExplore}><Scan size={12} /></button>
+            <button title="Open highlighted blocks in the notebook" aria-label="Open highlighted blocks in the notebook" onClick={onExplore}><Notebook size={12} /></button>
+            <button title="Pin to math shelf · Ctrl+Shift+Y" aria-label="Pin to math shelf" onClick={()=>window.dispatchEvent(new CustomEvent("aw-pin",{detail:{pin:{text:pendingSelection.text,title:"Passage",id:pendingSelection.paragraphId}}}))}><Pin size={12}/></button>
             <button title="Comment on highlighted blocks · Ctrl+M" aria-label="Comment on highlighted blocks" onClick={onComment}><MessageSquareText size={12} /></button>
             <button aria-label="Return to highlighted blocks later" aria-pressed={(pendingSelection.spans ?? [pendingSelection]).every(span => !!isQueued?.(span))} title="Toggle highlighted blocks in the queue · notes stay open" onClick={onReviewLater}><BookmarkPlus size={12} /></button>
           </div>

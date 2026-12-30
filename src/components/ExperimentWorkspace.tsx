@@ -10,7 +10,8 @@ import { experimentRecoverySnapshot } from "../windowWorkspace";
 import { ReplyMarkdown } from "../replyMarkdown";
 import { createJsonSnapshotter } from "../jsonSnapshot";
 import { LazyDisclosure } from "../lazyDisclosure";
-import { experimentAgentInstructions } from "../researchInstructions";
+import { experimentAgentInstructions } from "../researchInstructions";import {agentBrief} from "../agentBrief";
+
 import type { ManuscriptPurpose } from "../types";
 import { registerExperimentDraft } from "../experimentDrafts";
 import { experimentRunBudgets, experimentBudgetLabel, experimentDuration, checkExperimentBudgetRuntime } from "../experimentLimits";
@@ -228,7 +229,18 @@ export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId
     if (focusSource) setSourceOpen(old => ({ ...old, [id]: true }));
     window.setTimeout(() => { const target = cellElement(id); target?.scrollIntoView({ block: "nearest", behavior: "smooth" }); (focusSource ? target?.querySelector("textarea") : target)?.focus(); }, 0);
   }
+  async function copyCellBrief(cell:ExperimentCell){
+    try{
+      await flushDraft();
+      const saved=base.current;
+      if(!saved?.notebook.cells.some(c=>c.id===cell.id))throw Error("Save this cell before copying a handoff.");
+      const text=agentBrief({project:projectId,entry:entryId,owner:notebookId,cell:cell.id,revision:String(saved.revision)});
+      try{await navigator.clipboard.writeText(text);setCopyText("");setLinkNotice("Cell handoff copied. Paste into a chat with project access.")}
+      catch{setCopyText(text);setLinkNotice("Copy the handoff below.")}
+    }catch(e){setError((e as Error).message)}
+  }
   async function copyEvidenceLink(cell: ExperimentCell, latex = false) {
+
     try {
       await flushDraft();
       const choice = linkOutput[cell.id], index = choice && choice !== "cell" ? Number(choice) : undefined;
@@ -312,7 +324,8 @@ export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId
           <button className="catalogue-drag-handle experiment-drag-handle" draggable aria-label={`Reorder experiment: ${meta.title || cell.id}`} title="Drag to reorder · up/down in Organize cell" onDragStart={event=>{event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("application/x-aw-cell",cell.id);}}><span aria-hidden="true">⠿</span></button>
           <details className="experiment-evidence-links"><summary>Links</summary><div>
             <select aria-label={`Evidence link target for ${meta.title || cell.id}`} value={linkOutput[cell.id] ?? "cell"} onChange={event => setLinkOutput(old => ({ ...old, [cell.id]: event.target.value }))}><option value="cell">This cell</option>{cell.outputs?.map((output, i) => <option value={i} key={i}>{savedOutputLabel(output, i)}</option>)}</select>
-            <button onClick={() => { void copyEvidenceLink(cell); }}>Copy evidence link</button><button onClick={() => { void copyEvidenceLink(cell, true); }}>Copy LaTeX reference</button>
+            <button onClick={() => { void copyEvidenceLink(cell); }}>Copy evidence link</button><button onClick={() => { void copyEvidenceLink(cell, true); }}>Copy LaTeX reference</button>            <button title="Copy offline instructions for a chat with project access" onClick={()=>void copyCellBrief(cell)}>Copy cell handoff</button>
+
             {passageHref && <a href={passageHref} target="_blank" rel="noopener noreferrer">Return to manuscript passage</a>}
             <small>Live saved evidence. Copy an immutable evidence snapshot separately when a fixed version matters.</small>
           </div></details>

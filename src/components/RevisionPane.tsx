@@ -3,6 +3,9 @@ import {capture,restore,previewSelector,type Place} from "../panePosition";
 import {ChevronDown,ChevronUp,Settings2} from "lucide-react";
 import {markedLine} from "./MarkedLine";
 import {lineDiff} from "../lineDiff";
+import {filters,focusedRows,type Focus} from "../revisionFocus";
+import {recordFor,readingKey} from "../readingRecord";
+import type {Snapshot} from "../manuscriptStudy";
 import {preferenceMarks} from "../comparisonPreference";
 import {differenceIndex,PdfDifferences} from "../pdfDifferences";
 import {changeReaders} from "../pdfChangeNavigation";
@@ -13,6 +16,9 @@ import type {AttentionTask} from "../types";
 type Version=History["passes"][number];
 type Copy={source:string;digest:string};
 type Props={
+  onRenderedJump:(id:string)=>void;
+  paragraphs:import("../types").Paragraph[];
+  bookmark?:{key:string;sequence:number};
   darkPdf:boolean;
   projectId:string;file:string;revision:string;active:boolean;pdf:boolean;
   tasks:AttentionTask[];digest?:string;advanced:boolean;
@@ -23,7 +29,7 @@ type Props={
 const date=(v:Version)=>new Date(v.at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
 const endpoint="/api/paperfocus/compare";
 
-export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChanges,onEdit,onAdvanced,tasks,digest,advanced,locked,split,positions,previewKey}:Props){
+export function RevisionPane({onRenderedJump,paragraphs,bookmark,darkPdf,projectId,file,revision,active,pdf,onChanges,onEdit,onAdvanced,tasks,digest,advanced,locked,split,positions,previewKey}:Props){
   const root=useRef<HTMLDivElement>(null),cache=useComparisonCache();
   const storageKey="aw-compare-base/"+projectId+"/"+file;
   const [history,setHistory]=useState<History>(),[key,setKey]=useState("");
@@ -37,6 +43,7 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
   const positionKey="earlier/"+key+(showPdf?"/pdf":"/tex");
   const selection=useRef(0);
   const resumedPlace=useRef<string|undefined>(undefined);
+  const usedBookmark=useRef<number|undefined>(undefined);
   const choices=useMemo(()=>history&&revisionChoices(history,file,projectId,digest,tasks),[history,file,projectId,digest,tasks]);
   function choose(value:string){
     resumedPlace.current="";
@@ -61,6 +68,9 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
       return ()=>clearTimeout(release);
     }
     if(advanced){setPair(undefined);setKey("");return;}
+    if(bookmark&&bookmark.sequence!==usedBookmark.current){
+      usedBookmark.current=bookmark.sequence;resumedPlace.current=bookmark.key;
+    }
     const ctrl=new AbortController(),signal=ctrl.signal;
     setError("");setNotice("");
     async function load(){
@@ -90,7 +100,7 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
     }
     void load().catch(e=>{if(!signal.aborted)setError(e.message)});
     return ()=>ctrl.abort();
-  },[active,projectId,file,retry,advanced]);
+  },[active,projectId,file,retry,advanced,bookmark]);
   useEffect(()=>{
     if(!active||!key||advanced)return;
     const ctrl=new AbortController(),signal=ctrl.signal;
@@ -113,6 +123,23 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
     onChanges(changes?.now??null);setIndex(-1);setFinding(false);
     return ()=>{selection.current++;onChanges(null)};
   },[active,changes,onChanges]);
+  const [focus,filter]=useState<Focus>("all");
+  const [baseline,setBaseline]=useState<Snapshot[]|null>();
+  useEffect(()=>{
+    if(!active||focus!=="unread")return;
+    let serial=0;
+    const refresh=()=>{
+      const request=++serial;
+      void recordFor(readingKey(projectId,file)).then(r=>{if(serial===request)setBaseline(r.baseline??null)},()=>{if(serial===request)setBaseline(null)});
+    };
+    refresh();
+    window.addEventListener("aw-checkpoint",refresh);
+    return ()=>{serial++;window.removeEventListener("aw-checkpoint",refresh)};
+  },[active,focus,projectId,file]);
+  const stops=useMemo(()=>!active||!changes||focus==="unread"&&!baseline?[]:
+    focusedRows(changes.diff,changes.rows,focus,tasks,file,baseline??undefined,paragraphs),
+    [changes,active,focus,file,baseline,tasks,paragraphs]);
+  useEffect(()=>{selection.current++;setFinding(false);setIndex(-1);setNotice("")},[stops,focus]);
   const marks=useMemo(()=>changes&&!showPdf?preferenceMarks(changes.diff)[0]:undefined,[changes,showPdf]);
   useComparisonScroll(root,active&&!!changes&&locked&&split,true);
   useLayoutEffect(()=>{
@@ -151,16 +178,28 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
     const token=++selection.current;
     setFinding(true);setNotice("");
     try{
-      const n=changes.rows.length;
+      const n=stops.length;
       let i=index<0&&direction<0?0:index;
       for(let j=0;j<n;j++){
         i=(i+n+direction)%n;
-        const row=changes.rows[i];
+        const row=stops[i];
         const targets=await Promise.all(panes.map((p,k)=>{
+          if(!p&&k===1&&!pdf&&split){
+            const current=changes.diff.rows[row][1];
+            if(current===null)return;
+            const text=changes.diff.b[current].trim();
+            const candidates=paragraphs.filter(p=>(p.file??file)===file&&text&&p.text.includes(text));
+            const paragraph=candidates.length===1?candidates[0]:paragraphs.find(p=>(p.file??file)===file&&p.sourceLine&&p.sourceLine<=current+1&&p.sourceLine+p.text.split("\n").length>current+1);
+            if(paragraph)return ()=>onRenderedJump(paragraph.id);
+          }
           if(!p)return;
           if(p.classList.contains("aw-diff")){
             const line=p.querySelector<HTMLElement>('[data-row="'+row+'"]');
-            if(line)return ()=>{p.scrollTop+=line.getBoundingClientRect().top-p.getBoundingClientRect().top-p.clientHeight*.3};
+            if(line)return ()=>{
+              p.scrollTop+=line.getBoundingClientRect().top-p.getBoundingClientRect().top-p.clientHeight*.3;
+              p.querySelector("[aria-current]")?.removeAttribute("aria-current");
+              line.setAttribute("aria-current","true");
+            };
           }
           if((k?changes.now:changes.old).match.rows.has(row))return changeReaders.get(p)?.(row);
         }));
@@ -194,10 +233,19 @@ export function RevisionPane({darkPdf,projectId,file,revision,active,pdf,onChang
       <button title="Save the current manuscript before a writing pass" aria-expanded={marking} onClick={()=>setMarking(!marking)}>Mark start</button>
       <button onClick={()=>{if(resumedPlace.current)resumedPlace.current="earlier/"+key+(showPdf?"/tex":"/pdf");setSource(showPdf)}} title="Switch the earlier copy between PDF and LaTeX">{showPdf?"TeX":"PDF"}</button>
       
-      <button aria-label="Previous change" disabled={!changes?.rows.length||finding} onClick={()=>void move(-1)} title="Previous change"><ChevronUp size={14}/></button>
-      <button aria-label="Next change" disabled={!changes?.rows.length||finding} onClick={()=>void move(1)} title="Next change"><ChevronDown size={14}/></button>
+      <button aria-label="Previous change" disabled={!stops.length||finding} onClick={()=>void move(-1)} title="Previous change"><ChevronUp size={14}/></button>
+      <button aria-label="Next change" disabled={!stops.length||finding} onClick={()=>void move(1)} title="Next change"><ChevronDown size={14}/></button>
       <button aria-label="More comparison options" title="Compare other files, import an original or manage writing passes" onClick={e=>{e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();onAdvanced()}}><Settings2 size={14}/></button>
     </div>
+    {changes&&<div className="revision-focus">
+      <label>Jump to <select aria-label="Filter change navigation" value={focus} onChange={e=>filter(e.target.value as Focus)}>
+        {Object.entries(filters).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select></label>
+      <span aria-live="polite">{index>=0?(index+1)+" / ":""}{stops.length}</span>
+      {focus!=="all"&&<button onClick={()=>filter("all")}>Clear</button>}
+      {focus==="unread"&&!baseline?<small>{baseline===null?"Set a reading checkpoint in Source tools first.":"Loading checkpoint…"}</small>:
+       focus!=="all"&&<small>Arrows visit matching lines. All highlights stay visible.</small>}
+    </div>}
     <div ref={setPdfTools}/>
     {marking&&<form className="revision-tools" onSubmit={e=>{e.preventDefault();void mark(String(new FormData(e.currentTarget).get("pass")))}}>
       <input name="pass" autoFocus aria-label="Writing pass name" required maxLength={80} placeholder="Name this writing pass"/><button disabled={saving}>Save start</button>

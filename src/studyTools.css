@@ -1,0 +1,47 @@
+.aw-study{overflow:auto;max-height:62dvh;overscroll-behavior:contain}
+.aw-study form,.aw-study-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.aw-study-row button:first-child{flex:1}
+.aw-study>button,.aw-study details button,.aw-study-row button:first-child,.aw-picker>button{display:block;width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.aw-study>button{border-top:1px solid var(--line);border-radius:0}
+.aw-study small,.aw-peek strong{display:block;margin:4px 0}
+.aw-study label,.aw-study summary{margin:8px 0;cursor:pointer}
+.aw-study pre,.aw-comment-diff blockquote{padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 var(--font-code);border-left:3px solid var(--accent);background:var(--paper);max-height:25vh;overflow:auto}
+.aw-study .old,.aw-comment-diff blockquote:first-of-type{border-color:#c28256}
+.aw-peek{position:fixed;z-index:20000;width:min(410px,94vw);max-height:254px;overflow:auto;overflow-wrap:anywhere;padding:10px 14px;border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 26px #0003;background:var(--panel);color:var(--ink);font:14px/1.55 system-ui}
+.aw-peek a{color:var(--accent)}
+.aw-peek button{color:var(--accent);border:0;background:var(--accent-soft);border-radius:5px;padding:4px 8px;cursor:pointer;margin-top:6px}
+.source-tools nav,.aw-coverage>div,.revision-focus,.revision-focus label{display:flex;align-items:center;gap:4px}
+.source-tools nav,.aw-coverage>div,.revision-focus{margin-top:9px;flex-wrap:wrap;font-size:12px}
+.source-tools nav button,.aw-coverage>div button{font-size:12px;padding:5px 8px;color:var(--muted)}
+.source-tools nav button[aria-pressed=true],.aw-coverage>div button[aria-pressed=true]{color:var(--accent);background:var(--accent-soft)}
+.aw-coverage details{margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.aw-coverage details summary{color:var(--ink);font:14px/1.5 system-ui;overflow-wrap:anywhere;white-space:pre-wrap}
+.aw-coverage details summary small{display:inline;color:var(--accent)}
+.aw-coverage details summary small::after{content:"";display:block;margin-bottom:4px}
+.aw-coverage details:not([open]) summary{max-height:6em;overflow:hidden}
+.aw-coverage blockquote{margin:8px 0;padding-left:9px;border-left:2px solid var(--line)}
+.revision-focus{padding-top:8px;border-top:1px solid var(--line);color:var(--muted);gap:8px}
+.revision-focus label{flex:1;gap:8px}
+.revision-focus select{flex:1;min-width:0;width:100px;border-radius:5px;border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:4px;font:inherit}
+.revision-focus small{width:100%;font-size:11px}
+.revision-focus button{color:var(--accent);background:none;border:none;padding:0;cursor:pointer}
+.source-tools .aw-coverage details[open]{max-height:none}
+.source-tools .aw-coverage details button{color:var(--accent);width:auto}
+.source-tools nav{padding-bottom:8px;border-bottom:1px solid var(--line)}
+.aw-handoff .st-options button[aria-pressed=true]{color:var(--accent);background:var(--accent-soft)}
+.aw-handoff textarea{display:block;box-sizing:border-box;resize:vertical;min-height:60px}
+.aw-handoff textarea[readonly]{font-size:12px;background:var(--canvas)}
+.aw-handoff .st-options label{margin:0}
+.aw-handoff .st-options button.st-apply{margin-left:0;padding:6px 12px}
+.aw-pdf-gesture{position:fixed;z-index:20000;touch-action:none;cursor:crosshair}
+.aw-pdf-gesture.pointer{cursor:none}
+.aw-pdf-gesture i{position:absolute;pointer-events:none}
+.aw-pdf-gesture.pointer i{left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#ff422e;box-shadow:0 0 0 2px #fff,0 0 16px 3px #fa4a2d}
+.aw-pdf-gesture.crop i{border:1px solid #337fee;background:#448cff30}
+.aw-picker{padding-bottom:12px;width:min(420px,95vw)}
+.aw-picker input{padding:6px;color:var(--ink);background:var(--paper);border:1px solid var(--line)}
+.aw-command-list{max-height:min(48dvh,385px);overflow:auto;overscroll-behavior:contain;margin-top:8px}
+.aw-command-list .st-choice{min-height:32px;margin-top:0}
+.aw-command-list kbd{white-space:nowrap}
+.aw-comment-diff mark{color:inherit;background:color-mix(in srgb,#1da97c 27%,transparent)}
+.aw-comment-diff blockquote:first-of-type mark{background:color-mix(in srgb,#e27349 30%,transparent)}

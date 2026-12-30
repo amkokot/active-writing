@@ -13,6 +13,7 @@ import {useStableEvent} from '../useStableEvent';
 import {useContext} from "react";
 import {PdfDifferences} from "../pdfDifferences";
 import {registerChanges} from "../pdfChangeNavigation";
+import {rememberLink,travel} from "../pdfReadingTools";
 
 export type PdfScrollTo = (page: number, y?: number, x?: number) => void;
 export const pdfPaintDocuments = new WeakMap<PDFDocumentProxy, Document>();
@@ -92,6 +93,24 @@ export function ContinuousPdfPages(props: Props) {
     live.current.onPage(page);
   };
 
+  const captureSpot=useStableEvent((e:Event)=>{
+    const here=position();if(here)(e as CustomEvent).detail.at={page:here.page,x:here.x,y:here.y};
+  });
+  const restoreSpot=useStableEvent((e:Event)=>{
+    const {page,x,y}=(e as CustomEvent).detail;
+    if(![page,x,y].every(Number.isFinite))return;
+    scrollTo(page,y);
+    if(scrollRef.current)scrollRef.current.scrollLeft=x*scale;
+  });
+  useEffect(()=>{
+    const pane=scrollRef.current;if(!pane)return;
+    const remember=(e:MouseEvent)=>{if((e.target as Element)?.closest(".pdf-link-layer button"))rememberLink(pane)};
+    const move=(e:KeyboardEvent)=>{if(e.altKey&&["ArrowRight","ArrowLeft"].includes(e.key)&&travel(e.key==="ArrowRight",pane)){e.preventDefault();e.stopPropagation()}};
+    pane.addEventListener("click",remember,true);pane.addEventListener("keydown",move);
+    pane.addEventListener("aw-pdf-position",captureSpot);
+    pane.addEventListener("aw-pdf-restore",restoreSpot);
+    return()=>{pane.removeEventListener("click",remember,true);pane.removeEventListener("keydown",move);pane.removeEventListener("aw-pdf-position",captureSpot);pane.removeEventListener("aw-pdf-restore",restoreSpot)};
+  },[scrollRef,captureSpot,restoreSpot]);
   const differences=useContext(PdfDifferences);
   const goToChange=useStableEvent(({page,x,y}:{page:number;x:number;y:number})=>{
     scrollTo(page,Math.max(0,y-(scrollRef.current?.clientHeight??0)*.25/scale),x);

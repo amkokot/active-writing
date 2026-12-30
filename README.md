@@ -113,6 +113,19 @@ and simple subscripts and superscripts. It checks shorter mathematical matches
 only with unique context. Complex nested formulas and custom macros can remain
 unmatched. The source comparison retains the literal TeX changes for review.
 
+## Reviewing a PDF
+
+Select text in the PDF and press **Ctrl+M**. Save with **Ctrl+Enter**.
+Aw keeps the selection separate from its LaTeX match. A formula, citation
+or passage from an earlier version can have an approximate source location.
+After a recompile, check the surrounding text if the highlight is missing.
+
+Use **Ctrl+Shift+Y** to pin a definition or equation beside the page.
+In **Comments**, choose **Revision coverage** to see which passages changed
+since you commented. Changes keep the thread open until you resolve it.
+For a second opinion, search **Ctrl+Shift+P** for a review brief and choose
+what to include. You decide where to send it.
+
 ## Plain TeX editing tools
 
 Open **More controls → Source tools** or press **Ctrl+Shift+P**. Use **Alt+2** for the complete LaTeX file. The **?** menu lists all shortcuts.

@@ -7,8 +7,13 @@ import {mathParts} from "../mathText";
 import {ScientificText} from "./ScientificText";
 import {LazyDisclosure} from "../lazyDisclosure";
 import "./SourceToolsPanel.css";
+import {readingCommands,type StudyTool} from "../manuscriptStudy";
+import {StudyTools} from "./StudyTools";
 
 const actions=[
+  ["pin","Pin to math shelf","Ctrl+Shift+Y"],
+  ...readingCommands,
+  ["line","Go to line","Ctrl+G"],["select","Select line","Ctrl+L"],["pair","Rename matching environment","Ctrl+Shift+E"],["complete","Complete argument","Ctrl+Space"],
   ["definition","Go to definition","F12"],["references","Find references and preview","Shift+F12"],
   ["rename","Rename label or macro","F2"],["find","Find and replace","Ctrl+Shift+H"],
   ["match","Jump to matching delimiter","Ctrl+Shift+\\"],["issues","Check labels and references",""],
@@ -17,6 +22,14 @@ const actions=[
   ["fold","Fold or expand passage","Ctrl+Shift+["],["expand","Expand all folds","Ctrl+Shift+]"],
   ["changes","Review file changes","F7"],
   ["math","Preview an equation","Ctrl+Shift+M"],["snippets","Insert LaTeX snippet",""],
+] as const;
+const groups=[
+  ["Quick access",["files","pin","find","places","coverage","pdf"]],
+  ["Read",["pin","places","read","pdf","notation","links"]],
+  ["Review",["coverage","handoff","history","audit","issues","changes"]],
+  ["Navigate",["files","line","definition","references","symbols","match"]],
+  ["Write",["find","math","rename","snippets","complete","pair"]],
+  ["Select & fold",["select","multiple","allMatches","fold","expand"]]
 ] as const;
 const snippets=[
   ["Fraction","\\frac{•}{}"],["Square root","\\sqrt{•}"],["Sum","\\sum_{i=1}^{n} •"],
@@ -40,7 +53,7 @@ function nearby(page:SourcePage,at:number){
   const b=pos?.end??page.source.indexOf("\n\n",at);
   return page.source.slice(Math.max(a,at-400),Math.min(b<0?page.source.length:b,at+1300)).trim();
 }
-export default function SourceToolsPanel({tool,context,prepare,saved,locked,close,jump,remember,notice}:ToolProps&{
+export default function SourceToolsPanel({tool,context,prepare,saved,locked,close,jump,remember,notice,read}:ToolProps&{
   tool:Tool;context:Context;close:()=>void;remember:(from?:Spot)=>void
 }){
   const ref=useRef<HTMLDialogElement>(null),controller=useRef<AbortController|undefined>(undefined);
@@ -112,7 +125,7 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
     }catch(e){warn((e as Error).message)}finally{status("")}
   }
   async function run(which:Tool){
-    if(which==="math"||which==="snippets"||which==="palette")return;
+    if(which==="math"||which==="snippets"||which==="palette"||which==="coverage")return;
     if(!q.term&&which!=="issues"&&which!=="match"&&which!=="symbols")return;
     const request=new AbortController();controller.current=request;
     change({});let timer=0;
@@ -133,8 +146,14 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
     }catch(e){if(!request.signal.aborted)warn((e as Error).message)}
     finally{clearTimeout(timer);worker.current?.terminate();status("")}
   }
-  function choose(which:Tool|"multiple"|"allMatches"|"fold"|"expand"|"changes"){
-    if(which==="multiple"||which==="allMatches"||which==="fold"||which==="expand"||which==="changes"){
+  const [study,setStudy]=useState<StudyTool|undefined>(tool==="coverage"?"coverage":undefined);
+  const [group,showGroup]=useState("Quick access");
+  function choose(which:Tool|typeof actions[number][0]){
+    if(which==="pin"){
+      window.dispatchEvent(new CustomEvent("aw-pin",{detail:{context}}));close();return;
+    }
+    if(isStudy(which)){setStudy(which);return}
+    if(which==="multiple"||which==="allMatches"||which==="fold"||which==="expand"||which==="changes"||which==="line"||which==="pair"||which==="select"||which==="complete"){
       if(!context.raw){warn("Switch to Plain TeX with Alt+2 first.");return}
       ref.current?.close();close();
       context.raw.dispatchEvent(new CustomEvent("aw-command",{detail:which}));return;
@@ -169,7 +188,7 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
       saved(reply.document);notice("Saved "+patch.sourceRanges.length+" changes. Compile to update the PDF.");close();
     }catch(e){warn((e as Error).message);review(false)}finally{status("")}
   }
-  const options=actions.filter(a=>a.join(" ").toLowerCase().includes(filter.toLowerCase()));
+  const options=actions.filter(a=>filter.toLowerCase().trim().split(/\s+/).every(word=>(a.join(" ")+(a[0]==="handoff"?" agent ai codex claude context prompt brief":"")).toLowerCase().includes(word)));
   function insert(template:string){
     const el=context.raw;
     if(!el||el.value!==context.text||locked||el.readOnly){warn("Open Plain TeX and place the cursor where you want the snippet.");return}
@@ -179,6 +198,11 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
   }
   const searchable=mode==="find"||mode==="references"||mode==="definition"||mode==="rename";
   const canApply=writable&&chosen.length>0&&(mode!=="rename"||!!q.replacement)&&!busy;
+  if(study)return createPortal(<dialog className="source-tools" ref={ref} aria-label="Source tools" onCancel={e=>{e.preventDefault();close()}} onKeyDown={e=>e.stopPropagation()}>
+    <header><button aria-label="All source tools" onClick={()=>{setStudy(undefined);setMode("palette");setFilter("")}}><ArrowLeft size={16}/></button>
+    <strong>{actions.find(a=>a[0]===study)?.[1]}</strong><button aria-label="Close source tools" onClick={close}><X size={16}/></button></header>
+    <StudyTools which={study} read={read} context={context} close={close} jump={jump} notice={notice} load={load}/>
+  </dialog>,document.querySelector(".app-shell")??document.body);
   return createPortal(<dialog className="source-tools" ref={ref} aria-label="Source tools" onCancel={e=>{e.preventDefault();if(!saving)close()}} onKeyDown={e=>{
     e.stopPropagation();
     if(!["palette","snippets","symbols"].includes(mode)||!["ArrowDown","ArrowUp"].includes(e.key))return;
@@ -191,8 +215,14 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
       <strong>{actions.find(a=>a[0]===mode)?.[1]??"Source tools"}</strong>
       <button aria-label="Close source tools" disabled={saving} onClick={close}><X size={16}/></button></header>
     {mode==="palette"?<>
-      <input autoFocus aria-label="Filter commands" placeholder="Find a command…" value={filter} onChange={e=>setFilter(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&options.length)choose(options[0][0])}}/>
-      {options.map(([id,label,keys])=><button className="st-choice" key={id} onClick={()=>choose(id)}>{label}<kbd>{keys}</kbd></button>)}
+      <input autoFocus aria-label="Filter commands" placeholder="Find a tool or shortcut…" value={filter} onChange={e=>{setFilter(e.target.value);showGroup("")}} onKeyDown={e=>{if(e.key==="Enter")ref.current?.querySelector<HTMLButtonElement>(".st-choice")?.click()}}/>
+      {!filter&&<nav aria-label="Tool groups">{groups.map(([name])=><button key={name} aria-pressed={name===(group||"Quick access")} onClick={()=>showGroup(name)}>{name}</button>)}</nav>}
+      <div key={group+filter} className="aw-command-list">{(filter?[["",options.map(a=>a[0])] as const]:groups).map(([name,ids])=>!filter&&(group||"Quick access")!==name?null:<div key={name}>
+        {ids.map(id=>{
+          const entry=options.find(a=>a[0]===id);if(!entry)return null;
+          return <button className="st-choice" key={id} onClick={()=>choose(id)}>{entry[1]}<kbd>{entry[2]}</kbd></button>
+        })}
+      </div>)}</div>
       {!options.length&&<p>No matching commands</p>}
     </>:mode==="math"?<>
       <textarea rows={4} autoFocus aria-label="Equation scratchpad" placeholder="Enter LaTeX here" maxLength={6000} value={formula} onChange={e=>edit(e.target.value)}/>
@@ -232,5 +262,6 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
       </div></>}
     </>}
     {error&&<p role="alert">{error}</p>}
-  </dialog>,document.body)
+  </dialog>,document.querySelector(".app-shell")??document.body)
 }
+function isStudy(value:string):value is StudyTool{return readingCommands.some(([id])=>id===value)}
