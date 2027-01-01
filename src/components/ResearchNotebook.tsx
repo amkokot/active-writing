@@ -89,7 +89,7 @@ export function ResearchNotebook(props: Props) {
     if(entry&&collapsedIds.includes(entry.id)&&!entry.filed)onToggle(entry,true);
     setNotebookTab("displays");
   }
-  const library=orderedNotebookEntries(props.allEntries.filter(item=>!item.recoveryKey));
+  const library=notebookTab==="library"||notebookTab==="displays"?orderedNotebookEntries(props.allEntries.filter(item=>!item.recoveryKey)):[];
   const libraryFolders=[...new Set(library.map(item=>item.folder?.trim()||'Notebooks'))].sort();
   const phases = researchPhases(props.allEntries, props.document.project.id);
   const selectedPhase = phases.find(item => item.id === entry?.id);
@@ -149,14 +149,14 @@ export function ResearchNotebook(props: Props) {
           onChange={event=>onPatch(item.id,{title:event.target.value||"New question"})}/>}
                 <PassageLink entry={item} href={props.passageHrefFor(item)} onReturn={props.onReturn} />
         <button className="conversation-pin" aria-label={`${item.pinned ? "Unpin" : "Pin"} conversation: ${title}`} aria-pressed={Boolean(item.pinned)} title={item.pinned ? "Unpin conversation" : "Keep this conversation open"} onClick={() => onPatch(item.id, { pinned: !item.pinned, pinMode: "conversation" })}><Pin size={14} /></button>
-        <details className="conversation-organize"><summary aria-label={`Organize conversation: ${title}`} title="Move or file away"><MoreHorizontal size={14}/></summary><div>
+        <ConversationOptions title={title}>{()=><div>
           <button disabled={index===0} onClick={()=>onReorder(item.id,visible[index-1].id)}>Move up</button>
           <button disabled={index===visible.length-1} onClick={()=>onReorder(item.id,visible[index+1].id,false)}>Move down</button>
           <label>Folder<input aria-label={`Folder for ${title}`} maxLength={100} value={item.folder ?? ""} placeholder="Later" onChange={event=>onPatch(item.id,{folder:event.target.value})}/></label>
           <button onClick={()=>onFile(item.id,true)}>File away</button>
           <NotebookTransfer {...props} ids={[item.id]} />
           <small>Notes, replies and experiments stay saved. Waiting work stays in the queue.</small>
-        </div></details>
+        </div>}</ConversationOptions>
       </header>
       {open&&phaseNavigation(item)}
       {open && <div id={`conversation-${item.id}`}><NotebookConversation {...props} gallery={galleryHost&&notebookTab==="displays"&&item.id===entry?.id?{host:galleryHost,back:()=>setNotebookTab("notes")}:undefined} entry={item} active={item.id === entry?.id} currentSource={sourceFor(item)} /></div>}
@@ -238,12 +238,22 @@ export function ResearchNotebook(props: Props) {
   </section>;
 }
 
+// A closed menu used to build every version option for every note on
+// every render. Mount on first use and preserve any choices after closing.
+function ConversationOptions({title,children}:{title:string;children:()=>React.ReactNode}){
+  const [used,setUsed]=useState(false);
+  return <details className="conversation-organize" onToggle={event=>{if(event.currentTarget.open)setUsed(true)}}>
+    <summary aria-label={`Organize conversation: ${title}`} title="Move or file away"><MoreHorizontal size={14}/></summary>
+    {used&&children()}
+  </details>;
+}
+
 function NotebookTransfer(props: Props & { ids?: string[] }) {
   const [target, setTarget] = useState(props.ids ? "" : props.document.project.mainFile);
   const [source, setSource] = useState(props.document.project.mainFile);
   const [selected, setSelected] = useState("all");
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
-  const candidates = props.allEntries.filter(entry => !entry.recoveryKey && (entry.manuscriptFile ?? entry.source?.rootFile ?? props.document.project.mainFile) === source);
+  const candidates = props.ids?[]:props.allEntries.filter(entry => !entry.recoveryKey && (entry.manuscriptFile ?? entry.source?.rootFile ?? props.document.project.mainFile) === source);
   const ids = props.ids ?? (selected === "all" ? candidates.map(entry => entry.id) : candidates.filter(entry => entry.id === selected).map(entry => entry.id));
   const roots = props.document.rootFiles;
   async function transfer(mode: "move" | "copy") {

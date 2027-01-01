@@ -8,7 +8,13 @@ export function GitWorkspace({projectId,name}:{projectId:string;name:string}){
   const [choices,setChoices]=useState<Choice[]>([{id:projectId,name}]);
   const [selected,setSelected]=useState(projectId);
   const [error,setError]=useState("");
+  const [listRequested,setListRequested]=useState(false);
   useEffect(()=>{
+    // Let current-project status start before listing the other workspaces.
+    if(!listRequested){
+      const timer=setTimeout(()=>setListRequested(true),400);
+      return ()=>clearTimeout(timer);
+    }
     const ctrl=new AbortController();
     const load=async(path:string)=>{
       const response=await fetch("/api/paperfocus/"+path,{signal:ctrl.signal});
@@ -26,7 +32,7 @@ export function GitWorkspace({projectId,name}:{projectId:string;name:string}){
       setChoices([...projects.values()]);
     });
     return ()=>ctrl.abort();
-  },[projectId,name]);
+  },[projectId,name,listRequested]);
   async function openLinked(){
     const tab=window.open("about:blank","_blank");
     if(!tab){setError("Allow this site to open the project in a new tab.");return}
@@ -41,7 +47,7 @@ export function GitWorkspace({projectId,name}:{projectId:string;name:string}){
     }catch(reason){tab.close();setError((reason as Error).message)}
   }
   return <div className="git-workspace">
-    <label>Project<select aria-label="Git project" value={selected} onChange={e=>{setSelected(e.target.value);setError("")}}>
+    <label onPointerEnter={()=>setListRequested(true)}>Project<select aria-label="Git project" onFocus={()=>setListRequested(true)} value={selected} onChange={e=>{setSelected(e.target.value);setError("")}}>
       {choices.map(c=><option key={c.id} value={c.id}>{c.name}{c.linked?" ↗":""}</option>)}
     </select></label>
     {error&&<p role="alert">{error}</p>}

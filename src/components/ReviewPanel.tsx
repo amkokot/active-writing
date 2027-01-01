@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { commentShortcut, isCloseCommentShortcut } from "../commentKeyboard";
 import { CommentField } from "./CommentField";
 import {CommentFinder} from "./CommentFinder";
-import {filterReviewThreads} from "../review";
+import { Pencil } from "lucide-react";
+import {suggestionBody,parseSuggestion,suggestedRevision,filterReviewThreads} from "../review";
 import {SlidersHorizontal} from "lucide-react";
 import {CommentSharing} from "./CommentSharing";
 import type { AttentionTask, ProjectDocument, HandoffDraft, ReviewComment } from "../types";
@@ -22,7 +23,9 @@ function CommentComparison({task,paper,edits,id,approximate}:{task:AttentionTask
   return <WordingDiff key={task.id} before={before.text} now={now} approximate={approximate}/>;
 }
 
-export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, onAllComments, onOutsideComment, tasks, document, edits, selectedId, instructions, busy, protectedText, onProtect, onClose, onSelect, onJump, onAdd, onEdit, onResolve, onAsk, onRewrite, onInstructions, onExport, onImport, onArchive, onDraftReply, onSavePacket }: {
+export function ReviewPanel({ allowSuggestion, onAcceptRevision, onResolveMany, unsaved, onReply, blockComments, onAllComments, onOutsideComment, tasks, document, edits, selectedId, instructions, busy, protectedText, onProtect, onClose, onSelect, onJump, onAdd, onEdit, onResolve, onAsk, onRewrite, onInstructions, onExport, onImport, onArchive, onDraftReply, onSavePacket }: {
+  allowSuggestion?:boolean;
+  onAcceptRevision?:(task:AttentionTask)=>Promise<void>;
   onResolveMany:(ids:string[])=>void;
   unsaved?: boolean;
   onReply: (id: string, body: string) => void;
@@ -68,7 +71,7 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
   const filtered=!!(section||kind);
   const matches=filterReviewThreads(tasks,document,section,kind);
   const navigationTasks = blockComments ?? matches;
-  const { root, open, resolved, next, closed } = reviewThreadSelection(matches, selectedId, blockComments);
+  const { root, open, resolved, next, closed, threadReplies } = reviewThreadSelection(matches, selectedId, blockComments);
   const outsideComment = blockComments && nextCommentOutsideBlock(tasks, blockComments, root?.id);
   const selection=JSON.stringify(navigationTasks.filter(t=>t.review?.kind==="comment").map(t=>[t.id,t.updatedAt,t.status]));
   function changeFilter(place:string,type:string){
@@ -78,11 +81,24 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
     if(list.length&&!list.some(t=>t.id===root?.id))onSelect(list[0]);
   }
   useEffect(()=>{setSection("");setKind("");setConfirm(undefined)},[document.project.mainFile,!!blockComments]);
-  const selected = (unsaved||blockComments?tasks:matches).find(t => t.id === selectedId && t.review?.kind === "comment");
+  const selected = (!unsaved && root?.review?.kind==='comment' ? root : undefined) ?? (unsaved||blockComments?tasks:matches).find(t => t.id === selectedId && t.review?.kind === "comment");
   const comment = selected?.review as ReviewComment | undefined;
-  const original = comment?.replyTo && root?.id !== selectedId && root?.review?.kind === "comment" ? root : undefined;
-  const parent = comment?.replyTo && comment.replyTo !== original?.id
-    ? tasks.find(t => t.id === comment.replyTo && t.review?.kind === "comment") : undefined;
+  const [editing,setEditing]=useState<string>();
+  const [pending,setPending]=useState(false);
+  const [result,setResult]=useState<{id:string;text:string}>();
+  const scroll=useRef<HTMLDivElement>(null);
+  const latestReply=useRef<string|undefined>(undefined);
+  const [proposals,setProposals]=useState<Record<string,string|undefined>>({});
+  const proposed=selected && proposals[selected.id];
+  const replyNote=selected?replyDrafts[selected.id]??'':'';
+  const replyBody=proposed===undefined?replyNote:suggestionBody(replyNote,proposed);
+  const validReply=replyBody.length<=6000 && !!replyBody.trim() && (proposed===undefined || !!proposed.trim() && proposed!==comment?.quote && !!parseSuggestion(replyBody));
+  useEffect(()=>{
+    const list=scroll.current;if(!list)return;
+    if(latestReply.current===root?.id && root){list.scrollTop=list.scrollHeight;latestReply.current=undefined;return}
+    if(selectedId!==root?.id){const row=Array.from(list.children).find(el=>el.getAttribute("data-message-id")===selectedId);if(row)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top;}
+  },[selectedId,root?.id,threadReplies.length]);
+  useEffect(()=>setEditing(undefined),[root?.id]);
   const pdf=selected?.sourceSnapshot?.pdfSelection;
   const passage=pdf?<><small>{pdf.copy==="earlier"?"Earlier PDF":pdf.copy==="comparison"?"Comparison PDF":"PDF"} · p. {pdf.page}{pdf.approximate?" · Approximate match":""}</small>
     <blockquote>{pdf.text}</blockquote>
@@ -123,8 +139,10 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
     if (task) { onSelect(task); setReplyingTo(task.id); }
   }
   function saveReply() {
-    if (!selected || busy || !replyDrafts[selected.id]?.trim()) return;
-    onReply(selected.id, replyDrafts[selected.id]);
+    if (!selected || busy || !validReply) return;
+    latestReply.current=selected.id;
+    onReply(selected.id, replyBody);
+    setProposals(current=>({...current,[selected.id]:undefined}));
     setReplyDrafts(current => ({ ...current, [selected.id]: "" }));
     setReplyingTo(undefined);
     panel.current?.focus({ preventScroll: true });
@@ -132,7 +150,7 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
   if (unsaved && selected && comment) return <section ref={panel} className="review-panel" data-phone-collapsed={phoneCollapsed} aria-label="New comment">
     <header className="inspector-header"><h2><MessageSquareText size={17} /> New comment</h2>{collapseButton}<button aria-label="Discard unsaved comment" title="Close comments (Esc)" onClick={() => closePanel.current()}><X size={16} /></button></header>
     <article className="review-current">{passage}
-      <CommentField key={selected.id} projectId={document.project.id} id={selected.id} body={comment.body} autoFocus isNew onEdit={onEdit} onSave={onClose} />
+      <CommentField key={selected.id} projectId={document.project.id} id={selected.id} body={comment.body} suggestQuote={allowSuggestion && !pdf?.approximate && !selected.sourceSnapshot?.paragraphs.some(p=>p.command) ? comment.quote : undefined} autoFocus isNew onEdit={onEdit} onSave={onClose} />
 
     </article>
   </section>;
@@ -171,7 +189,7 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
     {confirm===selection&&!!open.length&&<div className="review-confirm">
       Resolve {open.length} open {open.length===1?"thread":"threads"} {blockComments?"on this block":filtered?"matching these filters":"across this project"}, including replies? You can reopen them in History.
       <div className="review-actions"><button disabled={busy} onClick={()=>{
-        if(panel.current?.querySelector('[data-comment-dirty="true"]')||Object.values(replyDrafts).some(t=>t.trim())){setNotice("Save or discard your draft before resolving comments.");return}
+        if(panel.current?.querySelector('[data-comment-dirty="true"]')||Object.values(replyDrafts).some(t=>t.trim())||Object.values(proposals).some(t=>t!==undefined)){setNotice("Save or discard your draft before resolving comments.");return}
         setConfirm(undefined);onResolveMany(open.map(t=>t.id));
       }}>Confirm resolve</button><button onClick={()=>setConfirm(undefined)}>Cancel</button></div>
     </div>}
@@ -184,18 +202,32 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
       {!unsaved&&location&&!otherManuscript&&<LazyDisclosure summary="Compare passage">
         <CommentComparison task={selected} paper={document} edits={edits} id={location.paragraphId} approximate={!!location.approximate}/>
       </LazyDisclosure>}
-      {original?.review?.kind === "comment" && <div className="thread-original" key={original.id}>
-        <button onClick={() => onSelect(original)}>Original comment <ArrowUpRight size={12}/></button>
-        <div>{original.review.body}</div>
-      </div>}
-      {comment.replyTo && <div className="thread-reply-label"><strong>Reply</strong>
-        {parent && <button onClick={() => onSelect(parent)}>Parent reply <ArrowUpRight size={12}/></button>}
-      </div>}
-      <CommentField key={selected.id} projectId={document.project.id} id={selected.id} body={comment.body} autoFocus={comment.author === "human" && !comment.body} onEdit={onEdit} onSave={onClose} />
-
-      {tasks.some(t => t.review?.kind === "comment" && t.review.replyTo === selected.id) && <div className="comment-thread-replies" aria-label="Replies to this comment"><strong>Replies</strong>{rows(tasks.filter(t => t.review?.kind === "comment" && t.review.replyTo === selected.id))}</div>}
-      {replyingTo !== selected.id && root && <div className="review-actions thread-actions"><button onClick={()=>setReplyingTo(selected.id)}><Reply size={14}/>Reply</button>
-        <button className="thread-resolve" title={closed ? "Reopen the original comment" : "Resolve the original comment and all replies"} onClick={event => {
+      <div className="aw-thread" ref={scroll} key={selected.id} aria-label="Comment and replies">
+        {[selected,...threadReplies].map((task,i)=>{
+          const review=task.review;if(review?.kind!=="comment")return null;
+          const parent=threadReplies.findIndex(t=>t.id===review.replyTo);
+          const proposal=parseSuggestion(review.body);
+          const applicable=proposal && !closed && suggestedRevision(task,document,edits);
+          return <div key={task.id} data-message-id={task.id} className="aw-message">
+            <div className="thread-heading"><small>{i ? "Reply "+i+(parent>=0?" to #"+(parent+1):"")+(review.author==="assistant"?" · Automated":"") : "Original comment"}</small>
+              <button disabled={pending||!!editing&&editing!==task.id} title={editing===task.id?"Cancel editing":"Edit message"} aria-label={editing===task.id?"Cancel editing":"Edit message"} onClick={()=>setEditing(editing===task.id?undefined:task.id)}>{editing===task.id?<X size={13}/>:<Pencil size={12}/>}</button></div>
+            {editing===task.id ? <CommentField projectId={document.project.id} id={task.id} body={review.body} autoFocus onEdit={onEdit} onSave={()=>setEditing(undefined)}/> : <>
+              <div>{proposal?.explanation??review.body}</div>
+              {proposal && <>{(i>0||pdf)&&<><small>Replace</small><blockquote>{review.quote}</blockquote></>}<small>Suggested wording</small><div className="aw-proposal">{proposal.replacement}</div>
+                {result?.id===task.id && <small role="status">{result.text}</small>}
+                {!closed && (applicable ? <button className="primary-button" disabled={!onAcceptRevision||pending||busy||protectedText||!!editing||replyingTo===selected.id} onClick={async()=>{
+                  if(!onAcceptRevision||pending)return;
+                  setPending(true);setResult(undefined);
+                  try{await onAcceptRevision(task);setResult({id:task.id,text:"Revision saved. Resolve when finished."})}
+                  catch(error){setResult({id:task.id,text:(error as Error).message})}finally{setPending(false)}
+                }}>Accept revision</button> : result?.id!==task.id && <small>Exact replacement unavailable. Check the source.</small>)}
+              </>}
+            </>}
+          </div>
+        })}
+      </div>
+      {replyingTo !== selected.id && root && <div className="review-actions thread-actions"><button disabled={pending||!!editing} onClick={()=>setReplyingTo(selected.id)}><Reply size={14}/>Reply</button>
+        <button disabled={pending||!!editing} className="thread-resolve" title={closed ? "Reopen the original comment" : "Resolve the original comment and all replies"} onClick={event => {
           if(event.detail>1)return;
           // The next thread can move the action row or remove it entirely.
           const button=event.currentTarget.getBoundingClientRect();
@@ -209,7 +241,10 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
         if (action === undefined) return;
         event.preventDefault(); event.stopPropagation();
         if (action === "save") saveReply(); else moveReply(action);
-      }} /><button className="primary-button" title="Save reply (Ctrl+Enter)" disabled={busy || !replyDrafts[selected.id]?.trim()} onClick={saveReply}>Save reply</button><button onClick={() => {setReplyDrafts(current=>({...current,[selected.id]:""}));setReplyingTo(undefined)}}>Cancel reply</button></div>}
+      }} />
+        {proposed!==undefined && <label>Replace the quoted text with<textarea autoFocus key={selected.id+"-replacement"} aria-label="Suggested reply wording" rows={4} maxLength={6000} value={proposed} onChange={e=>{const text=e.target.value;setProposals(current=>({...current,[selected.id]:text}))}} onKeyDown={e=>{const action=commentShortcut({...e,isComposing:e.nativeEvent.isComposing},true);if(action!==undefined){e.preventDefault();e.stopPropagation();if(action==="save")saveReply();else moveReply(action)}}}/>{!validReply&&<small>Change the wording and keep the full reply under 6,000 characters.</small>}</label>}
+        {editableQuote&&!editableQuote.command&&<button onClick={()=>setProposals(current=>({...current,[selected.id]:proposed===undefined?comment.quote:undefined}))}>{proposed===undefined?"Suggest revision":"Remove suggestion"}</button>}
+        <button className="primary-button" title="Save reply (Ctrl+Enter)" disabled={busy || !validReply} onClick={saveReply}>Save reply</button><button onClick={() => {setProposals(current=>({...current,[selected.id]:undefined}));setReplyDrafts(current=>({...current,[selected.id]:""}));setReplyingTo(undefined)}}>Cancel reply</button></div>}
 
       <details className="thread-tools"><summary>Passage tools{protectedText?" (locked)":""}</summary>      <div className="review-actions"><button disabled={!editableQuote || Boolean(editableQuote.command)} onClick={() => onAsk(selected)}>Ask</button><button disabled={!editableQuote || Boolean(editableQuote.command)} onClick={() => onRewrite(selected)}>Rephrase</button><button aria-pressed={protectedText} title="Temporarily pause source typing while reading comments; saved writing locks are unchanged" onClick={() => onProtect(!protectedText)}>{protectedText ? "Unlock source" : "Lock source"}</button></div></details>
 

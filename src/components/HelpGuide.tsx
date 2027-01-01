@@ -121,6 +121,7 @@ const topics:Topic[]=[
     ["Share a notebook","Export a Jupyter notebook for editable cells or a PDF for reading. Review saved outputs before sharing."]
   ]},
   {title:"Inbox, Git & sharing",items:[
+    ["Project Git","Use the branch icon beside the inbox to check GitHub, pull, review edits or push without leaving the manuscript.","Alt+G"],
     ["Research inbox","Check activity from watched repositories and personal notes. Ctrl-click the inbox icon to open it in a separate tab. Mark items seen to clear badges.","Alt+I"],
     ["Pull changes","For a connected repository, check the project and branch in Git before pulling. Use Compare to inspect the incoming file against your working copy."],
     ["Send edits","Saving in Aw changes your local files. Review the files to include, commit the edits and push to share them. Comment sharing is optional for collaborators using Aw."],

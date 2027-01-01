@@ -8,6 +8,7 @@ export interface PreviewComment {
   pdf?:TaskSourceSnapshot["pdfSelection"];
   location?:GlyphAnchor;
   pieces?: string[];
+  citations?: boolean[];
   punctuation?: string;
 }
 
@@ -28,7 +29,7 @@ export function compactText(text: string, offsets?: number[]) {
 const greek = new Map("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega"
   .split(" ").map((name,i)=>[name,"αβγδεζηθικλμνξοπρστυφχψω"[i]]));
 function visibleText(text: string) {
-  return compactText(text.replace(/\\(?:label|index|urlstyle)\s*\{[^{}]*\}|\\href\s*\{[^{}]*\}/g, "")
+  return compactText(text.replace(/\\\\/g," ").replace(/\\(?:label|index|urlstyle)\s*\{[^{}]*\}|\\href\s*\{[^{}]*\}/g, "")
     .replace(/\\(?:begin|end)\s*\{[^{}]*\}/g, "")
     .replace(/\\([a-zA-Z@]+)\*?/g, (_,command:string)=>greek.get(command.toLowerCase().replace(/^var/,"")) ?? ""));
 }
@@ -68,6 +69,7 @@ export function previewComments(tasks: AttentionTask[], drafts: AttentionTask[],
       pdf:snapshot.pdfSelection,
       location:snapshot.pdfSelection?(locationsById??=readLocations()).get(task.id):undefined,
       printed:pieces.length===1?glyphs(printed(review.quote)):undefined,
+      citations: pieces.length > 1 ? Array.from(review.quote.matchAll(reference),m=>/^\\cite/i.test(m[0])) : undefined,
       pieces: pieces.length > 1 ? pieces : undefined,
       punctuation: review.quote.trimEnd().match(/[.,;:!?]+$/)?.[0],
       before: anchored ? visibleText(original.text.slice(Math.max(0, review.start - 110), review.start).split(reference).at(-1)!).slice(-32) : "",
@@ -100,7 +102,7 @@ export function rememberLocation(id:string,anchor?:GlyphAnchor){
 const symbols:Record<string,string>={le:"≤",leq:"≤",ge:"≥",geq:"≥",neq:"≠",ne:"≠",times:"×",pm:"±",
   cdot:"·",infty:"∞",to:"→",rightarrow:"→",in:"∈",sum:"∑",prod:"∏",approx:"≈",partial:"∂",int:"∫"};
 function printed(source:string) {
-  return source.replace(/\\(?:label|index|begin|end|href)\s*\{[^{}]*\}/g,"")
+  return source.replace(/\\\\/g," ").replace(/\\(?:label|index|begin|end|href)\s*\{[^{}]*\}/g,"")
     .replace(/\\([a-zA-Z@]+)/g,(_,name:string)=>greek.get(name.toLowerCase().replace(/^var/,""))??
       (Object.hasOwn(symbols,name)?symbols[name]:""))
     .replace(/\\[()[\],;! :]|[{}$^_~]/g,"").replace(/\\([%&#])/g,"$1");
@@ -135,7 +137,10 @@ export function pdfRanges(raw:string,page:number,copy:"current"|"earlier"|"compa
       pos.start>=0&&pos.end>pos.start&&pos.end<=raw.length&&
       glyphs(raw.slice(pos.start,pos.end))===glyphs(original.text))return {start:pos.start,end:pos.end};
     const needle=original?glyphs(original.text):mark.printed;
-    if(!needle)return;
+    if(!needle){
+      if(mark.pieces && !original)return referencePage(raw,folded,chars,mark.pieces,mark.citations,mark.punctuation);
+      return;
+    }
     let best=-1,tied=false,start=0,end=0;
     for(let i=text.indexOf(needle);i>=0;i=text.indexOf(needle,i+1)){
       const a=offsets[i],last=offsets[i+needle.length-1],b=last+(raw.codePointAt(last)!>65535?2:1);
@@ -148,6 +153,59 @@ export function pdfRanges(raw:string,page:number,copy:"current"|"earlier"|"compa
     }
     if(!tied&&best>=0&&((anchored&&(!mark.location||best>=3||needle.length>=6))||best+needle.length>=16||(needle.length>=3&&best>=6)))return {start,end};
   };
+}
+
+// A page may start or end inside a cited passage. Only extend from unique
+// prose, across bounded reference gaps, and never into a header or folio.
+function referencePage(raw:string, text:string, offsets:number[], parts:string[], citations?:boolean[], punctuation?:string) {
+  const span=22;
+  let first=-1,last=-1,a=-1,b=-1,matched=0;
+  for(let i=0;i<parts.length;i++){
+    const piece=parts[i];
+    if(!piece)continue;
+    let start=text.indexOf(piece),end=start+piece.length;
+    if(start>=0){
+      if(start!==text.lastIndexOf(piece))continue;
+    }else{
+      if(piece.length<span)continue;
+      const head=piece.slice(0,span),tail=piece.slice(-span);
+      const left=text.indexOf(head),right=text.indexOf(tail);
+      if(left>=0 && left===text.lastIndexOf(head) && right<0){
+        start=left;end=start+span;
+        while(end-start<piece.length && text[end]===piece[end-start])end++;
+        if(text.length-end>12)continue;
+      }else if(right>=0 && right===text.lastIndexOf(tail) && left<0){
+        start=right;end=right+span;
+        while(start>0 && end-start<piece.length && text[start-1]===piece[piece.length-(end-start)-1])start--;
+        if(start>96)continue;
+      }else continue;
+    }
+    if(first<0){first=i;a=start}
+    else if(i!==last+1||start<b||start-b>80)return;
+    matched+=end-start;
+    last=i;b=end;
+  }
+  const trailingCitation=last===parts.length-2 && parts.at(-1)==="" && citations?.[last];
+  if(a<0||matched<32||(first>0&&a>96)||(last<parts.length-1&&!trailingCitation&&text.length-b>24))return;
+  if(first>0&&last<parts.length-1)return;
+  let start=offsets[a];
+  const final=offsets[b-1];
+  let end=final+(raw.codePointAt(final)!>65535?2:1);
+  if(citations?.[last]){
+    const rest=raw.slice(end,end+200);
+    const citation=/^\s*(?:\([^()]{1,170}\)|\[[^\[\]]{1,170}\])/.exec(rest);
+    if(citation)end+=citation[0].length;
+    else if(last<parts.length-1 && text.length-b<=24){
+      const partial=/^\s*\(\p{Lu}[\p{L} .'-]{1,40}(?=\d+$)/u.exec(rest);
+      if(partial)end+=partial[0].length;
+    }
+  }
+  if(first>0&&citations?.[first-1]){
+    const continuation=/(?:et\s*al\.,?\s*|\b)(?:19|20)\d{2}[a-z]?\)[.,;:]?\s*$/i.exec(raw.slice(0,start));
+    if(continuation)start-=continuation[0].length;
+  }
+  if(punctuation&&raw.startsWith(punctuation,end))end+=punctuation.length;
+  return {start,end};
 }
 
 function referenceMatch(text:string, parts:string[], before:string, after:string) {

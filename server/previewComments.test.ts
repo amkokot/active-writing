@@ -105,3 +105,37 @@ test("a long comment spanning pages excludes the running heading and page number
   assert.deepEqual(commentMatch("header42"+b,m,false),{start:8,end:8+b.length});
   assert.equal(commentMatch(a+"41",m,true),undefined);
 });
+
+test("PDF comment includes generated figure and trailing author-year citation only",()=>{
+  const left="The samples come from two adjacent regions. See Figure";
+  const right="for a comparison of the fitted curves";
+  const m=mark(task(left+"~\\ref{fig:x} "+right+"~\\cite{a,b}."));
+  const wanted=left+" 2 "+right+" (Smith, 1990; Lee, 2001).";
+  const raw="Earlier sentence."+wanted+"Next paragraph.";
+  const hit=pdfRanges(raw,1,"current")(m)!;
+  assert.equal(raw.slice(hit.start,hit.end),wanted);
+  assert.equal(pdfRanges(raw+raw,1,"current")(m),undefined);
+});
+
+test("PDF comment follows a matrix row break and a split before a numbered example",()=>{
+  const left="We write the two entries of this column as ";
+  const right="and now use the special case from Example";
+  const tail="to obtain the desired inequality for all sample sizes.";
+  const m=mark(task(left+"$\\begin{pmatrix}0\\\\n\\end{pmatrix}$ "+right+"~\\ref{example} "+tail));
+  const p=left+"0𝑛",q=right+" 3.2 "+tail;
+  for(const [page,text,prefix,suffix] of [[3,p,"Other words.","3"],[4,q,"Running title","Next paragraph."]] as const){
+    const raw=prefix+text+suffix;
+    const hit=pdfRanges(raw,page,"current")(m)!;
+    assert.equal(raw.slice(hit.start,hit.end),text);
+  }
+});
+
+test("PDF comment spans a citation at a page break without swallowing the running title",()=>{
+  const a="The first method estimates the slopes across the neighborhood";
+  const b="while the other fits a polynomial to the observations";
+  const c="These estimates can be used to select a smoothing window.";
+  const m=mark(task(a+"~\\cite{a}, "+b+"~\\cite{b}. "+c));
+  const start=a+" (Jones, 2000), "+b+" (Smith",end="et al., 2010). "+c;
+  assert.deepEqual(pdfRanges(start+"5",5,"current")(m),{start:0,end:start.length});
+  assert.deepEqual(pdfRanges("Title"+end,6,"current")(m),{start:5,end:5+end.length});
+});

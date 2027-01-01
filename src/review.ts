@@ -2,9 +2,10 @@ import type { AppState, AttentionTask, PendingSelection, ProjectDocument, Review
 import { captureTaskSource, checkTaskSource, sourceSnapshotLimits, sourceCommands } from "./taskSource.ts";
 import { attentionQueue, attentionThreads } from "./attention.ts";
 
+const suggestionInstructions = " For a specific edit, end the comment with a line of three backticks followed by suggestion, the exact replacement LaTeX for the entire quote on the next line(s), then three closing backticks on their own line. Keep explanations outside the fence and escape newlines and backslashes in JSON. Only the reader can apply it.";
 export const defaultReviewInstructions = {
-  human: "Work through the human comments. Explain the concern, check the quoted passage and propose a response or minimal revision. Do not silently agree with every objection. Keep questions separate from established errors.",
-  ai: "Review the selected manuscript for clarity, unsupported inferences, missing hypotheses and consistency. Leave specific, actionable comments tied to exact passages. Do not invent flaws or require hypotheses already assumed. Separate wording concerns from mathematical issues.",
+  human: "Work through the human comments. Explain the concern, check the quoted passage and propose a response or minimal revision. Do not silently agree with every objection. Keep questions separate from established errors."+suggestionInstructions,
+  ai: "Review the selected manuscript for clarity, unsupported inferences, missing hypotheses and consistency. Leave specific, actionable comments tied to exact passages. Do not invent flaws or require hypotheses already assumed. Separate wording concerns from mathematical issues."+suggestionInstructions,
 };
 export function reviewComments(tasks: AttentionTask[], resolved = false) {
   return tasks.filter(task => task.review?.kind === "comment" && (task.status === "reviewed") === resolved);
@@ -25,7 +26,21 @@ export function reviewThreadSelection(tasks: AttentionTask[], selectedId?: strin
   const next = index < 0 ? undefined : open[index + 1] ?? open[index - 1];
   // A new reply can bring a previously resolved parent back into the queue.
   const closed = root?.status === "reviewed" && !replies.get(root.id)?.some(t => t.status !== "reviewed");
-  return { root, open, resolved, next, closed };
+  // Imports often give the whole batch one timestamp. Put parents first even
+  // when their children sort earlier by ID, without nesting the reading view.
+  const list=root ? replies.get(root.id) ?? [] : [];
+  const remaining=new Map(list.map(t=>[t.id,t]));
+  const threadReplies:AttentionTask[]=[];
+  for(const item of list){
+    const chain:AttentionTask[]=[];
+    let task:AttentionTask|undefined=item;
+    while(task && remaining.delete(task.id)){
+      chain.push(task);
+      task=task.review?.kind==="comment" && task.review.replyTo ? remaining.get(task.review.replyTo) : undefined;
+    }
+    threadReplies.push(...chain.reverse());
+  }
+  return { root, open, resolved, next, closed, threadReplies };
 }
 export function filterReviewThreads(tasks:AttentionTask[],doc:ProjectDocument,section:string,kind:string){
   if(!section&&!kind)return tasks;
@@ -184,7 +199,33 @@ export function reviewCommentTarget(task: AttentionTask, document: ProjectDocume
   if (start === undefined || end === undefined || (edits[p.id] ?? p.text).slice(start, end) !== task.review.quote) return undefined;
   return { ...target, start, end, text: task.review.quote };
 }
+// A portable comment remains readable even in clients without revision controls.
+export function parseSuggestion(body: string) {
+  const text = body.replace(/\r\n/g,"\n").trimEnd();
+  const parts = /^(?:([\s\S]*?)\n)?```suggestion\n([\s\S]+)\n```$/.exec(text);
+  if (!parts || !parts[2].trim() || (parts[1] ?? "").includes("```") || parts[2].includes("```")) return;
+  return { explanation: parts[1]?.trim() ?? "", replacement: parts[2] };
+}
+export function suggestionBody(note:string, replacement:string) {
+  return (note.trim() ? note.trim()+"\n\n" : "") + "```suggestion\n"+replacement+"\n```";
+}
+export function suggestedRevision(task: AttentionTask, doc: ProjectDocument, edits: Record<string,string> = {}) {
+  const review = task.review;
+  if (review?.kind !== "comment" || !review.quote.trim() || task.status === "reviewed" ||
+      task.sourceSnapshot?.pdfSelection?.copy === "earlier") return;
+  const proposal = parseSuggestion(review.body);
+  if (!proposal || proposal.replacement === review.quote) return;
+  const target = reviewCommentTarget(task,doc,edits);
+  if (!target || target.command || target.start < 0 || target.end <= target.start) return;
+  const p = doc.paragraphs.find(p=>p.id === target.paragraphId);
+  if (!p) return;
+  const text = edits[p.id] ?? p.text;
+  if (target.end > text.length) return;
+  return { [p.id]: text.slice(0,target.start) + proposal.replacement + text.slice(target.end) };
+}
 export function reviewCommentTitle(body: string, quote: string) {
+  const proposal = parseSuggestion(body);
+  if(proposal) return (proposal.explanation || "Suggestion · "+proposal.replacement).slice(0,80);
   return body.trim().slice(0, 80) || `Comment · ${quote.trim().replace(/\s+/g, " ").slice(0, 65)}`;
 }
 /** Replies append history; they never replace or reopen the original comment. */
@@ -335,7 +376,7 @@ export function parseReviewReply(reply: string, task: AttentionTask): AttentionT
       if (start < 0 || source.text.indexOf(item.quote, start + 1) >= 0) throw new Error("Quote is missing or repeated. Supply exact start/end offsets.");
     }
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > source.text.length || source.text.slice(start, end) !== item.quote || item.replyTo !== undefined && (typeof item.replyTo !== "string" || !request.commentIds.includes(item.replyTo))) throw new Error("Comment offsets/quote or parent ID do not match the exported review.");
-    return { id: `${task.id}-comment-${item.id}`, title: item.comment.slice(0, 80), nodeId: source.nodeId, paragraphId: source.id, route: task.route, status: "queued", createdAt: now, updatedAt: now,
+    return { id: `${task.id}-comment-${item.id}`, title: reviewCommentTitle(item.comment,item.quote), nodeId: source.nodeId, paragraphId: source.id, route: task.route, status: "queued", createdAt: now, updatedAt: now,
       sourceSnapshot: { ...task.sourceSnapshot!, scope: "paragraph", nodeId: source.nodeId, nodeTitle: source.nodeTitle ?? source.file ?? "Saved passage", focusParagraphId: source.id, paragraphs: [source] },
       review: { kind: "comment", author: "assistant", body: item.comment, quote: item.quote, start, end, batchId: task.id, externalId: item.id, ...(item.replyTo ? { replyTo: item.replyTo } : {}) } } satisfies AttentionTask;
   });

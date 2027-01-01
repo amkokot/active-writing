@@ -44,3 +44,19 @@ For editor controls, read [the walkthrough](../GETTING_STARTED.md). Verify the
 selected comparison baseline; history is evidence, not approval. PDF comments
 retain the quote and source anchor, with an approximate flag when necessary.
 Read both before revising. Leave comment resolution to the user.
+
+
+## Suggesting an edit in a comment
+
+When asked for suggested edits, quote only the exact LaTeX to replace within
+one paragraph. In a comment or an `awReview.ts reply --file` body, give the
+reason briefly, then end with one replacement like this:
+
+```suggestion
+We estimate the mean from the first $n$ observations.
+```
+
+Include all punctuation and macros that belong inside the quote. In imported
+review JSON put the whole message in `comment`, escaping newlines and backslashes.
+Leave discussion, uncertain matches and multi-passage changes as ordinary prose.
+Only the reader accepts a revision. Leave the thread open for their decision.

@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2027-01-01T20:18:17.513Z",
+  "createdAt": "2027-01-01T21:29:20.807Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -263,8 +263,8 @@
     },
     {
       "path": "docs/agent-guidance/WRITING.md",
-      "size": 3141,
-      "sha256": "707180906613a79141392655b31312313f7a40e83f7e8be4bd96423d6acaf702"
+      "size": 3782,
+      "sha256": "d881d47f64a39256eb0c3ad70cce7f71c5a10714dad8550f1f60879f4e96a77b"
     },
     {
       "path": "docs/ASSISTANT_SETUP.md",
@@ -578,8 +578,8 @@
     },
     {
       "path": "scripts/awReview.ts",
-      "size": 7395,
-      "sha256": "3488cd6be81048ecc5140d3dfbb20273b09105f12c2166c25e4607d8627f225e"
+      "size": 7854,
+      "sha256": "3ffe53c546a8b9ff66dd15e63a78934dea8ebbb380abd890815343d9de942ef1"
     },
     {
       "path": "scripts/awReviewBrief.ts",
@@ -1443,8 +1443,8 @@
     },
     {
       "path": "server/previewComments.test.ts",
-      "size": 5897,
-      "sha256": "cc27fc0807d7ab1ee95604f2ecece2cb5f77cc7b7e730a4fd914241c0108049e"
+      "size": 7766,
+      "sha256": "44211261363d5c09448bd4106e0d857555851a89ed04b129f6ef44af8270e60b"
     },
     {
       "path": "server/previewUpdates.test.ts",
@@ -1648,8 +1648,8 @@
     },
     {
       "path": "server/review.test.ts",
-      "size": 51807,
-      "sha256": "54c4cd7bf9bda7656fb8a8dc1479dde601b34cf701075592f4d44d0cdf45b1de"
+      "size": 54156,
+      "sha256": "dc764930022306b4b188876c1d517d4a509bb5baa42db60e05e529924fe07497"
     },
     {
       "path": "server/reviewExport.ts",
@@ -2173,8 +2173,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 351746,
-      "sha256": "4f3365bb91361d2adf35fa3fe9f186b82ca0c7600fb162fc27782a50bd6fea19"
+      "size": 353691,
+      "sha256": "afbe0694adbed35e8b9c44f64f91af1dd860608a797b549b9a884a38a3121fa2"
     },
     {
       "path": "src/attention.ts",
@@ -2273,8 +2273,8 @@
     },
     {
       "path": "src/components/CommentField.tsx",
-      "size": 2592,
-      "sha256": "0bf433a8814bdd694de8f43b7741361d14f61222b9dd38cbc641a943120b6d47"
+      "size": 3742,
+      "sha256": "2892a70a63e2e56aa2872d4707d1dde6b6dd9ffc6e5e7ce6a26d3afe3caaf302"
     },
     {
       "path": "src/components/CommentFinder.tsx",
@@ -2313,8 +2313,8 @@
     },
     {
       "path": "src/components/DesktopGit.tsx",
-      "size": 10598,
-      "sha256": "c3bedebb05f268d49a64e6c1f97338b68e6d92c65280b366ea69d8795180267e"
+      "size": 10630,
+      "sha256": "a65efbd927de652d249c3af9d0e7c42788bbc2f5a5ddcd385bf3931843c6ecde"
     },
     {
       "path": "src/components/DesktopInbox.tsx",
@@ -2373,8 +2373,8 @@
     },
     {
       "path": "src/components/GitWorkspace.tsx",
-      "size": 2799,
-      "sha256": "09a9596384cacb4974a0c28f4d556ee67140504d03b5f723c8b9888280ad0fa8"
+      "size": 3159,
+      "sha256": "ec030f6ce23fb893fbaa4582aad810392ee9a7b0a1ccb78b48dbbba5f240066e"
     },
     {
       "path": "src/components/HandoffNotice.tsx",
@@ -2393,8 +2393,8 @@
     },
     {
       "path": "src/components/HelpGuide.tsx",
-      "size": 20430,
-      "sha256": "8ea9f7ffaf06b082df8098888421e711ec83569cd38cd50402021f7e61712455"
+      "size": 20574,
+      "sha256": "94a3ad0d32d06391b089ad2ebcbf90ccd67082269deb99195b731740794b67a6"
     },
     {
       "path": "src/components/HighlightTools.tsx",
@@ -2588,13 +2588,13 @@
     },
     {
       "path": "src/components/ResearchInbox.tsx",
-      "size": 7071,
-      "sha256": "3570e649d92a8afead248cc90daac31d39e60ae13269147d27e58398d5117861"
+      "size": 7443,
+      "sha256": "b6f37c76265177350894480268f9b33690a56382960400fd1b0343a87a68f756"
     },
     {
       "path": "src/components/ResearchNotebook.tsx",
-      "size": 32759,
-      "sha256": "da02114fb03bad6318bca40f08b2606e3c103b04641576f5f193eedb1e7d7e38"
+      "size": 33273,
+      "sha256": "197ddf953ccd71507a4b35ef3f9342b5dbfab775841ba5b4f0c3f9c397943e86"
     },
     {
       "path": "src/components/ResearchSetup.tsx",
@@ -2603,8 +2603,8 @@
     },
     {
       "path": "src/components/ReviewPanel.tsx",
-      "size": 26305,
-      "sha256": "e96be93384b481c1354ea51a5e5047f768696b90da7d3f783cf632f6ec10f8fa"
+      "size": 30103,
+      "sha256": "2470cb7a228eda8373d8c10c443eb838e6e9f72f306594ff1c1473dd2e25ad22"
     },
     {
       "path": "src/components/RevisionPane.tsx",
@@ -3093,8 +3093,8 @@
     },
     {
       "path": "src/previewComments.ts",
-      "size": 11224,
-      "sha256": "103870a0e3ca0359190db00403c6c77da31dfb8904c60272a4d286ab8e0a0a90"
+      "size": 13887,
+      "sha256": "fa44052ab70371b13a59f33d5b74c1fd3ba690ebe0c0aa54a88bed12908fd354"
     },
     {
       "path": "src/previewMacros.ts",
@@ -3208,8 +3208,8 @@
     },
     {
       "path": "src/review.ts",
-      "size": 31309,
-      "sha256": "b49cc8b02cf5b7673d77f2233bca4b35b64babd96474cd95fc3ffbb008f54d16"
+      "size": 33955,
+      "sha256": "794a02deccc1a4e4dd8efc5dbab8b933b90b8cc8c8b9b255ec6bec26c39d11c1"
     },
     {
       "path": "src/revisionChoice.ts",
@@ -3298,8 +3298,8 @@
     },
     {
       "path": "src/styles.css",
-      "size": 245025,
-      "sha256": "c25f0e7a1a5c3e1894fd267dcd167cb5aca413a0bd9cf80c27a7d6d57c95fc7e"
+      "size": 245663,
+      "sha256": "a33277ee3f1f2c7b0e48d0fe1f59b32602c6d14b1b5b98379190332f82024dea"
     },
     {
       "path": "src/syncAttention.ts",

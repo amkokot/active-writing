@@ -14,7 +14,7 @@ export function DesktopGit({projectId}:{projectId:string}){
   useEffect(()=>{
     let stopped=false,timer:ReturnType<typeof setTimeout>;const controller=new AbortController();
     setSnapshot(undefined);setStatus(undefined);setError('');setPass("");setPreview(undefined);
-    async function load(){
+    async function load(delay=400){
       clearTimeout(timer);
       try{
         const r=await fetch(`/api/paperfocus/git/desktop?${new URLSearchParams({projectId})}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])});
@@ -22,7 +22,7 @@ export function DesktopGit({projectId}:{projectId:string}){
         if(stopped)return;setSnapshot(v);
         if(v.job?.state==='complete'&&v.job.status){setStatus(v.job.status);if(v.job.commitPreview){setPreview(v.job.commitPreview);setSelected(v.job.commitPreview.files.map((f:{path:string})=>f.path));}}
         if(v.job?.state==="complete"){if(v.job.commentPreview)setCommentPreview(v.job.commentPreview);if(v.job.commentSharing)setCommentSharing(v.job.commentSharing);}
-        if(v.job?.state==='working')timer=setTimeout(()=>void load(),1500);
+        if(v.job?.state==='working')timer=setTimeout(()=>void load(Math.min(1500,delay*2)),delay);
       }catch(e){if(!stopped)setError((e as Error).message);}
     }
     refresh.current=()=>void load();void load();

@@ -4494,6 +4494,7 @@ article.theme-card > p[contenteditable="true"]:focus { background: light-dark(#f
   gap:4px;padding:0 5px;border-radius:5px;color:var(--muted);text-decoration:none;
 }
 .research-inbox-trigger:is(:hover,:focus-visible) {background:var(--canvas);color:var(--ink)}
+.aw-git-trigger {border:0;background:transparent;cursor:pointer}
 .research-inbox-trigger .inbox-activity {
   position:absolute;top:3px;left:18px;width:7px;height:7px;border-radius:50%;
   background:light-dark(#2769bf,#81b7ff);box-shadow:0 0 0 1.5px var(--paper)
@@ -5008,3 +5009,9 @@ dialog.review-host:modal {
   background:var(--ink); color:var(--paper); white-space:nowrap; border-radius:5px;
   padding:4px 7px; font:500 12px/1.4 system-ui; pointer-events:none;
 }
+
+.review-panel .aw-thread { max-height:clamp(180px,44dvh,580px); overflow:auto; margin:6px 0; overflow-wrap:anywhere; }
+.review-panel .aw-message { padding:6px 4px; white-space:pre-wrap; font-size:13px; line-height:1.55; }
+.review-panel .aw-message + .aw-message { border-top:1px solid var(--line); }
+.review-panel .aw-message .thread-heading button { background:transparent; color:var(--muted); border:0; padding:4px; }
+.review-panel .aw-proposal { margin:6px 0; padding:8px; background:var(--paper); border-left:2px solid var(--accent); font:12px/1.6 var(--font-code); }

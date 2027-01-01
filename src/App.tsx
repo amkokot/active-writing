@@ -110,7 +110,7 @@ import type { ProjectQueueTask } from "./projectQueue";
 import { useIdleCompilation } from "./useIdleCompilation";
 import { ManuscriptBuildCache, manuscriptBuildIdentity, manuscriptBuildScope, matchingManuscriptBuild } from "./manuscriptBuildCache";
 import { restoreWorkbenchDraft, rewriteSourceMatches } from "./workbench";
-import { editReviewComment, makeCommandReviewComment, makeReviewComment, makeReviewCommentReply, makeReviewRequest, resolveReviewComment, resolveQueuedReviewComments, reviewSnapshot, reviewCommentTarget, reviewCommentLocation, reviewCommentSourceJump, nextCommentAfterResolve, blockReviewComments } from "./review";
+import { suggestedRevision, editReviewComment, makeCommandReviewComment, makeReviewComment, makeReviewCommentReply, makeReviewRequest, resolveReviewComment, resolveQueuedReviewComments, reviewSnapshot, reviewCommentTarget, reviewCommentLocation, reviewCommentSourceJump, nextCommentAfterResolve, blockReviewComments } from "./review";
 import { acceptWritingParagraph, dropWritingParagraph, editWritingDraft, editWritingFeedback, makeWritingRequest, placeWritingDraft, reconcileWritingReviews, writingRoundTheme, writingSnapshot, writingLocks, writingDecisions, writingMarkers, unlockWritingParagraph } from "./writing";
 import { WorkbenchStatus } from "./components/WorkbenchStatus";
 import { checkTaskSource, taskSourceTarget } from "./taskSource";
@@ -177,7 +177,9 @@ import type {
 
 // Keep the editor available before optional research/math and inspector tools load.
 const LiveEquation = lazy(() => import("./components/LiveEquation"));
-const ResearchNotebook = lazy(() => import("./components/ResearchNotebook").then((module) => ({ default: module.ResearchNotebook })));
+const loadResearchNotebook=()=>import("./components/ResearchNotebook");
+const warmNotebook=()=>{void loadResearchNotebook().catch(()=>undefined)};
+const ResearchNotebook = lazy(() => loadResearchNotebook().then((module) => ({ default: module.ResearchNotebook })));
 const ManuscriptPrompt = lazy(() => import("./components/ManuscriptPrompt").then((module) => ({ default: module.ManuscriptPrompt })));
 const ReferenceDrawer = lazy(() => import("./components/ReferenceDrawer").then((module) => ({ default: module.ReferenceDrawer })));
 const HandoffReply = lazy(() => import("./components/HandoffReply").then((module) => ({ default: module.HandoffReply })));
@@ -892,7 +894,7 @@ export default function App() {
     if(event.altKey&&event.key.toUpperCase()==="H"&&!window.document.querySelector('dialog[open]:not(.review-host),[aria-modal="true"]')){
       event.preventDefault();window.document.querySelector<HTMLButtonElement>(".aw-help-trigger")?.click();return;
     }
-    const toolbar=editorToolbarRef.current;
+    const toolbar=event.altKey&&["I","G"].includes(event.key.toUpperCase())?window.document:editorToolbarRef.current;
     if(!toolbar||window.document.querySelector('dialog[open]:not(.review-host),[aria-modal="true"],:popover-open'))return;
     if(!event.altKey){
       if(event.key==="Escape"&&sidePdf&&!window.document.querySelector('[role="listbox"],[role="menu"],.editor-toolbar details[open],.workspace-tools-menu,[data-dismissible-layer="open"]')){
@@ -905,7 +907,7 @@ export default function App() {
     }
     const key=event.key.toUpperCase();
     if(!/^[A-Z0-9]$/.test(key))return;
-    const control=(key==="I"?window.document:toolbar).querySelector<HTMLButtonElement|HTMLSelectElement>('[aria-keyshortcuts="Alt+'+key+'"]');
+    const control=toolbar.querySelector<HTMLButtonElement|HTMLSelectElement>('[aria-keyshortcuts="Alt+'+key+'"]');
     if(!control||control.disabled)return;
     event.preventDefault();
     if(control instanceof HTMLSelectElement){
@@ -2667,6 +2669,25 @@ export default function App() {
     }
     return {selected,toggle:togglePreference};
   },[comparing,advancedCompare,state.attentionTasks,document?.project.mainFile,document?.project.id,togglePreference]);
+  async function acceptRevision(task: AttentionTask) {
+    if(!reviewEditing || manuscriptNavigationBusy.current || environmentBusy || sourceRefreshing) throw Error("Unlock the source and wait for pending changes.");
+    manuscriptNavigationBusy.current=true; setManuscriptBusy(true);
+    try {
+      flushParagraph();
+      const before=await savePaper();
+      const current=latestState.current.attentionTasks.find(t=>t.id===task.id);
+      if(!current || current.updatedAt!==task.updatedAt || JSON.stringify(current.review)!==JSON.stringify(task.review) || JSON.stringify(current.sourceSnapshot)!==JSON.stringify(task.sourceSnapshot)) throw Error("This suggestion changed. Review it again.");
+      const paragraphEdits=suggestedRevision(current,before);
+      if(!paragraphEdits) throw Error("The passage changed. Review the current wording first.");
+      const response=await fetch("/api/paperfocus/document",{method:"POST",signal:AbortSignal.timeout(60000),headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({projectId:before.project.id,mainFile:before.project.mainFile,revision:before.revision,paragraphEdits})});
+      const result=await response.json();
+      if(!response.ok || !result.document) throw Error(result.error||"Could not verify the saved revision.");
+      if(latestDocument.current?.revision!==before.revision)throw Error("Source refreshed during save. Check the current wording.");
+      acceptPlainSave(result.document);
+      setToast("Revision saved. Compile to update the PDF.");
+    } finally { manuscriptNavigationBusy.current=false;setManuscriptBusy(false); }
+  }
   function resolveComment(id: string, resolved: boolean, panel?: {next?: AttentionTask}) {
     setState(current => resolveReviewComment(current, id, resolved));
     if (resolved && reviewOpen && (panel || reviewTaskId === id)) {
@@ -3521,7 +3542,7 @@ export default function App() {
 
         <nav className="destination-tabs" aria-label="Project workspace">
           <button className={state.destination === "manuscript" ? "is-active" : ""} onClick={() => switchDestination("manuscript")}><FileText size={15} /> Manuscript</button>
-          <button className={state.destination === "notebook" ? "is-active" : ""} onClick={() => switchDestination("notebook")}><BookOpen size={15} /> Notebook</button>
+          <button className={state.destination === "notebook" ? "is-active" : ""} onPointerEnter={warmNotebook} onFocus={warmNotebook} onClick={() => switchDestination("notebook")}><BookOpen size={15} /> Notebook</button>
         </nav>
 
         <div className="topbar-actions">
@@ -4221,7 +4242,7 @@ export default function App() {
             {reviewOpen && document && <dialog open ref={comparisonComments} className="review-host" aria-label="Comments" onCancel={e=>{e.preventDefault();setUnsavedComments([]);setReviewOpen(false)}}>
               <Suspense fallback={toolLoading}><ReviewPanel key={document.project.id} document={document} unsaved={unsavedComments.some(task => task.id === reviewTaskId)} tasks={[...state.attentionTasks, ...unsavedComments]} edits={state.paragraphEdits} selectedId={reviewTaskId} instructions={state.handoffDrafts ?? {}} busy={savingHandoff} protectedText={!reviewEditing} onProtect={protect => setReviewEditing(!protect)}
               blockComments={reviewBlockId ? blockComments[reviewBlockId] ?? [] : undefined} onAllComments={() => setReviewBlockId(undefined)} onOutsideComment={task => openReview(task)}
-              onReply={replyToComment}
+              onReply={replyToComment} onAcceptRevision={acceptRevision} allowSuggestion={unsavedComments.length===1}
               onClose={() => { setUnsavedComments([]); setReviewOpen(false); }} onSelect={task => openReview(task, reviewBlockId)} onJump={jumpToComment} onAdd={() => {setComparing(false);addReviewComment()}} onResolveMany={ids=>{
                 const projectId=document.project.id;
                 setState(current=>latestProjectId.current===projectId?resolveQueuedReviewComments(current,ids):current);

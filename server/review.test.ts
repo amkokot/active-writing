@@ -1,4 +1,4 @@
-import { filterReviewThreads, reviewThreadSelection, commentMatches } from "../src/review.ts";
+import { filterReviewThreads, reviewThreadSelection, commentMatches, suggestionBody, parseSuggestion, suggestedRevision } from "../src/review.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
@@ -99,6 +99,26 @@ test("comment navigation follows priority order, wraps both ways and never resol
 function comment(doc = document()) {
   const p = doc.paragraphs[0]; return makeReviewComment(doc, {}, { paragraphId: p.id, nodeId: p.nodeId, start: 0, end: 9, text: p.text.slice(0, 9) }, "Explain the assumptions.");
 }
+
+test("suggestion in a nested reply replaces only the exact quote", () => {
+  const doc=document(), p=doc.paragraphs[0], parent=comment(doc);
+  const first=makeReviewCommentReply(parent,"Clarify this.");
+  const latex="The $\\alpha$ statement";
+  const nested=makeReviewCommentReply(first,suggestionBody("Try this.",latex));
+  const thread=reviewThreadSelection([nested,parent,first],nested.id);
+  assert.equal(thread.root?.id,parent.id);
+  assert.deepEqual(new Set(thread.threadReplies.map(t=>t.id)),new Set([first.id,nested.id]));
+  assert.deepEqual(suggestedRevision(nested,doc),{[p.id]:latex+p.text.slice(9)});
+  assert.equal(suggestedRevision(nested,doc,{[p.id]:"changed "+p.text}),undefined);
+  assert.equal(suggestedRevision(nested,{...doc,project:{...doc.project,mainFile:"other.tex"}}),undefined);
+  assert.equal(suggestedRevision({...nested,status:"reviewed"},doc),undefined);
+  assert.equal(suggestedRevision(first,doc),undefined);
+});
+test("suggestion requires exactly one complete final fence",()=>{
+  const body=suggestionBody("","A\nB");
+  assert.equal(parseSuggestion(body.replaceAll("\n","\r\n"))?.replacement,"A\nB");
+  for(const bad of [body+"\nafter",body+"\n"+body,body.slice(0,-1),suggestionBody("","  "),"Try this instead"])assert.equal(parseSuggestion(bad),undefined);
+});
 
 test("replying preserves the parent comment's queue position and navigation skips replies", () => {
   const first = { ...comment(), id: "first", queuePosition: 0 };
@@ -362,6 +382,21 @@ async function fixture() {
   return { workspace, root, project, doc };
 }
 
+test("suggestion applies to the included file only and rejects a stale save",async()=>{
+  const {saveEdits}=await import("./projects.ts");
+  const {workspace,project,doc,root}=await fixture();
+  const p=doc.paragraphs.find(p=>p.text.includes("requires care"))!;
+  const text="requires care",start=p.text.indexOf(text);
+  const note=makeReviewComment(doc,{}, {paragraphId:p.id,nodeId:p.nodeId,text,start,end:start+text.length},"More specific?");
+  const reply=makeReviewCommentReply(note,suggestionBody("","requires $x=1$"));
+  const patch=suggestedRevision(reply,doc)!;
+  const save=()=>saveEdits(workspace,project.id,patch,doc.revision,undefined,doc.project.mainFile);
+  await save();
+  assert.equal(await readFile(path.join(root,"main.tex"),"utf8"),source);
+  assert.equal(await readFile(path.join(root,"sections/proof.tex"),"utf8"),child.replace(text,"requires $x=1$"));
+  await assert.rejects(save);
+});
+
 test("human comments save exact quotes and only explicit Resolve retires them", () => {
   const doc = document(), note = comment(doc), before = state([note]);
   assert.match(editReviewComment(before, note.id, "").attentionTasks[0].title, /^Comment · The bound/);
@@ -528,17 +563,18 @@ test("new comments require explicit save and omit reply, resolve and export acti
     const saved = renderToStaticMarkup(createElement(ReviewPanel, { ...props, unsaved: false, tasks: [parent, reply] }));
     assert.doesNotMatch(saved, />Save comment<\/|>Save changes<\//, "reviewing saved comments has no redundant save action");
     assert.match(saved, /aria-label="Go to comment number"[^>]*value="1"[^>]*> \/ 1 open/);
-    assert.match(saved, /Replies to this comment/);
+    assert.match(saved, /Comment and replies[\s\S]*Please clarify\.[\s\S]*A response\./);
     assert.match(saved, /Close comments \(Esc\)/);
     assert.doesNotMatch(saved, /2 open|1 \/ 2 open/);
     const nested = makeReviewCommentReply(reply, "A follow-up.");
     const deep = renderToStaticMarkup(createElement(ReviewPanel, { ...props, unsaved: false, tasks: [parent, reply, nested], selectedId: nested.id, blockComments: [parent] }));
     assert.match(deep, /aria-label="Go to comment number"[^>]*value="1"[^>]*> \/ 1 on block/);
     assert.match(deep, /Resolve the original comment and all replies/);
-    assert.match(deep, /Original comment[\s\S]*Please clarify\.[\s\S]*Parent reply[\s\S]*<textarea[^>]*>A follow-up\./);
+    assert.match(deep, /Original comment[\s\S]*Please clarify\.[\s\S]*A response\.[\s\S]*Reply 2 to #1[\s\S]*A follow-up\./);
+    assert.equal(deep.match(/class="aw-message"/g)?.length,3);
     assert.doesNotMatch(saved, /thread-original/);
     const direct = renderToStaticMarkup(createElement(ReviewPanel, { ...props, unsaved: false, tasks: [parent, reply], selectedId: reply.id }));
-    assert.match(direct, /Original comment[\s\S]*Please clarify\.[\s\S]*<textarea[^>]*>A response\./);
+    assert.match(direct, /Original comment[\s\S]*Please clarify\.[\s\S]*A response\./);
     assert.doesNotMatch(direct, /Parent reply/);
     const revised = { ...document, nodes:[{...document.nodes[0],id:"revised",title:"New heading",paragraphIds:["new"]}], paragraphs:[{...document.paragraphs[0],id:"new",nodeId:"revised",text:"Entirely different wording."}] };
     const fallback = renderToStaticMarkup(createElement(ReviewPanel,{...props,document:revised,unsaved:false}));

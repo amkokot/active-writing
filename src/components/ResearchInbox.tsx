@@ -15,7 +15,7 @@ export function ResearchInbox({ project, name }: { project: string; name?: strin
       const saved=JSON.parse(sessionStorage.getItem(key)??"null");
       sessionStorage.removeItem(key);
       if(saved?.project===project&&!location.hash){
-        setActive(true);
+        if(!saved.git)setActive(true);
         setGit(saved.git===true);
         panel.current?.showModal();
       }
@@ -123,6 +123,12 @@ export function ResearchInbox({ project, name }: { project: string; name?: strin
   }, []);
   return (
     <>
+      {name&&<button type="button" className="research-inbox-trigger aw-git-trigger"
+        aria-label="Open project Git" aria-haspopup="dialog" aria-keyshortcuts="Alt+G"
+        title="Git · Pull, review and push · Alt+G"
+        onClick={()=>{setGit(true);panel.current?.showModal()}}>
+        <GitBranch size={16} aria-hidden="true"/>
+      </button>}
       <a
         aria-keyshortcuts="Alt+I" className="research-inbox-trigger"
         href="/ResearchInbox.html?awEditor=1"
