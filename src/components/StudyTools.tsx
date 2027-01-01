@@ -24,7 +24,7 @@ export function StudyTools({which,context,read,close,jump,notice,load}:Props){
   // Plain TeX can retain an earlier block's focus after saving or opening the palette.
   // Only offer a lock when the caret actually intersects the saved wording.
   const p=useMemo(()=>{
-    if(!context.raw||which!=="history")return doc.paragraphs.find(p=>p.id===(context.paragraph??place.id)&&(!place.file||(p.file??doc.project.mainFile)===place.file));
+    if(!context.raw||(which!=="history"&&which!=="links"))return doc.paragraphs.find(p=>p.id===(context.paragraph??place.id)&&(!place.file||(p.file??doc.project.mainFile)===place.file));
     if(context.raw.dataset.folded)return undefined;
     const hits=doc.paragraphs.filter(p=>{
       if((p.file??doc.project.mainFile)!==context.file||!p.text.trim())return false;
@@ -65,9 +65,14 @@ export function StudyTools({which,context,read,close,jump,notice,load}:Props){
       if(!signal.aborted)list(inspectTex(pages,doc));
     });
     if(which==="links")list(trace(doc,p?.id??""));
-    if(which==="notation")list(notation(doc,filter));
+
     return()=>request.abort();
   },[]);
+  useEffect(()=>{
+    if(which!=="notation")return;
+    const timer=setTimeout(()=>{more(25);list(notation(doc,filter))},120);
+    return()=>clearTimeout(timer);
+  },[which,doc,filter]);
   const changes=useMemo(()=>records?.baseline&&which==="read"?since(records.baseline,doc):[],[records,which,doc]);
   const save=(edit:(r:RecordData)=>RecordData)=>void perform(async()=>{
     if(read().doc.revision!==doc.revision)throw Error("The source changed. Reopen this panel.");
@@ -134,14 +139,18 @@ export function StudyTools({which,context,read,close,jump,notice,load}:Props){
       {files.slice(0,limit).map(f=><button key={f} onClick={()=>go(f)}>{f}</button>)}
       {!files.length&&<small>No matching files.</small>}
     </>}
-    {which==="links"&&<small>{section?.title} · Direct references in the current result or section and linked proofs. These are possible dependencies.</small>}
+    {which==="links"&&<small>{section?.title} · Direct references and one further step through cited results and proofs. These links suggest possible dependencies.</small>}
     {which==="audit"&&<small>Checks direct commands in included files. Custom macros and external bibliography entries may need a manual check.</small>}
     {["links","audit","notation"].includes(which)&&<>
-      {!pending&&!rows.length&&!message&&<small>No matches found.</small>}
+      {which==="notation"&&<small>Search the manuscript by symbol or LaTeX. Spaces are ignored. {rows.length>0&&`${rows.length} matching passage${rows.length===1?"":"s"}`}</small>}
+      {!pending&&!rows.length&&!message&&(which!=="notation"||filter.trim())&&<small>No matches found.</small>}
       {rows.slice(0,limit).map((r,i)=><button key={i} onClick={()=>r.id?locate(r.id):r.file&&go(r.file,r.line)}>
-        <small>{r.title} · {r.note??r.file}{r.line?" · "+r.line:""}</small>{r.body.slice(0,360)}</button>)}
+        <small>{r.title} · {r.note??r.file}{r.line?" · "+r.line:""}</small>{r.match?<span>
+          {r.match[0]>125?"…":""}{r.body.slice(Math.max(0,r.match[0]-125),r.match[0])}<mark>{r.body.slice(...r.match)}</mark>{r.body.slice(r.match[1],r.match[1]+180)}{r.body.length>r.match[1]+180?"…":""}
+        </span>:r.body.slice(0,360)}</button>)}
     </>}
     {which==="places"&&records&&<>
+      <small>Alt+B marks a temporary place. Alt+J switches between it and your current spot.</small>
       <form onSubmit={e=>{e.preventDefault();if(!filter.trim())return;
         if(records.places.length>=32){report("Remove a bookmark before adding another.");return}
         save(r=>({...r,places:[{...place,name:filter.trim()},...r.places]}));type("");

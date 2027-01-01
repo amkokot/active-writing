@@ -3,7 +3,8 @@ import {SyntaxEnabled,colorize} from "./useLatexSyntax";
 
 // The native editor owns wrapping, selection and undo. Ask it for the first
 // and last visible offsets instead of laying out another copy of the file.
-export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:string,folds?:{end:number;delta:number}[]) {
+export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:string,folds?:{end:number;delta:number}[],mark?:{start:number;end:number}) {
+  const comment=useRef(mark);
   const adjustments=useRef(folds);
   const enabled=useContext(SyntaxEnabled);
   const notify=useRef<(()=>void)|undefined>(undefined);
@@ -40,7 +41,7 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
       // layers. Avoid native hit tests, tokenization and gutter measurements.
       if(!dirty&&!needsText&&!layer.hidden&&firstRow===row){
         copy.style.transform="translateY("+y+"px)";
-        if(cursors.length)carets.style.transform="translateY("+(y-paintY)+"px)";
+        if(cursors.length||comment.current)carets.style.transform="translateY("+(y-paintY)+"px)";
         numbers.style.transform="translateY("+(y-paintY)+"px)";
         return;
       }
@@ -79,6 +80,7 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
       if(dirty||offset!==start||slice!==previous){
         clear?.();clear=undefined;
         previous=slice;offset=start;dirty=false;
+        copy.dataset.start=String(start);
         copy.textContent=slice+"\u200b";
         if(syntax){
           const context=text.slice(Math.max(0,start-4096),start);
@@ -94,15 +96,16 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
       anchor=start;
       const range=document.createRange(),base=layer.getBoundingClientRect().top;
       if(carets.childElementCount)carets.replaceChildren();
-      if(cursors.length){
+      if(cursors.length||comment.current){
         carets.style.transform="none";
-        for(const c of cursors){
+        for(const c of comment.current?[...cursors,comment.current]:cursors){
           if(c.end<start||c.start>Math.min(end,start+slice.length))continue;
           const a=Math.max(0,c.start-start),b=Math.min(slice.length,c.end-start);
           range.setStart(copy.firstChild!,a);range.setEnd(copy.firstChild!,Math.max(a+1,b));
           for(const r of range.getClientRects()){
             const mark=document.createElement("i");
             Object.assign(mark.style,{top:(r.top-base)/scale+"px",left:(r.left-rect.left)/scale+"px",width:(b>a?r.width/scale:2)+"px",height:r.height/scale+"px",opacity:b>a?".36":"1"});
+            if(c===comment.current)mark.className="aw-source-comment";
             carets.append(mark);
           }
         }
@@ -170,5 +173,5 @@ export function usePlainViewport(ref:RefObject<HTMLTextAreaElement|null>,value:s
       hide();layer.remove();gutter.remove();
     };
   },[ref,enabled]);
-  useLayoutEffect(()=>{latest.current=value;adjustments.current=folds;notify.current?.();},[value,folds]);
+  useLayoutEffect(()=>{latest.current=value;adjustments.current=folds;comment.current=mark;notify.current?.();},[value,folds,mark]);
 }

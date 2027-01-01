@@ -47,7 +47,7 @@ export interface PreviewProps {
   onSyncToSource?: (paragraphId: string) => void;
   onReference?: (request: ReferenceRequest) => void;
   onNavigateNode?: (nodeId: string) => void;
-  onPdfSourcePosition?: (page: number, x: number, y: number) => void;
+  onPdfSourcePosition?: (page: number, x: number, y: number, run?:import("../pdfProseJump").PdfRun) => void;
 }
 
 export function Preview(props: PreviewProps) {
@@ -56,7 +56,7 @@ export function Preview(props: PreviewProps) {
   const onSyncToSource=useStableEvent((id:string)=>props.onSyncToSource?.(id));
   const onReference=useStableEvent((request:ReferenceRequest)=>props.onReference?.(request));
   const onNavigateNode=useStableEvent((id:string)=>props.onNavigateNode?.(id));
-  const onPdfSourcePosition=useStableEvent((page:number,x:number,y:number)=>props.onPdfSourcePosition?.(page,x,y));
+  const onPdfSourcePosition=useStableEvent((page:number,x:number,y:number,run?:import("../pdfProseJump").PdfRun)=>props.onPdfSourcePosition?.(page,x,y,run));
   const deferred=useDeferredValue(props);
   // Navigation and new saved revisions remain immediate. Only background
   // display work for the same editing location yields to the source caret.
@@ -119,7 +119,7 @@ const PreviewContent = memo(function PreviewContent({
   if (contentsCache.current.key !== contentsKey) contentsCache.current = {key: contentsKey, value: nextContents};
   const contents = contentsCache.current.value;
   const referenceLabels = useMemo(() => quickReading ? readingLabelNumbers({ nodes, labels: figureProject?.labels }) : undefined, [quickReading, nodes, figureProject?.labels]);
-  const figureContext = useMemo(() => figureProject ? { projectId: figureProject.project.id, revision: figureProject.revision, files: figureProject.files } : undefined, [figureProject]);
+  const figureContext = useMemo(() => figureProject ? { projectId: figureProject.project.id, revision: figureProject.revision, files: figureProject.files, previewMacros:figureProject.previewMacros } : undefined, [figureProject]);
   const followContents = (id: string) => {
     const heading = contents.find(item => item.id === id); if (!heading) return;
     if (heading.paragraphId) onSyncToSource?.(heading.paragraphId);

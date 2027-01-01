@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { buildGuide, projectTex, linePosition } from "../compileHelp";
 import {
   Bot,
   CheckCircle2,
@@ -17,6 +18,11 @@ import { thinkingLevels } from "../workspaceTools";
 import { LocalModelPicker, localModelForEffort } from "./LocalModelPicker";
 
 interface LatexAssistantProps {
+  projectId:string;
+  files:string[];
+  onFull:()=>void;
+  stale:boolean;
+  onLine:(file:string,line:number)=>void;
   result?: CompileResult;
   focusTitle: string;
   compiling: boolean;
@@ -101,7 +107,28 @@ function DiagnosticCard({ diagnostic }: { diagnostic: LatexDiagnostic }) {
   );
 }
 
+function SourceContext({projectId,file,line,onLine}:Pick<LatexAssistantProps,"projectId"|"onLine">&{file:string;line:number}){
+  const [lines,setLines]=useState<string[]>();
+  const first=Math.max(1,line-2);
+  useEffect(()=>{
+    const request=new AbortController();
+    const query=new URLSearchParams({projectId,sourceFile:file});
+    void fetch("/api/paperfocus/document?"+query,{signal:request.signal}).then(async res=>{
+      if(!res.ok)throw Error();
+      const {source}=await res.json();
+      if(typeof source!=="string"||linePosition(source,line)===undefined)throw Error();
+      if(!request.signal.aborted)setLines(source.split(/\r?\n/,line+1).slice(first-1).map(s=>s.slice(0,320)));
+    }).catch(()=>{if(!request.signal.aborted)setLines([])});
+    return ()=>request.abort();
+  },[projectId,file,line,first]);
+  return <div className="build-source">
+    {lines?.length?<pre>{lines.map((s,i)=><span key={i} className={first+i===line?"reported":""}>{first+i}  {s}</span>)}</pre>:lines?<p>Line unavailable. Check the current file and compile again.</p>:null}
+    <button type="button" disabled={lines?.length===0} onClick={()=>onLine(file,line)}>Open {file} · line {line}</button>
+  </div>;
+}
+
 export function LatexAssistant({
+  projectId,files,onFull,stale,onLine,
   result,
   focusTitle,
   compiling,
@@ -121,7 +148,10 @@ export function LatexAssistant({
   const [localModel, setLocalModel] = useState<string>();
   const [error, setError] = useState<string>();
   const diagnostics = result?.diagnostics ?? [];
-  const errors = diagnostics.filter((item) => item.severity === "error").length;
+  const guide=useMemo(()=>result?buildGuide(result):undefined,[result]);
+  const first=guide?.first;
+  const file=projectTex(first?.file,files);
+  const blocked=guide?.blocked;
   const warnings = diagnostics.filter((item) => item.severity === "warning").length;
   const notices = diagnostics.filter((item) => item.severity === "info");
   const packet = useMemo(() => diagnosticPacket(result, focusTitle), [focusTitle, result]);
@@ -172,16 +202,16 @@ export function LatexAssistant({
         <TriangleAlert size={17} />
         <div>
           <strong>LaTeX diagnostics</strong>
-          <span>Help with this build</span>
+          <span>Check the source and retry</span>
         </div>
         <button aria-label="Close LaTeX diagnostics" onClick={onClose} type="button"><X size={15} /></button>
       </header>
 
       <div className="latex-assistant-scroll">
-        <div className={`diagnostic-summary ${errors ? "has-errors" : ""}`}>
-          {errors ? <CircleAlert size={18} /> : <CheckCircle2 size={18} />}
+        <div className={`diagnostic-summary ${blocked ? "has-errors" : ""}`}>
+          {blocked ? <CircleAlert size={18} /> : <CheckCircle2 size={18} />}
           <div>
-            <strong>{errors ? `${errors} error${errors === 1 ? "" : "s"}` : result&&!result.success?"Compile failed":result?.recovered?"PDF compiled with errors":"No blocking errors"}</strong>
+            <strong>{compiling?"Compiling…":!result?"No build yet":blocked?result.success?"PDF may be incomplete":"No new PDF":warnings?"PDF ready with warnings":"PDF ready"}</strong>
             <span>{warnings} warning{warnings === 1 ? "" : "s"} · {result?.mode ?? "no"} build</span>
           </div>
           <button disabled={compiling} onClick={onRecompile} type="button">
@@ -189,7 +219,23 @@ export function LatexAssistant({
           </button>
         </div>
 
-        {result?.log&&(!result.success||result.recovered)&&<details className="compile-log" open={!errors}><summary>Build log</summary><pre>{result.log}</pre></details>}
+        {stale&&result&&!compiling&&<p className="build-note">The source may have changed. Recheck to update these results.</p>}
+        {first&&guide&&<article className={`latex-diagnostic build-first ${blocked?"is-error":""}`}>
+          <header><div><small>{blocked?"Start here":"First warning"}</small><strong>{guide.help?.[0]}</strong></div></header>
+          <p>{guide.help?.[1]}</p>
+          {file&&first.line?<SourceContext projectId={projectId} file={file} line={first.line} onLine={onLine}/>:
+            <p>{first.file&&<span>{first.file} {first.line?"· line "+first.line:""}</span>}
+            {result?.mode==="focus"?" This build uses a temporary excerpt. Check the full paper for the original location.":first.line?" The compiler couldn’t identify a unique source file.":""}</p>}
+          {first.excerpt&&!file&&<code>{first.excerpt}</code>}
+          {first.message!==guide.help?.[0]&&<code>{first.message}</code>}
+          {result?.mode==="focus"&&<button type="button" disabled={compiling} onClick={onFull}>Check full paper</button>}
+        </article>}
+        {guide&&guide.others.length>0&&<details className="build-more"><summary>Other messages ({guide.others.length})</summary>
+          {blocked&&<p>A single error can trigger several more. Fix the first one and recheck.</p>}
+          {guide.others.map(d=><DiagnosticCard diagnostic={d} key={d.id}/>)}</details>}
+        {notices.length>0&&<details className="build-more"><summary>Build notices ({notices.length})</summary>{notices.map(d=><DiagnosticCard diagnostic={d} key={d.id}/>)}</details>}
+        {result?.log&&<details className="compile-log build-more"><summary>Build log</summary><pre>{result.log}</pre></details>}
+        <details className="build-more"><summary>Get a second opinion</summary>
         <div className="assistant-route-grid" aria-label="Get help">
           {routes.map(({ id, label, icon: Icon, detail }) => (
             <button className={route === id ? "is-active" : ""} key={id} onClick={() => setRoute(id)} type="button">
@@ -231,20 +277,7 @@ export function LatexAssistant({
         {error && <p className="assistant-error">{error}</p>}
         {localAnswer && <pre className="assistant-answer">{localAnswer}</pre>}
 
-        <div className="diagnostic-list">
-          {diagnostics.length ? (
-            <>
-              {diagnostics.filter((item) => item.severity !== "info").map((diagnostic) => <DiagnosticCard diagnostic={diagnostic} key={diagnostic.id} />)}
-              {notices.length > 0 && <details><summary>Build notices ({notices.length})</summary>{notices.map((diagnostic) => <DiagnosticCard diagnostic={diagnostic} key={diagnostic.id} />)}</details>}
-            </>
-          ) : (
-            <div className="diagnostic-empty">
-              <CheckCircle2 size={20} />
-              <strong>No warning or error extracted</strong>
-              <span>The full log is in the preview.</span>
-            </div>
-          )}
-        </div>
+        </details>
       </div>
     </section>
   );

@@ -114,9 +114,9 @@ test("source navigation, full-document reel scrollbar and divider stay in the sh
   const raw = await readFile(new URL("../src/components/PlainSourceEditor.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
   assert.match(app, /effectivePreviewMode === "split" && <PaneDivider/);
-  assert.match(app, /value=\{preambleEditing \? "file"/);
-  assert.match(app, /if \(preambleEditing\) await savePaper\(\);/);
-  assert.match(app, /!preambleEditing && blockWindow && <BlockWindowBar/);
+  assert.match(app, /value=\{state.lens === "themes" \? "themes" : state.turbo.enabled \? "turbo" : manuscriptScope\(state\)/);
+  assert.match(app, /if \(fileEditing\) await savePaper\(\);/);
+  assert.match(app, /!fileEditing && blockWindow && <BlockWindowBar/);
   assert.match(app, /manuscriptReturnPositions.current.get\(`\$\{document.project.id\}:\$\{document.project.mainFile\}`\)/);
   assert.match(app, /viewportOffset: saved.viewportOffset/);
   assert.match(manuscript, /if \(position\) rememberViewport\(position\);[\s\S]*positionReader.current = undefined/);

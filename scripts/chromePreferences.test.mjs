@@ -131,19 +131,19 @@ test("highlight action bars wait for pointer release without erasing the selecti
   assert.doesNotMatch(finish, /clearCrossSelection|removeAllRanges|onSelection\(undefined\)/);
 });
 
-test("fresh manuscript defaults are split rendered text and implicit blocks, with guarded linked-root navigation", async () => {
+test("fresh manuscripts open continuous source with guarded linked-root navigation", async () => {
   const [app, state] = await Promise.all(["src/App.tsx", "src/state.ts"].map(file => readFile(file, "utf8")));
   assert.match(state, /sourcePresentation: "plain"/);
   assert.match(state, /previewMode: "split"/);
-  assert.match(app, /const \[preambleEditing,\s*setPreambleEditing\]\s*=\s*useState\(false\)/);
+  assert.match(app, /const fileEditing=state.lens==="paper"/);
   assert.match(app, /const \[previewFormat, setPreviewFormat\] = useState<"pdf" \| "reading">\("reading"\)/);
   assert.match(app, /value=\{previewFormat\}/);
-  assert.match(app, /automaticLinkedManuscript\(initialWindowRequest, document, latestState.current, preambleEditing\)/);
+  assert.match(app, /automaticLinkedManuscript\(initialWindowRequest, document, latestState.current, sourceBusy.current\)/);
   assert.match(app, /linkedSourceAutoAttempt.current = true;\s*void openLinkedSource\(\)/);
   assert.match(app, /const next = await switchManuscript\(request.rootFile\)/);
   assert.match(app, /setPreviewFormat\(request.format\)/);
   assert.match(app, /if \(diskNavigationSaved\) setBrowserRecoveryError\(saveBrowserRecovery/);
-  assert.match(app, /const kept = await prepareNavigation\(\)[\s\S]*activateDocument\(result.document, true, true, true\)/);
+  assert.match(app, /const kept = await prepareNavigation\(\)[\s\S]*activateDocument\(result.document, true, true, !automatic\)/);
 });
 
 test("opening manuscripts restores their own PDFs and automatically builds missing views once", async () => {
@@ -248,13 +248,13 @@ test("project controls offer a blank project, all assets, folder imports and edi
   assert.match(app, /if\(await openPlainSource\(file,true\)\)setRepositoryOpen\(false\)/);
 });
 
-test("default source is unformatted, keeps block features and puts explicit boxes only in Advanced",async()=>{
+test("one default source editor retains focused passage tools without an editor switch",async()=>{
   const [app,state,manuscript,css,plain]=await Promise.all(["src/App.tsx","src/state.ts","src/components/Manuscript.tsx","src/styles.css","src/components/PlainSourceEditor.tsx"].map(file=>readFile(file,"utf8")));
   assert.match(state,/sourcePresentation:\s*"plain"/);
-  assert.match(app,/<summary>Advanced<\/summary>[\s\S]*aria-label="Explicit source blocks"/);
-  assert.equal((app.match(/aria-label="Explicit source blocks"/g)??[]).length,1);
-  assert.match(app,/preambleEditing && document/);
-  assert.match(manuscript,/explicitBlocks \? <Heading/);
+  assert.doesNotMatch(app,/Explicit source blocks|plain-tex-toggle|togglePlainSource|Full-file source/);
+  assert.match(app,/fileEditing && document \? \(\s*<PlainSourceEditor/);
+  assert.match(app,/comment=\{activeCommentHighlight\}/);
+  assert.match(manuscript,/explicitBlocks && node.id !== "document" \? <Heading/);
   assert.match(manuscript,/<SourceCommand nodeId=\{node.id\} command=\{node.sourceOpening\}/);assert.match(manuscript,/<SourceCommand nodeId=\{node.id\} closing command=\{node.sourceClosing\}/);
   const command=await readFile("src/components/SourceCommand.tsx","utf8");
   assert.match(command,/value=\{value\}/);assert.match(command,/onBlur=\{\(\) => \{ void save\(\)/);
@@ -376,9 +376,10 @@ test("top bar and sidebar choices persist independently of manuscript storage", 
   }
 });
 
-test("temporary top-bar hiding never changes the next startup default", () => {
-  assert.equal(loadChromePreferences({ getItem: () => '{"autoHideTopbar":true}' }).autoHideTopbar, false);
-  assert.equal(loadChromePreferences({ getItem: () => '{"autoHideTopbar":false,"hideTopbarByDefault":true}' }).autoHideTopbar, true);
+test("top-bar pin survives startup and takes precedence over the old startup setting", () => {
+  assert.equal(loadChromePreferences({ getItem: () => '{"autoHideTopbar":true}' }).autoHideTopbar, true);
+  assert.equal(loadChromePreferences({ getItem: () => '{"autoHideTopbar":false,"hideTopbarByDefault":true}' }).autoHideTopbar, false);
+  assert.equal(loadChromePreferences({ getItem: () => '{"hideTopbarByDefault":true}' }).autoHideTopbar, true);
   assert.equal(loadChromePreferences({ getItem: () => '{"hideTopbarByDefault":"true"}' }).autoHideTopbar, false);
 });
 
@@ -404,7 +405,7 @@ test("project opens use split PDF and refresh phase hydration does not force Not
   assert.match(app, /setPreviewFormat\(openManuscript \? "pdf"/);
   assert.match(app, /activateDocument\(next, next.project.id === document\?\.project.id, true\)/);
   assert.match(app, /className="reference-toolbar-button source-preview-button"/);
-  assert.match(app, /Hide top bar by default/);
+  assert.match(app, /Auto-hide top bar/);
 });
 
 test("themes migrate safely and PDF dark display is independent and opt-in", () => {
@@ -424,6 +425,23 @@ function appearanceWindow(localStorage = new Map(), jar) {
   });
   return Object.assign(new EventTarget(), { document, cookieStore: new EventTarget(), localStorage: storage(localStorage), sessionStorage: storage(new Map()) });
 }
+test("top bar stays pinned or collapsed across project windows and reopened sessions", () => {
+  const jar={writes:0};
+  const a=appearanceWindow(new Map(),jar),b=appearanceWindow(new Map(),jar);
+  const first=createChromePreferencesStore(a),second=createChromePreferencesStore(b);
+  const stopFirst=first.subscribe(()=>{});
+  const stop=second.subscribe(()=>{});
+  first.update(p=>({...p,autoHideTopbar:true}));
+  b.cookieStore.dispatchEvent(new Event("change"));
+  assert.equal(second.getSnapshot().autoHideTopbar,true);
+  assert.equal(createChromePreferencesStore(b).getSnapshot().autoHideTopbar,true);
+  second.update(p=>({...p,autoHideTopbar:false}));
+  a.dispatchEvent(new Event("focus"));
+  assert.equal(first.getSnapshot().autoHideTopbar,false);
+  assert.equal(createChromePreferencesStore(a).getSnapshot().autoHideTopbar,false);
+  stopFirst();
+  stop();
+});
 test("appearance follows other project ports, nested refreshes and stale tabs without echoing changes", () => {
   const jar = {writes:0};
   const a = appearanceWindow(new Map(), jar), b = appearanceWindow(new Map(), jar);

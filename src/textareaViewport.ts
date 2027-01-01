@@ -12,6 +12,35 @@ export function textareaLineTops(input: HTMLTextAreaElement) {
   finally { mirror.remove(); }
 }
 
+/** For a distant jump, ask the native layout where each visible row starts.
+ * The old hard-line estimate drifts by hundreds of rows on wrapped papers.
+ * This runs only on navigation, never on input or scroll. */
+export function sourceJumpTop(input: HTMLTextAreaElement,position:number){
+  if(position<24000||typeof document.caretPositionFromPoint!=="function"||!input.clientHeight)
+    return textareaCaretTop(input,position);
+  const rect=input.getBoundingClientRect(),style=getComputedStyle(input);
+  const step=parseFloat(style.lineHeight),pad=parseFloat(style.paddingTop);
+  const scale=rect.width/input.offsetWidth;
+  const x=rect.left+(parseFloat(style.paddingLeft)+0.25)*scale;
+  const top=input.scrollTop;
+  // Sample the middle row, including when the very last page is visible.
+  const offset=Math.floor(input.clientHeight/(2*step))*step;
+  let lo=0,hi=Math.ceil(input.scrollHeight/step),found=false;
+  try{
+    while(lo<hi){
+      const mid=Math.ceil((lo+hi)/2);
+      input.scrollTop=mid*step+pad-offset;
+      const y=rect.top+(mid*step+pad-input.scrollTop+step/2)*scale;
+      const hit=y<rect.bottom?document.caretPositionFromPoint(x,y):null;
+      if(y>=rect.bottom){hi=mid-1;continue}
+      if(hit?.offsetNode!==input)break;
+      if(hit.offset<=position)lo=mid;else hi=mid-1;
+    }
+    found=lo===hi;
+  }finally{input.scrollTop=top}
+  return found?lo*step+pad:textareaCaretTop(input,position);
+}
+
 export function textareaCaretTop(input: HTMLTextAreaElement, position: number) {
   const style = getComputedStyle(input), prefix = input.value.slice(0, Math.max(0, Math.min(input.value.length, position)));
   const lineHeight = parseFloat(style.lineHeight) || 20;

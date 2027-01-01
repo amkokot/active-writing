@@ -25,6 +25,7 @@ export function revealSourceLine(top:number,line:number,height:number){
 }
 
 export interface SourceJumpTarget {
+  diagnosticLine?:number;
   fromPdf?: boolean;
   nodeId: string;
   paragraphId?: string;

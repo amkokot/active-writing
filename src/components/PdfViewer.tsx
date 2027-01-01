@@ -1,4 +1,4 @@
-import {PdfReferenceContext} from "../pdfReference";
+import {PdfOwnerContext,PdfReferenceContext} from "../pdfReference";
 import { memo, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Columns2, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, LoaderCircle, Search, ZoomIn, ZoomOut } from "lucide-react";
@@ -66,7 +66,7 @@ interface PdfViewerProps {
   renderControls?: (controls?: ReactNode) => ReactNode;
   visiblePages?: number[];
   jumpTarget?: PreviewLocation;
-  onSourcePosition?: (page: number, x: number, y: number) => void;
+  onSourcePosition?: (page: number, x: number, y: number, run?:import("../pdfProseJump").PdfRun) => void;
   sectionParts?: SectionPdfPart[];
   loadRevision?: string;
 }
@@ -88,10 +88,16 @@ function PdfViewerView({ sharedPdf, comparisonWarning, comparisonTitle, continuo
     if(!openReference||!document)return;
     return ()=>{referenceRequest.current++;openReference(current=>current?.pdf===document?undefined:current)};
   },[openReference,document]);
+  const publish=useContext(PdfOwnerContext);
   const liveDocument = useRef<PDFDocumentProxy | null>(sharedPdf??null);
   const sectionPool = useRef<{ pool: SectionPdfPool; worker: PDFWorker; owner: string | null } | undefined>(undefined);
   const sectionEpoch = useRef(0);
   useEffect(() => () => { const saved = sectionPool.current; sectionPool.current = undefined; if (saved) void saved.pool.destroy().finally(() => saved.worker.destroy()); }, []);
+  useEffect(()=>{
+    if(!publish||!document||liveDocument.current!==document||sharedPdf)return;
+    publish({pdf:document,url});
+    return ()=>publish(current=>current?.pdf===document?undefined:current);
+  },[publish,document,url,sharedPdf]);
   const [pageNumber, setPageNumber] = useState(sharedPdf?initialPage:1);
   const [fitScale, setFitScale] = useState(0.55);
   const [readerZoom, setReaderZoom] = useStoredPaneZoom(sharedPdf?"pdf-reference":"pdf-reader");

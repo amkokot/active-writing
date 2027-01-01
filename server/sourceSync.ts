@@ -37,14 +37,32 @@ export function sourcePath(file: string) {
 }
 
 export function compiledSourceRanges(parsed: ParsedProject, shadow?: string): CompiledSourceRange[] {
+  // Spans can be nested or out of file order. Index each file once.
+  const indexes=new Map<string,number[]>();
+  function line(file:string,offset:number){
+    let breaks=indexes.get(file);
+    if(!breaks){
+      const source=shadow??parsed.sources[file];
+      breaks=[];
+      for(let i=source.indexOf("\n");i>=0;i=source.indexOf("\n",i+1))breaks.push(i);
+      indexes.set(file,breaks);
+    }
+    let lo=0,hi=breaks.length;
+    while(lo<hi){
+      const mid=(lo+hi)>>>1;
+      if(breaks[mid]<offset)lo=mid+1;else hi=mid;
+    }
+    return lo+1;
+  }
   if (!shadow) return parsed.spans.filter(span => span.text).map(span => ({ paragraphId: span.id, file: span.file,
-    startLine: sourceLine(parsed.sources[span.file], span.start), endLine: sourceLine(parsed.sources[span.file], span.end), text: span.text }));
+    startLine: line(span.file, span.start), endLine: line(span.file, span.end), text: span.text }));
   const markers = [...shadow.matchAll(/^% aw-sync:([^\s]+)\r?$/gm)];
+  const paragraphs=new Map(parsed.paragraphs.map(p=>[p.id,p]));
   return markers.map((marker, index) => {
-    const paragraph = parsed.paragraphs.find(p => p.id === marker[1]);
-    const startLine = sourceLine(shadow, marker.index!) + 1;
+    const paragraph = paragraphs.get(marker[1]);
+    const startLine = line("", marker.index!) + 1;
     return { paragraphId: marker[1], file: paragraph?.file ?? ".paperfocus-focus", startLine, text: paragraph?.text,
-      endLine: Math.min(startLine + (paragraph?.text.split(/\r?\n/).length ?? 1) - 1, sourceLine(shadow, markers[index + 1]?.index ?? shadow.length) - 1) };
+      endLine: Math.min(startLine + (paragraph?.text.split(/\r?\n/).length ?? 1) - 1, line("", markers[index + 1]?.index ?? shadow.length) - 1) };
   });
 }
 

@@ -1,6 +1,7 @@
+import {HighlightTools} from "./HighlightTools";
 import { useBlockSyntax } from "../useLatexSyntax";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { BookmarkPlus, CircleHelp, Focus, Link2, MessageSquareText, Scan, Sparkles, WandSparkles,Notebook,Pin } from "lucide-react";
+import { MessageSquareText, BookmarkPlus, CircleHelp, Focus, Link2, Scan, WandSparkles } from "lucide-react";
 import { referenceTokens, sourceReferenceSummary, expandSourceReference } from "../references";
 import { deleteSourceText, editableCaret, editableText, editableRangeAt, restoreEditableCaret, splitEditCaret } from "../editableText";
 import { chunkAtOffset, hasTrailingLineBreak, joinChunkAtStart, removeEmptyChunk, sourceChunks } from "../sourceChunks";
@@ -65,10 +66,7 @@ interface ManuscriptProps {
   onUndoParagraphJoin?: (paragraphId: string) => void;
   onParagraphFocus: (paragraphId: string, nodeId: string) => void;
   onSelection: (selection?: PendingSelection) => void;
-  onBeginRewrite: () => void;
   onOpenRewrite: (id: string) => void;
-  onCreateTheme: () => void;
-  onExplore: () => void;
   onComment: () => void;
   onReviewLater: () => void;
   onChunkAction: (action: ChunkAction, selection: PendingSelection) => void;
@@ -544,10 +542,7 @@ export function Manuscript({
   onUndoParagraphJoin,
   onParagraphFocus,
   onSelection,
-  onBeginRewrite,
   onOpenRewrite,
-  onCreateTheme,
-  onExplore,
   onComment,
   onReviewLater,
   onChunkAction,
@@ -720,7 +715,7 @@ export function Manuscript({
     const frame=scrollRef.current?.getBoundingClientRect();
     const pane={left:Math.max(0,frame?.left ?? 0),right:Math.min(window.innerWidth,frame?.right ?? window.innerWidth),top:Math.max(0,frame?.top ?? 0),bottom:Math.min(window.innerHeight,frame?.bottom ?? window.innerHeight)};
     const toolbar=editor.parentElement?.querySelector<HTMLElement>(".selected-block-actions");
-    const position=highlightActionsPosition(rect,pane,toolbar?.offsetWidth || 220,toolbar?.offsetHeight || 28);
+    const position=highlightActionsPosition(rect,pane,toolbar?.offsetWidth || 158,toolbar?.offsetHeight || 28);
     const picked: PendingSelection = {
       ...first, text: spans.map(span => span.text).join("\n\n"),
       ...(spans.length > 1 ? { spans } : {}),
@@ -965,16 +960,9 @@ export function Manuscript({
       </div>
         {pendingSelection && !selectionDragging && (
           <div className="selection-actions selected-block-actions" role="group" aria-label="Highlight actions" style={{ left: pendingSelection.x, top: pendingSelection.y, maxWidth: scrollRef.current ? Math.max(24,scrollRef.current.clientWidth-16) : undefined }} onMouseDown={event => event.preventDefault()}>
-            {pendingSelection.spans && <small title="Actions and copy use the exact highlighted text. Click one block to resume typing.">{pendingSelection.spans.length} blocks</small>}
-            <button title="Show highlighted text in preview" aria-label="Show highlighted text in preview" onClick={() => onSyncToPreview?.(pendingSelection.paragraphId)}><Scan size={12} /></button>
-            <button title="Focus highlighted blocks" aria-label="Focus highlighted blocks" onClick={() => onChunkAction("focus", pendingSelection)}><Focus size={12} /></button>
-            <button title="Ask about highlighted blocks" aria-label="Ask about highlighted blocks" onClick={() => onChunkAction("ask", pendingSelection)}><CircleHelp size={12} /></button>
-            <button title="Rephrase highlighted blocks" aria-label="Rephrase highlighted blocks" disabled={readOnly} onClick={onBeginRewrite}><WandSparkles size={12} /></button>
-            {!turbo && <button title="Find related passages" aria-label="Find related passages" onClick={onCreateTheme}><Sparkles size={12} /></button>}
-            <button title="Open highlighted blocks in the notebook" aria-label="Open highlighted blocks in the notebook" onClick={onExplore}><Notebook size={12} /></button>
-            <button title="Pin to math shelf · Ctrl+Shift+Y" aria-label="Pin to math shelf" onClick={()=>window.dispatchEvent(new CustomEvent("aw-pin",{detail:{pin:{text:pendingSelection.text,title:"Passage",id:pendingSelection.paragraphId}}}))}><Pin size={12}/></button>
-            <button title="Comment on highlighted blocks · Ctrl+M" aria-label="Comment on highlighted blocks" onClick={onComment}><MessageSquareText size={12} /></button>
-            <button aria-label="Return to highlighted blocks later" aria-pressed={(pendingSelection.spans ?? [pendingSelection]).every(span => !!isQueued?.(span))} title="Toggle highlighted blocks in the queue · notes stay open" onClick={onReviewLater}><BookmarkPlus size={12} /></button>
+            <HighlightTools comment={onComment} selection={()=>pendingSelection.text} origin={()=>({id:pendingSelection.paragraphId})}>
+            <button aria-keyshortcuts="Alt+6" data-hint="Show in preview · Alt+6" aria-label="Show highlighted text in preview" onClick={() => onSyncToPreview?.(pendingSelection.paragraphId)}><Scan size={12} /></button>
+            </HighlightTools>
           </div>
         )}
     </div>

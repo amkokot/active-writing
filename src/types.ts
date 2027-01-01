@@ -80,6 +80,7 @@ export interface ManuscriptVersion {
 }
 
 export interface ProjectDocument {
+  previewMacros?: Record<string,string>;
   mainDigest?: string;
   project: PaperProject;
   files: string[];

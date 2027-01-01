@@ -6,7 +6,35 @@ import os from "node:os";
 import path from "node:path";
 import { missingPdfDestinations, unavailablePdfDestination } from "../src/pdfLinks.ts";
 import type { ParsedProject } from "./projects.ts";
+import {buildGuide,projectTex,linePosition} from "../src/compileHelp.ts";
+import type {CompileResult} from "../src/types.ts";
 import { focusedCacheDiagnostics, parseLatexDiagnostics } from "./latexPlugin.ts";
+
+test("compile diagnostics reconstruct missing files and suppress fatal trailers",()=>{
+  const file="C:/"+ "a".repeat(42)+"/section.tex";
+  const error=file+":3: Package pdftex.def Error: File 'image.pdf' not found.";
+  const log=error.slice(0,79)+"\n"+error.slice(79)+"\nl.3 \\includegraphics{image.pdf}\n"+file+":3: ==> Fatal error occurred";
+  const diagnostics=parseLatexDiagnostics(log);
+  const guide=buildGuide({log,success:false,diagnostics} as CompileResult);
+  assert.equal(guide.help?.[0],"Missing file · image.pdf");
+  assert.equal(guide.first?.excerpt,"\\includegraphics{image.pdf}");
+  assert.equal(guide.others.length,0);
+  assert.equal(projectTex(file,["section.tex","extra.tex"]),"section.tex");
+  assert.equal(projectTex("x/parts/a.tex",["parts/a.tex","a.tex"]),undefined);
+  assert.equal(projectTex("hidden.tex",["paper.tex"]),undefined);
+  assert.equal(linePosition("a\r\nb\r\nc",3),6);
+  assert.equal(linePosition("a\nb",3),undefined);
+});
+
+test("compile diagnostics prioritize the unknown command over warnings and later errors",()=>{
+  const log="LaTeX Warning: Label undefined\n./intro.tex:6: Undefined control sequence.\nl.6 lost \\badmacro\n./intro.tex:7: Missing $ inserted.";
+  const diagnostics=parseLatexDiagnostics(log);
+  const guide=buildGuide({log:"shortened log",success:true,recovered:true,diagnostics} as CompileResult);
+  assert.equal(guide.blocked,true);
+  assert.equal(guide.help?.[0],"Unknown command \\badmacro");
+  assert.equal(guide.others.length,2);
+  assert.equal(buildGuide({log:"spawn latexmk ENOENT",success:false} as CompileResult).help?.[0],"Compiler unavailable");
+});
 
 test("only an unchanged duplicate-free full cache explains focused label repeats as notices", () => {
   const raw = parseLatexDiagnostics("LaTeX Warning: Label `claim' multiply defined.\nLaTeX Warning: There were multiply-defined labels.\nLaTeX Warning: Reference 'missing' undefined on input line 23.");

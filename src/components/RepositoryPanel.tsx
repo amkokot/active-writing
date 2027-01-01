@@ -15,6 +15,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
 }
 
 interface Props {
+  editorActivity?: string;
   document?: ProjectDocument;
   pendingEdits: number;
   initialAction?: "pull" | "push";
@@ -29,19 +30,27 @@ interface Props {
 
 const emptyDocument: ProjectDocument = { project: { id: "", name: "", folder: "", mainFile: "", createdAt: "" }, files: [], rootFiles: [], nodes: [], paragraphs: [], revision: "" };
 
-export function RepositoryPanel({ document: selectedDocument, pendingEdits, initialAction, onSave, onBeforeNavigate, onOpenFile, onSavedDrafts, onActivate, onCompiled, onClose }: Props) {
+type WorkspaceLink = {projectId:string;name:string;mainFile:string;folder:string;kind?:string};
+// Only retain chooser metadata for this page. Always request fresh lists on open.
+let lastProjects: PaperProject[] = [];
+let lastLinks: WorkspaceLink[] = [];
+
+export function RepositoryPanel({ document: selectedDocument, editorActivity, pendingEdits, initialAction, onSave, onBeforeNavigate, onOpenFile, onSavedDrafts, onActivate, onCompiled, onClose }: Props) {
   const document = selectedDocument ?? emptyDocument;
   const [tab, setTab] = useState<"project" | "add" | "publish">(selectedDocument ? "project" : "add");
-  const [projects, setProjects] = useState<PaperProject[]>([]);
+  const [projects, setProjects] = useState(lastProjects);
   const [projectsLoading,setProjectsLoading]=useState(true);
-  const [linkedHomes,setLinkedHomes]=useState<Array<{projectId:string;name:string;mainFile:string;folder:string;kind?:string}>>([]);
+  const [linkedHomes,setLinkedHomes]=useState(lastLinks);
+  useEffect(() => { lastProjects = projects; }, [projects]);
+  useEffect(() => { lastLinks = linkedHomes; }, [linkedHomes]);
   const [paperQuery, setPaperQuery] = useState("");
   const [storedStatus, setStoredStatus] = useState<RepoStatus>();
   const [statusProjectId, setStatusProjectId] = useState<string>();
   const status = statusProjectId === document.project.id ? storedStatus : undefined;
   const setStatus = (next: RepoStatus | undefined) => { setStoredStatus(next); setStatusProjectId(document.project.id); };
   const [account, setAccount] = useState<RepositoryAccount>();
-  const [busy, setBusy] = useState<string>();
+  const [operation, setBusy] = useState<string>();
+  const busy = operation || editorActivity;
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [url, setUrl] = useState("");
@@ -64,7 +73,7 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !operation) {
         event.preventDefault(); onClose();
         window.document.querySelector<HTMLButtonElement>(".paper-files-button")?.focus();
       }
@@ -78,7 +87,7 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
     };
     window.document.addEventListener("keydown", onKey);
     return () => window.document.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  }, [operation, onClose]);
 
   async function refresh() {
     setDiff(undefined);
@@ -123,6 +132,7 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
   }, [login?.id, login?.status]);
 
   async function perform(label: string, action: () => Promise<void>) {
+    if (busy) return;
     setBusy(label); setError(undefined); setNotice(undefined);
     try { await action(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
@@ -182,8 +192,8 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
     <div className="repository-overlay">
       <section className="repository-panel" ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="repository-heading">
         <header className="repository-header">
-          <div><FolderGit2 size={21} /><span><strong id="repository-heading">Paper & files</strong><small>Create or open a paper. Browse its files here.</small></span></div>
-          <button className="icon-button" aria-label="Close Paper & files" disabled={Boolean(busy)} onClick={onClose}><X size={18} /></button>
+          <div><FolderGit2 size={21} /><span><strong id="repository-heading">Paper & files</strong><small role="status">{editorActivity ? `${editorActivity}… You can search now and switch when it finishes.` : "Create or open a paper. Browse its files here."}</small></span></div>
+          <button className="icon-button" aria-label="Close Paper & files" disabled={Boolean(operation)} onClick={onClose}><X size={18} /></button>
         </header>
         <div className="repository-layout">
           <aside className="repository-sidebar">
@@ -191,7 +201,7 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
             <span className="repository-caption" title="Recently active first, including file edits outside Aw">1 · Choose a paper</span>
             <input className="paper-search" aria-label="Find a paper" placeholder="Find a paper…" autoFocus value={paperQuery} onChange={event => setPaperQuery(event.target.value)} />
             <button disabled={Boolean(busy)} className={tab === "add" ? "is-active" : ""} onClick={() => setTab("add")}><Plus size={15} /><span>New / open project</span></button>
-            {projectsLoading&&<small role="status">Loading projects…</small>}
+            {projectsLoading&&!projects.length&&!linkedHomes.length&&<small role="status">Loading projects…</small>}
             {linkedHomes.filter(project=>`${project.name} ${project.folder}`.toLowerCase().includes(paperQuery.trim().toLowerCase())).map(project=><button key={'reading-'+project.projectId} disabled={Boolean(busy)} title="Open this project workspace" onClick={()=>void perform('Opening project…',async()=>{
               if(selectedDocument)await onBeforeNavigate();
               const opened=await request<{url:string}>("/linked-workspaces",{projectId:project.projectId});
@@ -306,7 +316,7 @@ export function RepositoryPanel({ document: selectedDocument, pendingEdits, init
               {!account?.authenticated && <p className="repository-hint">Sign in using the GitHub account control on the left first.</p>}
             </>}
 
-            {busy && <div className="repository-progress" role="status"><LoaderCircle className="spin" size={16} /> {busy}</div>}
+            {operation && <div className="repository-progress" role="status"><LoaderCircle className="spin" size={16} /> {operation}</div>}
             {error && <div className="repository-error" role="alert">{error}</div>}
             {notice && <div className="repository-notice" role="status"><CheckCircle2 size={16} /> {notice}</div>}
           </main>

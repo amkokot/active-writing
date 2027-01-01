@@ -1,6 +1,6 @@
 export const pdfPageGap=18;
 /** Rendering in one pane must yield to gestures in either pane. */
-export function bindPdfScrollWork(target: EventTarget, pause: () => void) {
+export function bindPdfScrollWork(target: EventTarget, pause: (event:Event) => void) {
  const options={capture:true,passive:true};
  for(const event of ['wheel','touchmove','scroll'])target.addEventListener(event,pause,options);
  return ()=>{for(const event of ['wheel','touchmove','scroll'])target.removeEventListener(event,pause,true);};

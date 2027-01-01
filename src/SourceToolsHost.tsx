@@ -1,6 +1,7 @@
 import {lazy,memo,Suspense,useEffect,useRef,useState} from "react";
 import type {ProjectDocument} from "./types";
 import type {Mode,Spot} from "./sourceTools";
+import {includedSourceAt} from "./editorSource";
 import {useStableEvent} from "./useStableEvent";
 import type {ReadingData} from "./readingContext";
 import {travel} from "./pdfReadingTools";
@@ -9,13 +10,14 @@ import "./studyTools.css";
 import {readingKey,flagKey,recordFor} from "./readingRecord";
 const Panel=lazy(()=>import("./components/SourceToolsPanel"));
 const Shelf=lazy(()=>import("./components/MathShelf"));
-export type Tool=Mode|"coverage"|"palette"|"math"|"snippets";
+export type Tool=Mode|"coverage"|"notation"|"palette"|"math"|"snippets";
 export type Context={offset:number;text:string;selection:string;paragraph?:string;file?:string;raw?:HTMLTextAreaElement;pdf?:ReturnType<typeof pickPdfSelection>};
 export type ToolProps={
-  read:()=>ReadingData;
+  read:()=>ReadingData;macros?:ProjectDocument["previewMacros"];
   revision?:string;rootKey?:string;
   prepare:()=>Promise<ProjectDocument>;saved:(doc:ProjectDocument)=>void;
   jump:(spot:Spot)=>Promise<boolean>;notice:(message:string)=>void;
+  findNotation?:(context:Context)=>void;
   active?:string;file?:string;locked:boolean;
 };
 function capture(file?:string,active?:string):Context {
@@ -61,13 +63,51 @@ export const SourceTools=memo(function SourceTools(props:ToolProps){
   useEffect(()=>{
     const handle=(e:Event)=>{
       const d=(e as CustomEvent<import("./components/MathShelf").ShelfAction>).detail;
-      if(d?.pin)pin(d);else add(d?.context);
+      if(d?.pin||d?.scratch!==undefined)pin(d);else add(d?.context);
     };
     window.addEventListener("aw-pin",handle);
     return ()=>window.removeEventListener("aw-pin",handle);
   },[add,pin]);
+  const quickPlace=useRef<import("./readingContext").Place|undefined>(undefined);
+  const restoring=useRef(false);
+  const bookmark=useStableEvent(async (back:boolean)=>{
+    if(restoring.current)return;
+    const data=props.read();
+    if(!back){quickPlace.current=data.place;props.notice("Place marked. Alt+J returns here.");return}
+    if(!quickPlace.current){props.notice("Mark a place first with Alt+B.");return}
+    restoring.current=true;
+    try{if(await data.restore(quickPlace.current))quickPlace.current=data.place}
+    catch(e){props.notice(String((e as Error).message))}
+    finally{restoring.current=false}
+  });
   const [request,open]=useState<{tool:Tool;context:Context}>();
   const history=useRef<{back:Spot[];forward:Spot[]}>({back:[],forward:[]});
+  const followInclude=useStableEvent((el:HTMLTextAreaElement,offset:number)=>{
+    if(!props.file||props.locked||request||el.dataset.folded||el.dataset.multiple||
+      !el.matches('.plain-source-editor textarea[aria-label="Plain LaTeX source"]')||el.closest(".compare-edit"))return false;
+    const file=includedSourceAt(el.value,offset,props.file,props.read().doc.files);
+    if(!file||file===props.file)return false;
+    const origin={file:props.file,start:offset};
+    void props.jump({file,start:0}).then(ok=>{
+      if(!ok)return;
+      history.current.back.push(origin);
+      if(history.current.back.length>60)history.current.back.shift();
+      history.current.forward=[];
+    });
+    return true;
+  });
+  useEffect(()=>{
+    const follow=(event:MouseEvent)=>{
+      if(!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.button!==0||
+        !(event.target instanceof HTMLTextAreaElement))return;
+      const hit=document.caretPositionFromPoint?.(event.clientX,event.clientY);
+      if(hit?.offsetNode===event.target&&followInclude(event.target,hit.offset)){
+        event.preventDefault();event.stopPropagation();
+      }
+    };
+    window.addEventListener("click",follow,true);
+    return ()=>window.removeEventListener("click",follow,true);
+  },[followInclude]);
   useEffect(()=>{
     if(!props.revision)return;
     const key=props.rootKey??(()=>{const {doc}=props.read();return readingKey(doc.project.id,doc.project.mainFile)})();
@@ -95,8 +135,12 @@ export const SourceTools=memo(function SourceTools(props:ToolProps){
     window.addEventListener("aw-checkpoint",change);window.addEventListener("storage",change);
     return()=>{sequence++;clearTimeout(timer);style.remove();window.removeEventListener("aw-checkpoint",change);window.removeEventListener("storage",change)};
   },[props.revision,props.read,props.rootKey]);
-  const show=useStableEvent((tool:Tool)=>{
-    if(!request)open({tool,context:capture(props.file,props.active)});
+  const show=useStableEvent((tool:Tool,selection?:string)=>{
+    if(request)return;
+    const context=capture(props.file,props.active);
+    const selected=selection===undefined?context:{...context,selection};
+    if(tool==="notation"&&props.findNotation){props.findNotation(selected);return}
+    open({tool,context:selected});
   });
   const key=useStableEvent((event:KeyboardEvent)=>{
     if(!event.ctrlKey&&!event.metaKey&&!event.altKey&&event.key!=="F2"&&event.key!=="F12")return;
@@ -104,6 +148,9 @@ export const SourceTools=memo(function SourceTools(props:ToolProps){
     const target=event.target;
     if(target instanceof Element&&target.closest('dialog,.review-panel,select,input,textarea:not([aria-label="Plain LaTeX source"])'))return;
     const ctrl=event.ctrlKey||event.metaKey,k=event.key.toLowerCase();
+    if(!ctrl&&event.altKey&&!event.shiftKey&&(k==="b"||k==="j")){
+      event.preventDefault();event.stopPropagation();void bookmark(k==="j");return;
+    }
     if(ctrl&&event.shiftKey&&!event.altKey&&k==="y"){event.preventDefault();event.stopPropagation();add();return}
     if(ctrl&&event.altKey&&k==="c"&&window.getSelection()?.anchorNode?.parentElement?.closest(".pdf-text-layer")){
       event.preventDefault();event.stopPropagation();props.read().copyTex();return;
@@ -113,12 +160,12 @@ export const SourceTools=memo(function SourceTools(props:ToolProps){
       event.preventDefault();event.stopPropagation();return
     }
     let action:Tool|"back"|"forward"|"comment"|undefined;
-    if(ctrl&&!event.altKey&&event.shiftKey)action=k==="p"?"palette":k==="h"?"find":k==="m"?"math":event.code==="Backslash"||k==="\\"||k==="|"?"match":undefined;
+    if(ctrl&&!event.altKey&&event.shiftKey)action=k==="f"?"notation":k==="p"?"palette":k==="h"?"find":k==="m"?"math":event.code==="Backslash"||k==="\\"||k==="|"?"match":undefined;
     else if(ctrl&&!event.altKey&&k==="/"&&target instanceof HTMLTextAreaElement)action="comment";
     else if(event.altKey&&!ctrl&&!event.shiftKey)action=k==="arrowleft"?"back":k==="arrowright"?"forward":undefined;
     else if(!ctrl&&!event.altKey)action=k==="f2"?"rename":k==="f12"?event.shiftKey?"references":"definition":undefined;
     if(!action||document.querySelector("dialog[open]:not(.review-host)"))return;
-    if(target instanceof HTMLTextAreaElement&&target.dataset.folded&&action!=="palette"&&action!=="math"){
+    if(target instanceof HTMLTextAreaElement&&target.dataset.folded&&action!=="palette"&&action!=="notation"&&action!=="math"){
       event.preventDefault();event.stopPropagation();props.notice("Expand folds first with Ctrl+Shift+].");return
     }
     if(action==="back"||action==="forward"){
@@ -140,10 +187,15 @@ export const SourceTools=memo(function SourceTools(props:ToolProps){
       if(insertText(target,start,end<0?s.length:end,text)&&a!==b)target.setSelectionRange(start,start+text.length);
       return;
     }
+    if(action==="definition"&&target instanceof HTMLTextAreaElement&&followInclude(target,target.selectionStart))return;
     show(action);
   });
   useEffect(()=>{
-    const menu=(event:Event)=>show((event as CustomEvent).detail==="coverage"?"coverage":"palette");
+    const menu=(event:Event)=>{
+      const detail=(event as CustomEvent).detail;
+      if(detail?.tool==="notation")show("notation",detail.selection);
+      else show(detail==="coverage"?"coverage":"palette");
+    };
     window.addEventListener("keydown",key,true);window.addEventListener("aw-source-tools",menu);
     return ()=>{window.removeEventListener("keydown",key,true);window.removeEventListener("aw-source-tools",menu)};
   },[key,show]);
@@ -172,7 +224,7 @@ export const SourceTools=memo(function SourceTools(props:ToolProps){
     return()=>{hide();window.removeEventListener("pointermove",move);window.removeEventListener("keyup",release);window.removeEventListener("blur",hide);window.removeEventListener("pointerdown",click)};
   },[props.read,request]);
   if(!request&&!shelf)return null;
-  return <>{shelf>0&&<Suspense fallback={null}><Shelf read={props.read} notice={props.notice} rootKey={props.rootKey} jump={props.jump} sequence={shelf} pending={pendingPins}/></Suspense>}
+  return <>{shelf>0&&<Suspense fallback={null}><Shelf macros={props.macros} revision={props.revision} read={props.read} notice={props.notice} rootKey={props.rootKey} jump={props.jump} sequence={shelf} pending={pendingPins}/></Suspense>}
   {request&&<Suspense fallback={null}><Panel {...props} {...request} close={()=>{
     open(undefined);
     const field=request.context.raw;

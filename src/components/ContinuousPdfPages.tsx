@@ -29,7 +29,7 @@ interface Props {
   onPosition?: (position: ReadingPosition) => void;
   pageIdentity?: (page: number) => Pick<ReadingPosition, "sectionId" | "sectionPage">;
   onDestination: (destination: string | unknown[]) => void;
-  onSourcePosition?: (page: number, x: number, y: number) => void;
+  onSourcePosition?: (page: number, x: number, y: number, run?:import("../pdfProseJump").PdfRun) => void;
 }
 
 /** Stable page slots make every page scrollable; only nearby slots own canvases. */
@@ -42,7 +42,11 @@ export function ContinuousPdfPages(props: Props) {
   const visibleRef=useRef(new Set<number>());
   const painted=useStableEvent(()=>setFirstPaint(true));
   const work=useMemo(()=>pdfWorkQueue(),[document]);
-  useEffect(()=>bindPdfScrollWork(window.document,()=>work.pause()),[work]);
+  // Restoring the saved position produces scroll events before any pixels
+  // exist. Only actual gestures should defer the first visible page.
+  useEffect(()=>bindPdfScrollWork(window.document,event=>{
+    if(firstPaint||event.type!=="scroll")work.pause();
+  }),[work,firstPaint]);
   const [selectedPages, setSelectedPages] = useState<Set<number>>(new Set());
   const [error, setError] = useState("");
   const stackRef=useRef<HTMLDivElement>(null);
@@ -220,7 +224,7 @@ export function ContinuousPdfPages(props: Props) {
   }, [sizes, scale, active]);
 
   const naturalSize=useStableEvent((page:number,width:number,height:number)=>setSizes(old=>{const current=old.find(s=>s.page===page);return !current||current.width===width&&current.height===height?old:old.map(s=>s.page===page?{page,width,height}:s);}));
-  const destination=useStableEvent(props.onDestination),sourcePosition=useStableEvent((page:number,x:number,y:number)=>live.current.onSourcePosition?.(page,x,y));
+  const destination=useStableEvent(props.onDestination),sourcePosition=useStableEvent((page:number,x:number,y:number,run?:import("../pdfProseJump").PdfRun)=>live.current.onSourcePosition?.(page,x,y,run));
   // The first visible bitmap must not wait for an offscreen page or text layer.
   const mounted=new Set([...(firstPaint?retained:readingPages),...selectedPages]);
   const priority=useStableEvent((page:number)=>visibleRef.current.has(page)?10:0);
@@ -283,12 +287,14 @@ const ContinuousPdfCanvas=memo(function ContinuousPdfCanvas({ darkDisplay, docum
       }
       onPaint();
       cancelText=work.schedule(()=>{if(!cancelled)setTextReady(true);});
-      const annotations = await page.getAnnotations();
+      // Link lookup must not occupy the serial page-paint slot.
+      void page.getAnnotations().then(annotations=>{
       if (cancelled) return;
       setLinks(annotations.filter(item => item.subtype === "Link" && (safeLink(item.url) || item.dest)).map(item => {
         const a = viewport.convertToViewportPoint(item.rect[0], item.rect[1]), b = viewport.convertToViewportPoint(item.rect[2], item.rect[3]);
         return { id: item.id, url: safeLink(item.url), dest: item.dest, left: Math.min(a[0], b[0]), top: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]) };
       }));
+      }).catch(()=>{/* The painted page and text remain usable without links. */});
     } catch(reason) { if (!cancelled && (reason as {name?:string})?.name !== "RenderingCancelledException") {setError(String(reason));onPaint();} } },()=>priority(pageNumber));
     return () => { cancelled = true;cancelStart();cancelText?.();task?.cancel(); };
   }, [document, pageNumber, scale,work,onNaturalSize,priority,onPaint]);

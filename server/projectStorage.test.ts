@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdir, mkdtemp, readFile, readdir, rename, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Writable } from "node:stream";
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { projectBuildFolder, projectDataPath, projectStorage } from "./projectStorage.ts";
@@ -179,10 +179,11 @@ test("full and focused LaTeX builds, cached references and source links work wit
   assert.equal((await compile(f.workspace, request)).cacheHit, true);
   let handler: any;
   (latexPlugin(f.workspace).configureServer as Function)({ middlewares: { use: (value: unknown) => { handler = value; } } });
-  const pdfResponse: any = { setHeader() {}, end(bytes: Buffer) { this.bytes = bytes; } };
+  const chunks:Buffer[]=[];
+  const pdfResponse=Object.assign(new Writable({write(chunk,_encoding,done){chunks.push(chunk);done();}}),{statusCode:0,setHeader(){}});
   await handler(Object.assign(Readable.from([]), { url: focused.pdfUrl, method: "GET", headers: { host: "127.0.0.1:4173" } }), pdfResponse, () => assert.fail("PDF route fell through"));
   assert.equal(pdfResponse.statusCode, 200);
-  assert.equal(pdfResponse.bytes.subarray(0, 4).toString(), "%PDF");
+  assert.equal(Buffer.concat(chunks).subarray(0, 4).toString(), "%PDF");
   const invoke = async (body: object) => {
     const req = Object.assign(Readable.from([JSON.stringify(body)]), { url: "/api/paperfocus/source-sync", method: "POST", headers: { host: "127.0.0.1:4173", origin: "http://127.0.0.1:4173" } });
     const res: any = { setHeader() {}, end(text: string) { res.body = JSON.parse(text); } };

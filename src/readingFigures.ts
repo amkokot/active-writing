@@ -2,6 +2,7 @@ import { mathParts } from "./mathText.ts";
 import { groupAt } from "./references.ts";
 
 export interface ReadingFigureContext {
+  previewMacros?: Record<string,string>;
   projectId: string;
   revision: string;
   files: string[];

@@ -114,7 +114,12 @@
   color:var(--ink); overflow:hidden; text-align:left; margin:0; border:0;
 }
 textarea.syntax-ready { -webkit-text-fill-color:transparent; caret-color:var(--ink); }
-textarea.syntax-ready::selection { background:color-mix(in srgb,var(--accent) 25%,transparent); }
+@media (forced-colors:none) {
+  textarea.syntax-ready::selection, .plain-source-input textarea::selection,
+  .source-chunks::selection, .source-chunks *::selection, .inline-source-command textarea::selection {
+    background-color:light-dark(rgb(91 109 124 / 23%),rgb(174 192 205 / 26%));
+  }
+}
 @media (forced-colors:active), print {
   .tex-mirror,.tex-window { display:none; }
   textarea.syntax-ready { -webkit-text-fill-color:currentColor; }

@@ -21,10 +21,10 @@ const actions=[
   ["multiple","Add next occurrence","Ctrl+D"],["allMatches","Select all occurrences","Ctrl+Shift+D"],
   ["fold","Fold or expand passage","Ctrl+Shift+["],["expand","Expand all folds","Ctrl+Shift+]"],
   ["changes","Review file changes","F7"],
-  ["math","Preview an equation","Ctrl+Shift+M"],["snippets","Insert LaTeX snippet",""],
+  ["math","Equation preview and scratchpad","Ctrl+Shift+M"],["snippets","Insert LaTeX snippet",""],
 ] as const;
 const groups=[
-  ["Quick access",["files","pin","find","places","coverage","pdf"]],
+  ["Quick access",["notation","find","files","line","definition","pin","places","pdf"]],
   ["Read",["pin","places","read","pdf","notation","links"]],
   ["Review",["coverage","handoff","history","audit","issues","changes"]],
   ["Navigate",["files","line","definition","references","symbols","match"]],
@@ -53,7 +53,7 @@ function nearby(page:SourcePage,at:number){
   const b=pos?.end??page.source.indexOf("\n\n",at);
   return page.source.slice(Math.max(a,at-400),Math.min(b<0?page.source.length:b,at+1300)).trim();
 }
-export default function SourceToolsPanel({tool,context,prepare,saved,locked,close,jump,remember,notice,read}:ToolProps&{
+export default function SourceToolsPanel({tool,context,macros,findNotation,prepare,saved,locked,close,jump,remember,notice,read}:ToolProps&{
   tool:Tool;context:Context;close:()=>void;remember:(from?:Spot)=>void
 }){
   const ref=useRef<HTMLDialogElement>(null),controller=useRef<AbortController|undefined>(undefined);
@@ -75,7 +75,7 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
     status("Checking saved source…");
     const doc=await prepare();
     signal.throwIfAborted();
-    if(doc.structureIssue)throw Error("Aw cannot identify the included files. Check the main file in Plain TeX before searching across files.");
+    if(doc.structureIssue)throw Error("Aw cannot identify the included files. Check the main file in the source editor before searching across files.");
     const projectId=doc.project.id;
     const files=[...new Set([doc.project.mainFile,...(doc.sourceFiles??doc.paragraphs.map(p=>p.file)).filter((x):x is string=>!!x&&x.endsWith(".tex"))])];
     const pages:SourcePage[]=[];
@@ -125,7 +125,7 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
     }catch(e){warn((e as Error).message)}finally{status("")}
   }
   async function run(which:Tool){
-    if(which==="math"||which==="snippets"||which==="palette"||which==="coverage")return;
+    if(which==="math"||which==="snippets"||which==="palette"||which==="coverage"||which==="notation")return;
     if(!q.term&&which!=="issues"&&which!=="match"&&which!=="symbols")return;
     const request=new AbortController();controller.current=request;
     change({});let timer=0;
@@ -146,15 +146,16 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
     }catch(e){if(!request.signal.aborted)warn((e as Error).message)}
     finally{clearTimeout(timer);worker.current?.terminate();status("")}
   }
-  const [study,setStudy]=useState<StudyTool|undefined>(tool==="coverage"?"coverage":undefined);
+  const [study,setStudy]=useState<StudyTool|undefined>(tool==="coverage"||tool==="notation"?tool:undefined);
   const [group,showGroup]=useState("Quick access");
   function choose(which:Tool|typeof actions[number][0]){
     if(which==="pin"){
       window.dispatchEvent(new CustomEvent("aw-pin",{detail:{context}}));close();return;
     }
+    if(which==="notation"&&findNotation){close();findNotation(context);return}
     if(isStudy(which)){setStudy(which);return}
     if(which==="multiple"||which==="allMatches"||which==="fold"||which==="expand"||which==="changes"||which==="line"||which==="pair"||which==="select"||which==="complete"){
-      if(!context.raw){warn("Switch to Plain TeX with Alt+2 first.");return}
+      if(!context.raw){warn("Show all sections with Alt+X and click in the source first.");return}
       ref.current?.close();close();
       context.raw.dispatchEvent(new CustomEvent("aw-command",{detail:which}));return;
     }
@@ -191,7 +192,7 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
   const options=actions.filter(a=>filter.toLowerCase().trim().split(/\s+/).every(word=>(a.join(" ")+(a[0]==="handoff"?" agent ai codex claude context prompt brief":"")).toLowerCase().includes(word)));
   function insert(template:string){
     const el=context.raw;
-    if(!el||el.value!==context.text||locked||el.readOnly){warn("Open Plain TeX and place the cursor where you want the snippet.");return}
+    if(!el||el.value!==context.text||locked||el.readOnly){warn("Open the source editor and place the cursor where you want the snippet.");return}
     const text=template.replace("•",()=>context.selection);
     ref.current?.close();close();
     if(!insertText(el,context.offset,context.offset+context.selection.length,text,context.offset+template.indexOf("•")+context.selection.length))notice("Could not insert here.");
@@ -226,10 +227,11 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
       {!options.length&&<p>No matching commands</p>}
     </>:mode==="math"?<>
       <textarea rows={4} autoFocus aria-label="Equation scratchpad" placeholder="Enter LaTeX here" maxLength={6000} value={formula} onChange={e=>edit(e.target.value)}/>
-      <div className="st-math"><ScientificText text={/^\s*(\$|\\(?:begin|\[|\())/.test(formula)?formula:"\\["+formula+"\\]"}/></div>
+      <div className="st-math"><ScientificText macros={macros} text={/^\s*(\$|\\(?:begin|\[|\())/.test(formula)?formula:"\\["+formula+"\\]"}/></div>
+      <button onClick={()=>{window.dispatchEvent(new CustomEvent("aw-pin",{detail:{scratch:formula}}));close()}}>Work beside the paper</button>
       <small>Scratch preview. Custom macros may require compilation. Edits here stay separate from the manuscript.</small>
     </>:mode==="snippets"?<>
-      {!context.raw&&<p>Open Plain TeX with Alt+2 to insert at the caret or wrap selected text.</p>}
+      {!context.raw&&<p>Show all sections with Alt+X to insert at the caret or wrap selected text.</p>}
       {snippets.map(([name,value])=><button key={name} disabled={!context.raw||locked} className="st-choice" onClick={()=>insert(value)}>{name}<code>{value.split("\n")[0]}</code></button>)}
     </>:<>
       {mode==="symbols"&&<input autoFocus aria-label="Filter symbols" placeholder="Filter labels and macros…" value={filter} onChange={e=>{setFilter(e.target.value);paginate(0)}} onKeyDown={e=>{if(e.key==="Enter"&&hits?.length&&!busy)void go(hits[page*50])}}/>}
@@ -254,7 +256,7 @@ export default function SourceToolsPanel({tool,context,prepare,saved,locked,clos
           const index=page*50+k;
           return <div key={index} className="st-result">
             {mode==="find"&&writable&&<input type="checkbox" aria-label={"Replace match "+(index+1)} checked={!skip.has(index)} disabled={!!busy} onChange={()=>{const s=new Set(skip);if(s.has(index))s.delete(index);else s.add(index);exclude(s);review(false)}}/>}
-            <div><button disabled={!!busy} title="Open in Plain TeX" onClick={()=>void go(hit)}><small>{hit.file} · line {hit.line} · {hit.kind}</small>
+            <div><button disabled={!!busy} title="Show in source" onClick={()=>void go(hit)}><small>{hit.file} · line {hit.line} · {hit.kind}</small>
               <code>{hit.before}<mark>{hit.text}</mark>{writable&&!skip.has(index)&&q.replacement&&<ins> → {hit.replacement}</ins>}{hit.after}</code></button>
               {(hit.kind==="Label"||hit.kind==="Macro"||hit.kind==="Reference")&&<LazyDisclosure summary="Preview passage"><ScientificText text={nearby(data.current!.pages.find(p=>p.file===hit.file)!,hit.start)}/></LazyDisclosure>}
             </div></div>

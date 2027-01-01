@@ -2,7 +2,7 @@ import { createElement, memo, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import katex from "katex";
+import { mathPreview } from "./mathPreview.ts";
 import { mathParts } from "./mathText.ts";
 import { safeLink } from "./references.ts";
 import { latexReading, readingReferences } from "./latexReading.ts";
@@ -43,7 +43,7 @@ export function replyLink(url: string) {
   return url.startsWith("#") ? url : safeLink(url) ?? "";
 }
 
-const components: Components = {
+function mathComponents(macros?:Record<string,string>):Components {return {
   a: ({ node: _node, href, children, ...props }) => href ? createElement("a", { ...props, href, target: href.startsWith("#") ? undefined : "_blank", rel: "noopener noreferrer" }, children) : createElement("span", null, children),
   img: ({ alt }) => createElement("span", { className: "reply-image-placeholder" }, `[Image not loaded${alt ? `: ${alt}` : ""}]`),
   table: ({ node: _node, ...props }) => createElement("div", { className: "reply-table-scroll" }, createElement("table", props)),
@@ -57,19 +57,20 @@ const components: Components = {
     const latex = String(children).replace(/\n$/, "");
     const display = className.split(" ").includes("math-display");
     if (latex.length > 4000) return createElement("code", null, latex);
-    try {
-      const html = katex.renderToString(latex, { displayMode: display, trust: false, maxExpand: 500, maxSize: 10, throwOnError: true, strict: "ignore", macros: {} });
+    const html = mathPreview(latex,display,macros);
+    if(html) {
       return createElement("span", { className: display ? "study-math-display" : "study-math", "data-latex": `${display ? "$$" : "$"}${latex}${display ? "$$" : "$"}`, dangerouslySetInnerHTML: { __html: html } });
-    } catch { return createElement("code", { className: "reading-math-source", title: "This equation needs full LaTeX compilation. Other text remains rendered." }, latex); }
+    }
+    return createElement("code", { className: "reading-math-source", title: "This equation needs full LaTeX compilation. Other text remains rendered." }, latex);
   },
-};
+};}
 
 /** CommonMark/GFM reader; raw HTML is escaped, never activated. No model or network call. */
 export interface ReplyMarkdownProps extends ReadingStructureOptions { text: string; onReference?: (token: ReferenceToken) => void; referenceLabels?: ReadonlyMap<string, string>; onHeading?: (id: string) => void; figureContext?: ReadingFigureContext }
 export const ReplyMarkdown = memo(function ReplyMarkdown({ text, onReference, referenceLabels, contents, onHeading, figureContext }: ReplyMarkdownProps) {
   const adapted = onReference || referenceLabels ? readingReferences(text, referenceLabels) : undefined;
   const figureReading = readingFigures(adapted?.text ?? text, figureContext);
-  const scopedComponents: Components = { ...components,
+  const scopedComponents: Components = { ...mathComponents(figureContext?.previewMacros),
     img: ({ src, alt }) => {
       const figure = src && figureReading.figures.get(src);
       return figure ? createElement(ProjectFigure, { key: figure.url ?? figure.path, figure }) : createElement("span", { className: "reply-image-placeholder" }, `[Image not loaded${alt ? `: ${alt}` : ""}]`);

@@ -1,12 +1,13 @@
 import type {Paragraph,ProjectDocument} from "./types.ts";
 import {referenceTokens} from "./references.ts";
+import {mathParts} from "./mathText.ts";
 export const readingCommands=[
-  ["files","Open TeX file"],["notation","Find notation"],["links","Trace result references"],
+  ["files","Open TeX file"],["notation","Find notation","Ctrl+Shift+F"],["links","Trace assumptions and references"],
   ["audit","Check manuscript consistency"],["read","Changes since reading"],["history","Passage history and locks"],
   ["places","Bookmarks and saved workspaces"],["pdf","PDF tools"],["coverage","Revision coverage"],["handoff","Copy handoff for another chat"]
 ] as const;
 export type StudyTool=typeof readingCommands[number][0];
-export type StudyRow={title:string;body:string;id?:string;note?:string;file?:string;line?:number};
+export type StudyRow={match?:[number,number];title:string;body:string;id?:string;note?:string;file?:string;line?:number};
 export type Snapshot=Pick<Paragraph,"id"|"text"|"file"|"nodeId">;
 export function snapshots(doc:ProjectDocument):Snapshot[]{
   return doc.paragraphs.map(({id,text,file,nodeId})=>({id,text,file,nodeId}));
@@ -41,11 +42,13 @@ export function trace(doc:ProjectDocument,id:string){
   const titles=new Map(doc.nodes.map(n=>[n.id,n.title]));
   const rows:StudyRow[]=[];
   const seen=new Set<string>();
+  const next=new Map<string,string>();
   for(const p of doc.paragraphs){
     const inside=group.has(p.nodeId);
     for(const token of referenceTokens(p.text))if(token.kind==="label")for(const key of token.keys){
       const label=defs.get(key);
       if(!label||inside===group.has(label.nodeId))continue;
+      if(inside)next.set(label.nodeId,key);
       const target=inside?label.paragraphId??doc.paragraphs.find(x=>x.nodeId===label.nodeId)?.id:p.id;
       const stamp=key+"\0"+target;
       if(seen.has(stamp))continue;
@@ -54,7 +57,48 @@ export function trace(doc:ProjectDocument,id:string){
         body:inside?doc.paragraphs.find(x=>x.id===target)?.text??key:p.text,note:key});
     }
   }
-  return rows;
+  for(const n of doc.nodes){
+    const linked=n.proofFor?.find(id=>next.has(id));
+    if(linked)next.set(n.id,next.get(linked)!);
+  }
+  const byId=new Map(doc.paragraphs.map(p=>[p.id,p]));
+  const first=new Map<string,Paragraph>();
+  for(const p of doc.paragraphs)if(!first.has(p.nodeId))first.set(p.nodeId,p);
+  for(const p of doc.paragraphs){
+    const via=next.get(p.nodeId);
+    if(!via)continue;
+    for(const token of referenceTokens(p.text))if(token.kind==="label")for(const key of token.keys){
+      const label=defs.get(key);
+      if(!label||group.has(label.nodeId)||next.has(label.nodeId))continue;
+      const target=(label.paragraphId&&byId.get(label.paragraphId))||first.get(label.nodeId);
+      if(!target||seen.has(key+"\0"+target.id))continue;
+      seen.add(key+"\0"+target.id);
+      rows.push({title:"Via "+via+" → "+(titles.get(label.nodeId)||key),note:key,body:target.text,id:target.id});
+    }
+  }
+  return rows.sort((a,b)=>Number(a.title.startsWith("Referenced by"))-Number(b.title.startsWith("Referenced by")));
+}
+
+// Related spellings are prompts to review, never automatic substitutions.
+export function notationVariants(doc:ProjectDocument,term:string){
+  const symbol=/(?:\\(?:mathbf|mathcal|mathbb|mathrm|boldsymbol|hat|bar|tilde|vec)\s*\{\s*(?:\\[a-zA-Z]+|[a-zA-Z])\s*\}|\\[a-zA-Z]+|[a-zA-Z])(?:\s*[_^]\s*(?:\{[^{}\n]{1,28}\}|\\[a-zA-Z]+|[a-zA-Z0-9])){0,2}/g;
+  const base=(s:string)=>s.split(/[_^]/)[0].replace(/^\\[a-zA-Z]+\s*\{([^}]+)\}$/,"$1").trim();
+  const query=term.trim().replace(/^\$+|\$+$/g,"").trim();
+  if(query.match(symbol)?.[0]!==query)return [];
+  const counts=new Map<string,number>();
+  for(const p of doc.paragraphs){
+    const forms=new Set<string>();
+    for(const part of mathParts(p.text))if(part.math){
+      const math=part.text.replace(/\\(?:begin|end|text|operatorname|label|ref)\s*\{[^{}]*\}/g," ");
+      for(const [name] of math.matchAll(symbol)){
+        if(base(name)!==base(query))continue;
+        const form=name.replace(/\s+/g,"");
+        if(form!==query.replace(/\s+/g,""))forms.add(form);
+      }
+    }
+    for(const form of forms)counts.set(form,(counts.get(form)??0)+1);
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1]);
 }
 export function inspectTex(files:{file:string;source:string}[],doc:ProjectDocument){
   const rows:StudyRow[]=[];
@@ -101,14 +145,26 @@ export function notation(doc:ProjectDocument,term:string){
   const clean=term.trim().replace(/^\$+|\$+$/g,"").replace(/\s+/g,"");
   if(!clean)return [];
   const rows:StudyRow[]=[];
-  const name=/^\\[A-Za-z]+$/.test(clean);
+  const single=/^[a-zA-Z]$/.test(clean);
+  const command=/\\[a-zA-Z]+$/.test(clean);
   for(const p of doc.paragraphs){
     const compact=p.text.replace(/\s+/g,"");
     let at=compact.indexOf(clean);
-    while(at>=0&&name&&/[a-zA-Z]/.test(compact[at+clean.length]??""))at=compact.indexOf(clean,at+1);
     if(at<0)continue;
+    // Map the whitespace-free hit back to source offsets, including command boundaries.
+    const offsets:number[]=[];
+    for(let i=0;i<p.text.length;i++)if(!/\s/.test(p.text[i]))offsets.push(i);
+    let match:[number,number]|undefined;
+    while(at>=0){
+      const start=offsets[at],end=offsets[at+clean.length-1]+1;
+      const insideWord=single&&/[a-zA-Z\\]/.test(p.text[start-1]??"");
+      const longerName=(single||command)&&/[a-zA-Z]/.test(p.text[end]??"");
+      if(!insideWord&&!longerName){match=[start,end];break}
+      at=compact.indexOf(clean,at+1);
+    }
+    if(!match)continue;
     const def=/\b(?:denote|define|write|let|denotes|defined|set)\b|:=|\\coloneqq/i.test(p.text);
-    rows.push({id:p.id,file:p.file,line:p.sourceLine,body:p.text,title:def?"Possible introduction":"Occurrence"});
+    rows.push({id:p.id,file:p.file,line:p.sourceLine,body:p.text,match,title:def?"Possible introduction":"Occurrence"});
   }
   return rows.sort((a,b)=>a.title===b.title?0:a.title==="Occurrence"?1:-1);
 }

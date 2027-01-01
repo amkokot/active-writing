@@ -7,6 +7,7 @@ import type { DocumentLabel, ManuscriptNode, Paragraph, PaperProject, ProjectDoc
 import { parseBibliography, parseInlineBibliography } from "./bibliography.ts";
 import { replaceFile } from "./atomicFile.ts";
 import { paperAppearance } from "../src/paperAppearance.ts";
+import { previewMacros } from "../src/previewMacros.ts";
 import { sectionCommands } from "../src/headingHierarchy.ts";
 import { discoverManuscriptRoots, discoverManuscriptDocuments } from "./manuscriptRoots.ts";
 import { readerSnapshotPaths } from "./readerFolder.ts";
@@ -427,7 +428,7 @@ export async function parseProject(workspace: string, id?: string, editing = fal
   }
   return { project, files, rootFiles, slideFiles,
     nodes: nodes.filter((node) => node.id !== "document" || node.paragraphIds.length || node.sourceOpening), paragraphs,
-    revision, spans, sources, body, preamble: main.slice(0, begin), nodeBodies, labels, citations, sourceFiles: Object.keys(sources), appearance: paperAppearance(expandedPreamble), environmentOptions, environmentRanges };
+    revision, spans, sources, body, preamble: main.slice(0, begin), nodeBodies, labels, citations, sourceFiles: Object.keys(sources), appearance: paperAppearance(expandedPreamble), previewMacros:previewMacros(expandedPreamble), environmentOptions, environmentRanges };
 }
 
 /** Source can always be edited, even if the outline cannot yet understand it. */
@@ -534,7 +535,7 @@ export async function saveEdits(workspace: string, id: string | undefined, edits
 
 export function publicDocument(parsed: ParsedProject): ProjectDocument {
   const { project, files, rootFiles, slideFiles, nodes, paragraphs, revision, labels, citations, sourceFiles, appearance, structureIssue, environmentOptions } = parsed;
-  return { project, files, rootFiles, slideFiles, nodes, paragraphs, revision, mainDigest:hash(parsed.sources[project.mainFile]??""), labels, citations, sourceFiles, appearance, structureIssue, environmentOptions };
+  return { project, files, rootFiles, slideFiles, nodes, paragraphs, revision, mainDigest:hash(parsed.sources[project.mainFile]??""), labels, citations, sourceFiles, appearance, structureIssue, environmentOptions, previewMacros:parsed.previewMacros };
 }
 
 /** Lazy, revision-bound raw source for the file editor, including the preamble. */
@@ -543,5 +544,6 @@ export async function readSourceFile(workspace:string,id:string|undefined,file:s
   if(!file.endsWith(".tex") || !parsed.files.includes(file) || !inside(root,path.resolve(root,file)))throw new Error("Choose a LaTeX file in this paper.");
   const source=parsed.sources[file] ?? await readFile(path.join(root,file),"utf8");
   if(await projectRevision(root,await projectFiles(root))!==parsed.revision)throw new Error("Files changed while reading. Try opening this file again.");
-  return {file,source,revision:parsed.revision,mainFile:parsed.project.mainFile,positions:parsed.spans.filter(span=>span.file===file).map(span=>({paragraphId:span.id,nodeId:parsed.paragraphs.find(p=>p.id===span.id)?.nodeId,start:span.start,end:span.end}))};
+  const owners=new Map(parsed.paragraphs.map(p=>[p.id,p.nodeId]));
+  return {file,source,revision:parsed.revision,mainFile:parsed.project.mainFile,positions:parsed.spans.filter(span=>span.file===file).map(span=>({paragraphId:span.id,nodeId:owners.get(span.id),start:span.start,end:span.end}))};
 }

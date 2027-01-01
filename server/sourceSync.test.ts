@@ -1,5 +1,24 @@
 import assert from "node:assert/strict";
 import { focusedJobName } from "./buildCache.ts";
+import {pdfProseJump} from "../src/pdfProseJump.ts";
+
+test("first PDF jump finds literal prose across wraps and defers ambiguous or mathematical clicks",()=>{
+  const text="We test the estimate (exactly) after rescaling.";
+  const raw="Before. "+text.replace("estimate ","estimate\r\n  ");
+  const p={id:"p",text:raw} as Parameters<typeof pdfProseJump>[0][number];
+  const run={text,offset:text.indexOf("after")};
+  assert.deepEqual(pdfProseJump([p],run),{paragraphId:"p",paragraphOffset:raw.indexOf("after")});
+  assert.equal(pdfProseJump([p,{...p,id:"q",text}],run),undefined);
+  assert.equal(pdfProseJump([{...p,text:raw+raw}],run),undefined);
+  assert.equal(pdfProseJump([p],{text:"x+y",offset:1}),undefined);
+});
+
+test("indexed source lines preserve CRLF boundaries and out-of-order file spans",()=>{
+  const sources={"a":"a\r\nb\r\n","b":"xx\nzz"};
+  const spans=[["a",3,6],["b",0,3],["a",0,2]].map(([file,start,end],i)=>({id:String(i),file,start,end,text:"x"}));
+  const ranges=compiledSourceRanges({sources,spans} as unknown as ParsedProject);
+  assert.deepEqual(ranges.map(r=>[r.startLine,r.endLine]),[[2,3],[1,2],[1,1]]);
+});
 
 test("deep Windows focus builds reserve room for the temporary SyncTeX filename", () => {
   assert.equal(focusedJobName("C:/Aw/build/focus/example", "win32"), "paperfocus-focus");

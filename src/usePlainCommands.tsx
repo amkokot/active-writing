@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {createPortal} from "react-dom";
 import {useStableEvent} from "./useStableEvent";
-import {textareaCaretTop} from "./textareaViewport";
+import {sourceJumpTop} from "./textareaViewport";
 import {expandView,foldView,foldRange,mapOffset,multipleEdit,occurrence,type Fold,type Span} from "./plainOperations";
 import type {Change} from "./plainChanges";
 import "./plainCommands.css";
@@ -41,7 +41,7 @@ export function usePlainCommands(ref:RefObject<HTMLTextAreaElement|null>,text:st
   const point=useStableEvent((n:number)=>{
     const el=ref.current;if(!el)return;
     el.focus({preventScroll:true});el.setSelectionRange(n,n);
-    const y=textareaCaretTop(el,n);
+    const y=sourceJumpTop(el,n);
     if(y<el.scrollTop||y>el.scrollTop+el.clientHeight-32)el.scrollTop=Math.max(0,y-el.clientHeight*.35);
   });
   const cursors=useStableEvent((ranges:Span[])=>{

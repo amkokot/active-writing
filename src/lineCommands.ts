@@ -1,4 +1,15 @@
 import type {Span} from "./plainOperations.ts";
+
+/** Leave Tab navigation alone when there is no selection. */
+export function indentLines(source:string,{start,end}:Span,outdent:boolean){
+  if(start>=end)return;
+  const from=start?source.lastIndexOf("\n",start-1)+1:0;
+  const stop=source.indexOf("\n",end-1);
+  const to=stop<0?source.length:stop;
+  const text=source.slice(from,to);
+  const value=outdent?text.replace(/^(?: {1,2}|\t)/gm,""):text.replace(/^(?=.)/gm,"  ");
+  return {from,to,value};
+}
 export type LineAction="up"|"down"|"copyUp"|"copyDown"|"remove"|"select";
 export function lineCommand(s:string,{start,end}:Span,action:LineAction){
   const a=start?s.lastIndexOf("\n",start-1)+1:0;

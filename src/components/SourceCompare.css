@@ -12,7 +12,7 @@
 .editor-toolbar .aw-compare-open,.editor-toolbar .toolbar-comments {display:inline-flex;align-items:center;gap:4px}
 .editor-toolbar .toolbar-comments small:empty{display:none}
 .editor-toolbar .toolbar-comments small{font-size:11px;font-variant-numeric:tabular-nums}
-.editor-toolbar:has(.aw-compare-open[aria-pressed=true]) :is(.source-preview-button,.plain-tex-toggle){display:none!important}
+.editor-toolbar:has(.aw-compare-open[aria-pressed=true]) .source-preview-button{display:none!important}
 .editor-toolbar:has(.aw-compare-open) .source-preview-button {font-size:0;gap:0;padding:0 6px}
 .workspace:has(.aw-compare-open) .editor-toolbar{container-type:inline-size}
 .review-panel .review-filters,.review-panel .review-batch{display:flex;align-items:center;gap:6px;margin:6px 0}

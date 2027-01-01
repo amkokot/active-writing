@@ -30,7 +30,7 @@ export function loadChromePreferences(storage?: Pick<Storage, "getItem">): Chrom
     const saved = JSON.parse(storage?.getItem(chromePreferencesKey) ?? "null");
     // The hide button changes this session only. Old saved hide choices must
     // not silently opt users into hiding the toolbar on every startup.
-    return { autoHideTopbar: saved?.hideTopbarByDefault === true, hideTopbarByDefault: saved?.hideTopbarByDefault === true, sidebarPinned: saved?.sidebarPinned === true,
+    return { autoHideTopbar: typeof saved?.autoHideTopbar === "boolean" ? saved.autoHideTopbar : saved?.hideTopbarByDefault === true, hideTopbarByDefault: saved?.hideTopbarByDefault === true, sidebarPinned: saved?.sidebarPinned === true,
       palette: palettes.includes(saved?.palette) ? saved.palette : "Classic",
       syntax: saved?.syntax!==false,
       codeStyle: codeStyles.includes(saved?.codeStyle) ? saved.codeStyle : "Default",
@@ -51,18 +51,22 @@ export function saveChromePreferences(preferences: ChromePreferences, storage?: 
 // appearance values belong in the host-wide cookie. Paper and tab state stay local.
 const appearanceCookie = "awAppearanceV1";
 function appearance(p: ChromePreferences) {
-  return { theme: p.theme, palette: p.palette, pdfTheme: p.pdfTheme, codeStyle: p.codeStyle, syntax: p.syntax !== false };
+  return { theme: p.theme, palette: p.palette, pdfTheme: p.pdfTheme, codeStyle: p.codeStyle, syntax: p.syntax !== false, autoHideTopbar:p.autoHideTopbar };
 }
 function encodeAppearance(p: ChromePreferences) {
-  return [p.theme, p.palette, p.pdfTheme, p.codeStyle, p.syntax === false ? "0" : "1"].join(".");
+  return [p.theme, p.palette, p.pdfTheme, p.codeStyle, p.syntax === false ? "0" : "1",p.autoHideTopbar?"1":"0"].join(".");
 }
 function sharedAppearance(doc: Document) {
   try {
     const raw = doc.cookie.split(/;\s*/).find(s => s.startsWith(appearanceCookie + "="))?.slice(appearanceCookie.length + 1);
     if (!raw) return;
-    const [theme, palette, pdfTheme, codeStyle, syntax] = raw.split(".");
-    const parsed = loadChromePreferences({ getItem: () => JSON.stringify({ theme, palette, pdfTheme, codeStyle, syntax: syntax === "1" }) });
+    const [theme, palette, pdfTheme, codeStyle, syntax,topbar] = raw.split(".");
+    const parsed = loadChromePreferences({ getItem: () => JSON.stringify({ theme, palette, pdfTheme, codeStyle, syntax: syntax === "1",autoHideTopbar:topbar==="1" }) });
     if (encodeAppearance(parsed) === raw) return appearance(parsed);
+    if(topbar===undefined&&encodeAppearance(parsed).slice(0,-2)===raw){
+      const {autoHideTopbar,...legacy}=appearance(parsed);
+      return legacy;
+    }
   } catch { /* Local storage still works in some cookie-restricted browsers. */ }
 }
 

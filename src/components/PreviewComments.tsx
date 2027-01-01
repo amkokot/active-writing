@@ -81,17 +81,25 @@ function markText(host: HTMLElement, marks: PreviewComment[], reading: boolean, 
   let timer: ReturnType<typeof setTimeout>;
   function click(event: MouseEvent) {
     clearTimeout(timer);
-    if (!event.altKey || event.detail !== 1 || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+    if ((reading && !event.altKey) || event.detail !== 1 || event.button !== 0 || event.shiftKey || event.defaultPrevented || event.ctrlKey || event.metaKey ||
       (event.target as Element).closest("a,button") || !window.getSelection()?.isCollapsed) return;
     // Hit testing only on deliberate clicks, never during panning or typing.
     const hit = owned.find(({range}) => Array.from(range.getClientRects()).some(r =>
       event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom));
-    if (hit) timer = setTimeout(()=>open?.(hit.mark.id), 350);
+    if (!hit) return;
+    // A comment can overlap a comparison change. Leave the preference untouched.
+    if (!reading) event.preventDefault();
+    timer = setTimeout(()=>open?.(hit.mark.id), 350);
   }
-  if (open && owned.length) host.addEventListener("click", click);
+  const cancel=()=>clearTimeout(timer);
+  if (open && owned.length) {
+    host.addEventListener("click", click, true);
+    host.addEventListener("dblclick", cancel);
+  }
   return { activeFound, clear() {
     clearTimeout(timer);
-    host.removeEventListener("click", click);
+    host.removeEventListener("click", click, true);
+    host.removeEventListener("dblclick", cancel);
     delete host.dataset.commentNearby;
     for (const {name,range} of owned) {
       const group = CSS.highlights.get(name);

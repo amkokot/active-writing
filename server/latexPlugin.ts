@@ -1,3 +1,4 @@
+import {joinLogLines} from "../src/compileHelp.ts";
 import {inboxEndpoint,inboxPath} from "./inboxGithub.ts";
 import {inboxDefaults} from "./inboxDefaults.ts";
 import {recordReview} from "./reviewHistory.ts";
@@ -21,7 +22,7 @@ import { run } from "./commands.ts";
 import { checked } from "./commands.ts";
 import { compareSource, markPass } from "./compareSource.ts";
 import { comparePdf } from "./comparePdf.ts";
-import { editableProject, getProject, hash, inside, parseProject, publicDocument, readSourceFile, registerProject, registry, saveEdits } from "./projects.ts";
+import { editableProject, getProject, hash, inside, parseProject, projectFiles, projectRevision, publicDocument, readSourceFile, registerProject, registry, saveEdits } from "./projects.ts";
 import { changeEnvironment } from "./environmentEditing.ts";
 import { joinParagraphs, undoParagraphJoin } from "./paragraphEditing.ts";
 import { createSectionFile, undoSectionFile } from "./sectionFiles.ts";
@@ -194,6 +195,7 @@ function diagnosticSuggestions(code: string) {
 }
 
 export function parseLatexDiagnostics(log: string): LatexDiagnostic[] {
+  log=joinLogLines(log);
   const diagnostics: LatexDiagnostic[] = [];
   const seen = new Set<string>();
   const add = (diagnostic: Omit<LatexDiagnostic, "id" | "suggestions">) => {
@@ -211,14 +213,17 @@ export function parseLatexDiagnostics(log: string): LatexDiagnostic[] {
   // active. Do not guess a file for legacy warnings based on the root document.
   for (const match of log.matchAll(/^([^\r\n]+?\.tex):(\d+):\s*([^\r\n]+)/gm)) {
     const message = match[3].trim();
+    if(message.startsWith("==>"))continue;
+    const context=log.slice(match.index!+match[0].length,match.index!+match[0].length+600).split(/\n(?:! |.*?\.tex:\d+:)/)[0];
+    const excerpt=context.match(/^l\.\d+ +(.*)$/m)?.[1]?.trim();
     const lower = message.toLowerCase();
     add({ severity: "error", title: message.replace(/\.$/, ""), message,
       code: lower.includes("undefined control sequence") ? "undefined_control_sequence"
         : lower.includes("missing $") ? "missing_math_delimiter" : "latex_error",
-      file: match[1].trim(), line: Number(match[2]) });
+      file: match[1].trim(), line: Number(match[2]),excerpt });
   }
 
-  for (const match of log.matchAll(/!\s+([^\r\n]+)(?:[\s\S]{0,500}?l\.(\d+)\s*([^\r\n]*))?/g)) {
+  for (const match of log.matchAll(/^![ \t]+([^\r\n]+)(?:[\s\S]{0,500}?^l\.(\d+)[ \t]*([^\r\n]*))?/gm)) {
     const message = match[1].trim();
     if (message.startsWith("==>")) continue;
     const lower = message.toLowerCase();
@@ -381,6 +386,26 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
   if (Object.keys(request.paragraphEdits ?? {}).length) {
     await saveEdits(workspaceRoot, project.id, request.paragraphEdits ?? {}, request.revision);
   }
+  // A repeat compile needs the same disk checks, but no structural parse.
+  // Original-page extraction and filtered builds need the full document.
+  if(mode==="full"&&!snapshot&&!corpus&&!request.originalPages&&!request.force&&request.revision&&!Object.keys(request.paragraphEdits??{}).length){
+    try{
+      const file=path.join(buildRoot,"full-compile.json");
+      const record=JSON.parse(await readFile(file,"utf8")) as BuildRecord;
+      if(record.mode==="full"&&record.cacheVersion===1&&record.success&&(!record.draft||draft)&&!record.corpusRevision&&
+        record.sourceRevision===request.revision&&record.mainFile===project.mainFile&&record.engine===project.engine&&
+        record.inputHash===hash(await readFile(path.join(projectRoot,project.mainFile),"utf8"))){
+        const metadata=JSON.stringify(record.dependencies);
+        if(await dependenciesUnchanged(record.dependencies)&&await projectRevision(projectRoot,await projectFiles(projectRoot))===request.revision){
+          if(metadata!==JSON.stringify(record.dependencies))await writeFile(file,JSON.stringify(record,null,2),"utf8");
+          const {dependencies,sourceRanges,workingKey,...result}=record;
+          const cached={...result,cacheHit:true,requestedAt:new Date().toISOString(),durationMs:Math.round(performance.now()-started)};
+          await writeFile(path.join(buildRoot,"last-compile.json"),JSON.stringify(cached,null,2),"utf8");
+          return cached;
+        }
+      }
+    }catch{/* Fall back to the full validation and compile path. */}
+  }
   const parsed = snapshot ?? await parseProject(workspaceRoot, project.id, mode === "focus");
   if (parsed.project.id !== project.id || parsed.project.mainFile !== project.mainFile || parsed.project.engine !== project.engine) throw new Error("The compilation manuscript changed.");
   if (request.revision && request.revision !== parsed.revision && !Object.keys(request.paragraphEdits ?? {}).length) {
@@ -535,14 +560,15 @@ async function compileUnlocked(workspaceRoot: string, request: CompileRequest, s
       title: "PDF produced with LaTeX errors", message: "LaTeX completed a PDF after recovering from an error. Check the compiler log; some content may be incorrect.",
       suggestions: ["Inspect the first error in the compiler log and fix the source before sharing this PDF."],
     });
+    const compiledAt=new Date().toISOString();
     const compileResult: CompileResult = {
       corpusRevision: corpus?.revision,
       mode,
       success,
       recovered,
-      pdfUrl: success ? `/api/paperfocus/pdf/${mode}?projectId=${project.id}${artifactKey ? `&build=${artifactKey}` : ""}&v=${Date.now()}` : undefined,
+      pdfUrl: success ? `/api/paperfocus/pdf/${mode}?projectId=${project.id}${artifactKey ? `&build=${artifactKey}` : ""}&v=${Date.parse(compiledAt)}` : undefined,
       durationMs: Math.round(performance.now() - started),
-      compiledAt: new Date().toISOString(),
+      compiledAt,
       log: logTail(engineLog, 90) || (success ? "latexmk completed successfully." : "latexmk failed."),
       diagnostics: [...focusedCacheDiagnostics(diagnostics, mode === "focus" && cleanCurrentFullCache), ...(sourceSnippets.length ? [{ id: "focus-source-snippets", severity: "info" as const, code: "focus_source_snippets", title: `${sourceSnippets.length} snippets shown as source`, message: sourceSnippets.map(p => `${p.file}: ${p.renderIssue}`).join("\n"), suggestions: ["Only this temporary focused PDF uses placeholders. The snippets remain editable in the app and unchanged in the shared LaTeX source. The full build checks all source normally."] }] : [])],
       unavailablePdfDestinations: missingPdfDestinations(engineLog),

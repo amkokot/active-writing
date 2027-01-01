@@ -9,3 +9,6 @@ export type PdfReference = {
   target: PreviewLocation;
 };
 export const PdfReferenceContext = createContext<Dispatch<SetStateAction<PdfReference | undefined>> | undefined>(undefined);
+
+export type PdfOwner = Pick<PdfReference,"pdf"|"url">;
+export const PdfOwnerContext=createContext<Dispatch<SetStateAction<PdfOwner|undefined>>|undefined>(undefined);

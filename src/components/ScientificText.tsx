@@ -1,14 +1,14 @@
 import { useMemo } from "react";
-import katex from "katex";
+import {mathPreview} from "../mathPreview";
 import "katex/dist/katex.min.css";
 import { mathParts } from "../mathText";
 
-export function ScientificText({ text }: { text: string }) {
+export function ScientificText({ text,macros }: { text: string;macros?:Record<string,string> }) {
   const parts = useMemo(() => mathParts(text).map((part) => {
     if (!part.math) return part;
-    try { return { ...part, html: katex.renderToString(part.text, { displayMode: part.display, trust: false, maxExpand: 500, maxSize: 10, throwOnError: false, strict: "ignore", macros: {} }) }; }
-    catch { return { text: `${part.display ? "$$" : "$"}${part.text}${part.display ? "$$" : "$"}` }; }
-  }), [text]);
+    const html=mathPreview(part.text,!!part.display,macros);
+    return html?{...part,html}:{text:text.slice(part.start,part.end)};
+  }), [text,macros]);
   return <div className="study-prose">{parts.map((part, index) => "html" in part
     ? <span key={index} className={part.display ? "study-math-display" : "study-math"} data-latex={`${part.display ? "$$" : "$"}${part.text}${part.display ? "$$" : "$"}`} dangerouslySetInnerHTML={{ __html: part.html! }} />
     : <span key={index}>{part.text}</span>)}</div>;

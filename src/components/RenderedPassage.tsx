@@ -17,6 +17,26 @@ interface PassageProps extends ReplyMarkdownProps {
   paragraphId?: string;
   onPassageReference?: (paragraphId: string, token: Parameters<NonNullable<ReplyMarkdownProps["onReference"]>>[0]) => void;
 }
+// A source save replaces the project object. Invalidate image URLs, label
+// numbers and macro definitions only where they actually affect a passage.
+const signatures=new WeakMap<object,string>();
+function signature(value?:object){
+  if(!value)return "";
+  let key=signatures.get(value);
+  if(key===undefined){
+    key=JSON.stringify(value instanceof Map?[...value]:value);
+    signatures.set(value,key);
+  }
+  return key;
+}
+function samePassage(a:PassageProps,b:PassageProps){
+  if(a.text!==b.text||a.paragraphId!==b.paragraphId||a.onReference!==b.onReference||
+    a.onHeading!==b.onHeading||a.onPassageReference!==b.onPassageReference||a.contents!==b.contents)return false;
+  const prev=a.figureContext,next=b.figureContext;
+  if(prev!==next&&(prev?.projectId!==next?.projectId||!!prev!==!!next||
+    /\\includegraphics\b/.test(b.text)||signature(prev?.previewMacros)!==signature(next?.previewMacros)))return false;
+  return a.referenceLabels===b.referenceLabels||signature(a.referenceLabels)===signature(b.referenceLabels);
+}
 export default memo(function RenderedPassage(props: PassageProps) {
   const identity = `${props.figureContext?.projectId ?? ""}:${props.figureContext?.revision ?? ""}`;
   const [shown, setShown] = useState({identity, text: props.text});
@@ -33,4 +53,4 @@ export default memo(function RenderedPassage(props: PassageProps) {
   const onReference = useStableEvent((...args: Parameters<NonNullable<ReplyMarkdownProps["onReference"]>>) => props.paragraphId && props.onPassageReference ? props.onPassageReference(props.paragraphId,args[0]) : props.onReference?.(...args));
   const onHeading = useStableEvent((id: string) => props.onHeading?.(id));
   return <PassageBoundary {...props} text={shown.identity === identity ? shown.text : props.text} onReference={props.onReference || props.onPassageReference ? onReference : undefined} onHeading={props.onHeading ? onHeading : undefined} />;
-});
+},samePassage);

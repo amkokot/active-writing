@@ -10,7 +10,7 @@ import {usePreferenceClick} from "./Preference";
 /** Native, selectable text aligned with the same CSS-pixel viewport as the canvas. */
 export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, scale, onSourcePosition, work }: {
   document: PDFDocumentProxy; pageNumber: number; scale: number;
-  onSourcePosition?: (page: number, x: number, y: number) => void;
+  onSourcePosition?: (page: number, x: number, y: number, run?:import("../pdfProseJump").PdfRun) => void;
   work?: ReturnType<typeof pdfWorkQueue>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,7 +86,11 @@ export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, sca
   return <>
     <div className="pdf-text-layer" ref={containerRef} onDoubleClick={event => {
       const rect = event.currentTarget.closest(".pdf-page-surface")?.getBoundingClientRect();
-      if (rect) onSourcePosition?.(pageNumber, (event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale);
+      if (!rect) return;
+      const caret=event.currentTarget.ownerDocument.caretPositionFromPoint?.(event.clientX,event.clientY);
+      const run=caret?.offsetNode.nodeType===3 && event.currentTarget.contains(caret.offsetNode)
+        ? {text:caret.offsetNode.textContent??"",offset:caret.offset}:undefined;
+      onSourcePosition?.(pageNumber, (event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale,run);
     }} />
     {error && <small className="pdf-text-selection-error" role="status">Text selection unavailable on this page.</small>}
   </>;

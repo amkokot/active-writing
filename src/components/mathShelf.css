@@ -13,3 +13,9 @@
 .aw-shelf .study-prose{margin:0;padding:0 15px 14px;max-height:30dvh;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;font:16px/1.5 Georgia,serif;color:inherit}
 .aw-shelf .study-math-display{display:block;overflow:auto}
 .aw-shelf .katex-display{margin:.35em 0}
+
+.aw-shelf textarea{width:calc(100% - 24px);margin:0 12px 8px;resize:vertical;min-height:54px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px;font:13px/1.45 monospace}
+.aw-shelf details{margin:0 12px 10px;font-size:12px;overflow-wrap:anywhere}
+.aw-shelf summary{cursor:pointer;color:var(--accent)}
+.aw-shelf del{background:#e0666633}
+.aw-shelf ins{background:#38ae7733}

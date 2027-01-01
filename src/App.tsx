@@ -75,10 +75,14 @@ import {
 import { Manuscript } from "./components/Manuscript";
 import { sourceSelection } from "./comparisonComments";
 import { PlainSourceEditor } from "./components/PlainSourceEditor";
+import {readEditorSource} from "./editorWarmSource";
+import {pdfProseJump} from "./pdfProseJump";
 import { Outline } from "./components/Outline";
 import { defaultHandoff, initialCollapsed } from "./workspaceTools";
 import { Preview, PdfViewer } from "./components/Preview";
-import {PdfReferenceContext,type PdfReference} from "./pdfReference";
+import NotationFinder from "./components/NotationFinder";
+import {tokenAt} from "./sourceTools";
+import {PdfOwnerContext,type PdfOwner,PdfReferenceContext,type PdfReference} from "./pdfReference";
 import { PreviewComments } from "./components/PreviewComments";
 import { previewComments, rememberLocation } from "./previewComments";
 import { ThemeWorkspace } from "./components/ThemeWorkspace";
@@ -124,7 +128,7 @@ import type { BlockTypes } from "./environmentEditing";
 import type { QueuedPassage } from "./queueEntries";
 import { isCompileShortcut, isNewCommentShortcut } from "./commentKeyboard";
 import type { SavedCaret } from "./acknowledgedSave";
-import { finishNavigationDraft, prepareProjectNavigation, sourceFileTarget } from "./projectNavigation";
+import { finishNavigationDraft, prepareProjectNavigation } from "./projectNavigation";
 import { checkParagraph, turboWindows, scrollTurbo, reviewed, turboPass, undoCheck } from "./turbo";
 import { adjacentManuscriptSection, chooseManuscriptScope, locateSourcePassage, manuscriptBlockWindow, manuscriptScope } from "./manuscriptView";
 import { currentSourceFile, type SourceJumpTarget, type SourceViewportPosition } from "./sourceViewport";
@@ -171,6 +175,7 @@ import type {
 } from "./types";
 
 // Keep the editor available before optional research/math and inspector tools load.
+const LiveEquation = lazy(() => import("./components/LiveEquation"));
 const ResearchNotebook = lazy(() => import("./components/ResearchNotebook").then((module) => ({ default: module.ResearchNotebook })));
 const ManuscriptPrompt = lazy(() => import("./components/ManuscriptPrompt").then((module) => ({ default: module.ManuscriptPrompt })));
 const ReferenceDrawer = lazy(() => import("./components/ReferenceDrawer").then((module) => ({ default: module.ReferenceDrawer })));
@@ -178,7 +183,9 @@ const HandoffReply = lazy(() => import("./components/HandoffReply").then((module
 const RewriteDrawer = lazy(() => import("./components/RewriteDrawer").then((module) => ({ default: module.RewriteDrawer })));
 const AgentHandoff = lazy(() => import("./components/AgentHandoff").then((module) => ({ default: module.AgentHandoff })));
 const LatexAssistant = lazy(() => import("./components/LatexAssistant").then((module) => ({ default: module.LatexAssistant })));
-const RepositoryPanel = lazy(() => import("./components/RepositoryPanel").then((module) => ({ default: module.RepositoryPanel })));
+const loadPaperFiles = () => import("./components/RepositoryPanel");
+const warmPaperFiles = () => { void loadPaperFiles().catch(() => {}); };
+const RepositoryPanel = lazy(() => loadPaperFiles().then((module) => ({ default: module.RepositoryPanel })));
 const ReviewPanel = lazy(() => import("./components/ReviewPanel").then((module) => ({ default: module.ReviewPanel })));
 const WritingPanel = lazy(() => import("./components/WritingPanel").then((module) => ({ default: module.WritingPanel })));
 const toolLoading = <div className="tool-loading" role="status">Loading tools…</div>;
@@ -342,6 +349,7 @@ export default function App() {
     }).catch(()=>{console.warn("Aw could not record this review checkpoint.")});
   }
   function toggleReview(){
+    if(finder)setFinder(undefined);
     if(sidePdf&&reviewOpen){setPdfReference(undefined);return}
     if(!reviewOpen)openReview();
     else window.document.querySelector<HTMLButtonElement>(".review-panel .inspector-header button[title*='Esc']")?.click();
@@ -403,7 +411,13 @@ export default function App() {
   const [sourcePanelOpen, setSourcePanelOpen] = useState(false);
   const plainSourceFlush=useRef<(()=>Promise<void>)|undefined>(undefined);
   const [plainFile,setPlainFile]=useState<string>();
-  const [preambleEditing,setPreambleEditing]=useState(false);
+  // Excerpt passes can show disjoint passages from multiple files. Ordinary
+  // editing always uses the literal source, including the title and preamble.
+  // Never cover an unfinished passage recovery with a different buffer.
+  const sourceBusy=useRef(false);
+  const fileEditing=state.lens==="paper" && !state.turbo.enabled && !state.blockWindow
+    && !state.focusedNodeId && !state.hiddenNodeIds.length
+    && !Object.keys(state.paragraphEdits).length && !state.sourceSaveContinuation;
   const commandFlushes = useRef(new Map<string, () => Promise<void>>());
   const commandSaveQueue = useRef<Promise<void>>(Promise.resolve());
   const commandEditing = useMemo<SourceCommandEditing>(() => ({
@@ -432,6 +446,9 @@ export default function App() {
   const [activeRewriteId, setActiveRewriteId] = useState<string>();
   const [toast, setToast] = useState<string>();
   const [compileMenuOpen, setCompileMenuOpen] = useState(false);
+  const [liveEquations,setLiveEquations]=useState(()=>{
+    try{return localStorage.getItem("active-writing.live-equations")==="on"}catch{return false}
+  });
   const [fastSlideCompile, setFastSlideCompile] = useState(() => {
     try { return localStorage.getItem("active-writing.fast-slide-compile") !== "off"; }
     catch { return true; }
@@ -464,6 +481,14 @@ export default function App() {
   const [workbenchDetailsOpen, setWorkbenchDetailsOpen] = useState(false);
   useEffect(() => { setManuscriptPromptOpen(false); setWorkbenchDetailsOpen(false); setCompileMenuOpen(false); setLatexMenuOpen(false); setDisplayMenuOpen(false); }, [document?.project.id, state.destination]);
   const [compiling, setCompiling] = useState(false);
+  const [pdfOwner,setPdfOwner]=useState<PdfOwner>();
+  const [finder,setFinder]=useState<{term:string;key:number;ready?:boolean}>();
+  const finderReady=useStableEvent((ready:boolean)=>setFinder(f=>f&&!!f.ready!==ready?{...f,ready}:f));
+  const findNotation=useStableEvent((context:import("./SourceToolsHost").Context)=>{
+    setPdfReference(undefined);
+    setFinder({key:Date.now(),term:(context.selection.trim()||tokenAt(context.text,context.offset)).slice(0,512)});
+  });
+  useLayoutEffect(()=>setFinder(undefined),[document?.project.id,document?.project.mainFile,state.destination]);
   const [pdfReference,setPdfReference]=useState<PdfReference>();
   const [compileResult, setCompileResult] = useState<CompileResult>();
   const forwardSyncSequence = useRef(0);
@@ -499,7 +524,27 @@ export default function App() {
   const buildIssue=compileResult&&(!compileResult.success||compileResult.recovered||compileResult.diagnostics?.some(d=>d.severity==="error"));
   const [searchQuery, setSearchQuery] = useState("");
   const [referenceRequest, setReferenceRequest] = useState<ReferenceRequest>();
-  const [jumpTarget, setJumpTarget] = useState<SourceJumpTarget>();
+  const [jumpTarget, installJump] = useState<SourceJumpTarget>();
+  const jumpRequest=useRef(0);
+  const recentPdfHits=useRef(new Map<string,{paragraphId:string;paragraphOffset?:number}>());
+  function setJumpTarget(target?:SourceJumpTarget, owner=latestDocument.current){
+    const request=++jumpRequest.current;
+    const node=owner?.nodes.find(n=>n.id===target?.nodeId);
+    const command=target?.command==="closing"?node?.sourceClosing:node?.sourceOpening;
+    const file=target?.sourceOffset!==undefined?undefined:target?.paragraphId?owner?.paragraphs.find(p=>p.id===target.paragraphId)?.file:
+      target?.command?command?.file:undefined;
+    if(file && owner?.files.includes(file)){
+      if(file!==(plainFile??owner.project.mainFile) && sourceBusy.current && plainSourceFlush.current){
+        void plainSourceFlush.current().then(()=>{
+          if(request!==jumpRequest.current||owner.project.id!==latestDocument.current?.project.id||owner.project.mainFile!==latestDocument.current.project.mainFile)return;
+          setPlainFile(file);installJump(target);
+        }).catch(error=>setToast(error.message));
+        return;
+      }
+      setPlainFile(file);
+    }
+    installJump(target);
+  }
   const sourcePositionReader = useRef<(() => SourceViewportPosition | undefined) | undefined>(undefined);
   const manuscriptReturnPositions = useRef(new Map<string, SourceViewportPosition & {file?: string; paragraphText: string; revision: string}>());
   const saveWorkspaceView = useStableEvent(() => {
@@ -511,12 +556,12 @@ export default function App() {
       const view = sourcePositionReader.current?.(), paragraph = paper.paragraphs.find(p => p.id === view?.paragraphId);
       const sourcePosition = paragraph && view ? { ...view, file: paragraph.file, paragraphText: latestState.current.paragraphEdits[paragraph.id] ?? paragraph.text, revision: paper.revision }
         : old?.rootFile === paper.project.mainFile ? old.sourcePosition : undefined;
-      const value = JSON.stringify({ version: 1, rootFile: paper.project.mainFile, previewFormat, rawEditor: preambleEditing, sourceFile: plainFile, sourcePosition, manuscriptView: manuscriptView(latestState.current) });
+      const value = JSON.stringify({ version: 1, rootFile: paper.project.mainFile, previewFormat, rawEditor: fileEditing, sourceFile: plainFile, sourcePosition, manuscriptView: manuscriptView(latestState.current) });
       cache.writeSnapshot(key, value, value);
       cache.writeSnapshot(resumeKey(paper.project.id), value, value);
     } catch { /* Source/notebook draft caching reports its own storage failures. */ }
   });
-  useEffect(() => { if (document) saveWorkspaceView(); }, [document?.project.id, document?.project.mainFile, state.activeNodeId, state.activeParagraphId, state.focusedNodeId, state.hiddenNodeIds, state.collapsedNodeIds, state.progressByNode, previewFormat, preambleEditing, plainFile, saveWorkspaceView]);
+  useEffect(() => { if (document) saveWorkspaceView(); }, [document?.project.id, document?.project.mainFile, state.activeNodeId, state.activeParagraphId, state.focusedNodeId, state.hiddenNodeIds, state.collapsedNodeIds, state.progressByNode, previewFormat, fileEditing, plainFile, saveWorkspaceView]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const scrolled = (event: Event) => { if (!(event.target instanceof Element) || !event.target.matches(".manuscript-scroll")) return; clearTimeout(timer); timer = setTimeout(saveWorkspaceView, 300); };
@@ -755,18 +800,28 @@ export default function App() {
     : inspectorOpen && !commentColumnOpen ? "hidden" : state.previewMode;
   const referenceEnabled=chromePreferences.referencePane&&!phoneWorkspace&&state.destination==="manuscript"&&
     previewFormat==="pdf"&&effectivePreviewMode!=="hidden"&&!advancedCompare;
-  const sidePdf=referenceEnabled&&pdfReference?.url===compileResult?.pdfUrl?pdfReference:undefined;
+  useEffect(()=>{
+    if(!document||!fileEditing||previewFormat!=="pdf"||phoneWorkspace||effectivePreviewMode!=="full"||state.destination!=="manuscript")return;
+    const file=plainFile&&document.files.includes(plainFile)?plainFile:document.project.mainFile;
+    const timer=setTimeout(()=>{
+      if(!window.document.hidden)void readEditorSource(document,file).catch(()=>{/* retry on open */});
+    },450);
+    return ()=>clearTimeout(timer);
+  },[document?.project.id,document?.project.mainFile,document?.revision,fileEditing,plainFile,phoneWorkspace,effectivePreviewMode,previewFormat,state.destination]);
+  const finderOwner=finder&&previewFormat==="pdf"&&effectivePreviewMode!=="hidden"&&!advancedCompare&&!phoneWorkspace&&pdfOwner?.url===compileResult?.pdfUrl?pdfOwner:undefined;
+  const finderPane=finderOwner&&finder?.ready;
+  const sidePdf=!finder&&referenceEnabled&&pdfReference?.url===compileResult?.pdfUrl?pdfReference:undefined;
   useLayoutEffect(()=>{if(!sidePdf&&pdfReference)setPdfReference(undefined)},[sidePdf,pdfReference]);
   const panePosition=usePanePosition([state.destination,document?.project.id,document?.project.mainFile].join("/"),
-    (comparing?"compare":effectivePreviewMode==="full"?"read":"edit")+effectivePreviewMode,previewFormat,preambleEditing?"plain":"blocks");
+    (comparing?"compare":effectivePreviewMode==="full"?"read":"edit")+effectivePreviewMode,previewFormat,fileEditing?"plain":"blocks");
   const restoredLayout=useRef(false);
   const readingReturn=useRef<{identity:string;compare:boolean;mode:"split"|"hidden"}|undefined>(undefined);
   const linkActive=comparing?scrollLocked:editorLocked;
-  const canLink=effectivePreviewMode==="split"&&(comparing||preambleEditing||(!blockWindow&&!state.turbo.enabled));
+  const canLink=effectivePreviewMode==="split"&&(comparing||fileEditing||(!blockWindow&&!state.turbo.enabled));
   useComparisonScroll(panePosition.stage,canLink&&!comparing&&editorLocked,"editor");
   useLayoutEffect(()=>{
     panePosition.stage.current?.querySelectorAll(".pdf-canvas-scroll").forEach(pane=>pane.dispatchEvent(new Event("aw-fit-pdf")));
-  },[effectivePreviewMode,comparing,inspectorOpen,reviewOpen,state.outlineCollapsed,paneSplit.share,!!sidePdf]);
+  },[effectivePreviewMode,comparing,inspectorOpen,reviewOpen,state.outlineCollapsed,paneSplit.share,!!sidePdf,!!finderPane]);
   useEditorHealth({project:document?.project.id,backend:largerRecovery.backend,browser:browserRecoveryError,
     indexed:largerRecovery.error,source:autoSaveError,comments:workbenchStorage.error,notebook:notebookStorage.error,
     monitor:sourceMonitor.error,refresh:sourceRefreshError,conflicts:sourcePlan?.conflicts.length??0,
@@ -813,7 +868,7 @@ export default function App() {
     return ()=>window.removeEventListener("pagehide",store);
   },[document?.project.id,document?.project.mainFile,comparing,scrollLocked,editorLocked]);
   function toggleReading(){
-    if(!document||compareSaving||manuscriptBusy||switchingSource||environmentBusy)return;
+    if(!document||compareSaving||manuscriptBusy||environmentBusy)return;
     if(effectivePreviewMode!=="full"){void selectManuscriptView("read");return;}
     const saved=readingReturn.current;
     if(saved?.identity!==manuscriptBuildIdentity(document)){void selectManuscriptView("split");return;}
@@ -822,11 +877,14 @@ export default function App() {
   }
   const toolbarKey=useStableEvent((event:KeyboardEvent)=>{
     if(event.defaultPrevented||event.isComposing||event.repeat||repositoryOpen||phoneWorkspace)return;
+    if(event.key==="Escape"&&finder&&!window.document.querySelector('dialog[open]:not(.review-host),[aria-modal="true"],:popover-open')){
+      event.preventDefault();setFinder(undefined);return;
+    }
     // Selection handlers consume Ctrl+M first. A caret alone opens the last thread.
     if(isNewCommentShortcut(event)&&document&&state.destination==="manuscript"&&!window.document.querySelector('dialog[open]:not(.review-host),[aria-modal="true"],:popover-open')){
       event.preventDefault();
       setPdfReference(undefined);
-      if(!reviewOpen)openReview();
+      setFinder(undefined);if(!reviewOpen)openReview();
       return;
     }
     if(event.ctrlKey||event.metaKey||event.shiftKey)return;
@@ -858,7 +916,7 @@ export default function App() {
   useEffect(()=>{window.addEventListener("keydown",toolbarKey);return()=>window.removeEventListener("keydown",toolbarKey)},[toolbarKey]);
   async function selectManuscriptView(mode:"edit"|"read"|"split"|"source"){
     try{
-      if(preambleEditing&&mode==="read")await savePaper();
+      if(fileEditing&&mode==="read")await savePaper();
       if(mode==="read"){
         if(document&&effectivePreviewMode!=="full")readingReturn.current={identity:manuscriptBuildIdentity(document),compare:comparing,mode:effectivePreviewMode};
         sourceSyncSequence.current++;setForwardSyncRequest(undefined);
@@ -869,7 +927,7 @@ export default function App() {
     }catch(error){setToast((error as Error).message)}
   }
   const turboBlocked = inspectorOpen || compiling || savingHandoff || repositoryOpen || state.destination === "notebook";
-  const sectionNavigation = document && state.destination === "manuscript" && state.lens === "paper" && !preambleEditing && !state.blockWindow && !state.turbo.enabled && state.focusedNodeId ? {
+  const sectionNavigation = document && state.destination === "manuscript" && state.lens === "paper" && !fileEditing && !state.blockWindow && !state.turbo.enabled && state.focusedNodeId ? {
     key: `${document.project.id}:${document.project.mainFile}:${state.focusedNodeId}`,
     previous: adjacentManuscriptSection(manuscriptNodes, state.focusedNodeId, state.hiddenNodeIds, -1)?.title,
     next: adjacentManuscriptSection(manuscriptNodes, state.focusedNodeId, state.hiddenNodeIds, 1)?.title,
@@ -923,7 +981,11 @@ export default function App() {
     needsCompile: !compileResult?.success || Boolean(compileResult.stale) || Boolean(Object.keys(state.paragraphEdits).length) || compileResult.sourceRevision !== document?.revision || compileResult.mode !== "full" && compiledScope !== compileScope,
     blocked: turboBlocked || savingPaper || savingHandoff || sourceRefreshing || compileMenuOpen || latexMenuOpen || Boolean(autoSaveError || incomingSource || pendingSelection || manuscriptPromptOpen),
     blockWindow: Boolean(blockWindow),
-  }, async () => { await compileLatex("full", false, true); });
+  }, async () => {
+    const doc=latestDocument.current;
+    const fast=doc?.slideFiles?.includes(doc.project.mainFile)?fastSlideCompile:fastPaperCompile;
+    await compileLatex("full",false,true,fast);
+  });
   const workSuggestion = useMemo(() => document ? suggestWork(document, state) : undefined,
     [document, state.destination, state.activeNotebookId, state.activeNodeId, state.activeParagraphId, state.notebookEntries, state.suggestions.relation, state.attentionTasks, state.paragraphEdits, state.progressByNode, state.hiddenNodeIds, state.turbo, state.lens]);
   const manuscriptNotebookEntries=useMemo(()=>document ? notebookForManuscript(state.notebookEntries,document.project.mainFile) : state.notebookEntries,[state.notebookEntries,document?.project.mainFile]);
@@ -1045,7 +1107,7 @@ export default function App() {
       || latestDocument.current?.project.engine !== next.project.engine) {
       setCompileResult(manuscriptBuildCache.current.read(next)); setLastFullCompile(undefined); setCompileStale(true);
       pendingRootCompile.current = manuscriptBuildIdentity(next); setRootCompileReady(undefined);
-      setPreambleEditing(false);setPlainFile(undefined);
+      setPlainFile(undefined);
     }
     if (!preserveState || rootChanged || openManuscript) {
       const format = openManuscript ? "pdf" : seededWindow && initialWindowRequest ? initialWindowRequest.format : resume?.previewFormat ?? "reading";
@@ -1053,7 +1115,7 @@ export default function App() {
         void import("./components/PdfViewer").then(module => module.warmPdfWorker()).catch(() => undefined);
       setPreviewFormat(format);
       setPlainFile(resume?.sourceFile && incoming.files.includes(resume.sourceFile) ? resume.sourceFile : undefined);
-      setPreambleEditing(Boolean(resume?.rawEditor && (!resume.sourceFile || incoming.files.includes(resume.sourceFile))));
+
     }
     resumeReadyProject.current = incoming.project.id;
     setSourcePanelOpen(false); setIncomingSource(undefined); setSourceCopies([]); setSourceRefreshError(undefined);
@@ -1085,12 +1147,12 @@ export default function App() {
     });
     setDocument(next); setDocumentEpoch((value) => value + 1); setProjectError(undefined); setAutoSaveError(undefined); setActiveRewriteId(loaded.turbo.enabled ? loaded.attentionTasks.find((task) => task.id === loaded.turbo.reviewingTaskId)?.sessionId : undefined); setActiveHandoff(undefined); setPendingSelection(undefined); setReferenceRequest(undefined); setJumpTarget(undefined); setNavigationHistory([]); setReplyTaskId(undefined);
     if (seededWindow && activeParagraphId) {
-      setJumpTarget({ nodeId: activeNodeId, paragraphId: activeParagraphId, sequence: Date.now() });
+      setJumpTarget({ nodeId: activeNodeId, paragraphId: activeParagraphId, sequence: Date.now() }, next);
       setPreviewJumpTarget({ paragraphId: activeParagraphId, sequence: ++sourceSyncSequence.current });
     } else if ((!preserveState || rootChanged || openManuscript) && loaded.destination === "manuscript" && !resume?.rawEditor) {
       const position = locateSavedPassage(resume?.sourcePosition, next, paragraphEdits);
-      if (position) setJumpTarget({ nodeId: position.nodeId, paragraphId: position.id, viewportOffset: resume!.sourcePosition!.viewportOffset, sequence: Date.now() });
-      else if (activeParagraphId) setJumpTarget({ nodeId: activeNodeId, paragraphId: activeParagraphId, sequence: Date.now() });
+      if (position) setJumpTarget({ nodeId: position.nodeId, paragraphId: position.id, viewportOffset: resume!.sourcePosition!.viewportOffset, sequence: Date.now() }, next);
+      else if (resume && activeParagraphId) setJumpTarget({ nodeId: activeNodeId, paragraphId: activeParagraphId, sequence: Date.now() }, next);
     }
     if (latestProjectId.current !== next.project.id) setReadyReturns([]);
     if (!preserveState && (loaded.draftRevision !== next.revision || loaded.draftMainFile && loaded.draftMainFile !== next.project.mainFile) && Object.keys(paragraphEdits).length) {
@@ -1332,7 +1394,7 @@ export default function App() {
       recentStartupAttempt.current=true;
       const active=window.document.activeElement;
       const target=recentRefreshTarget(recent,current,latestState.current,{follow:followsRecent(localStorage,current.project.id)&&!reloadLayout.current,linked:Boolean(initialWindowRequest),
-        editing:preambleEditing||active instanceof HTMLElement&&(active.isContentEditable||['INPUT','TEXTAREA'].includes(active.tagName))});
+        editing:sourceBusy.current||active instanceof HTMLElement&&(active.isContentEditable||['INPUT','TEXTAREA'].includes(active.tagName))});
       if(target)void switchManuscript(target,undefined,true).then(()=>setToast(`Opened Recent · ${target}`)).catch(reason=>setToast(`Recent is available in the document menu. ${(reason as Error).message}`));
     }).catch(()=>{/* A recent-file hint must never block opening a saved document. */});
     return ()=>{cancelled=true;};
@@ -1517,62 +1579,24 @@ export default function App() {
 
   useEffect(() => {
     if (!document || linkedSourceAutoAttempt.current || linkedSourceOpened || manuscriptBusy || compiling || savingPaper) return;
-    if (!automaticLinkedManuscript(initialWindowRequest, document, latestState.current, preambleEditing)) return;
+    if (!automaticLinkedManuscript(initialWindowRequest, document, latestState.current, sourceBusy.current)) return;
     linkedSourceAutoAttempt.current = true;
     void openLinkedSource();
-  }, [document?.project.id, document?.project.mainFile, linkedSourceOpened, manuscriptBusy, compiling, savingPaper, preambleEditing]);
+  }, [document?.project.id, document?.project.mainFile, linkedSourceOpened, manuscriptBusy, compiling, savingPaper, fileEditing]);
 
-  async function openPlainSource(file?:string,preamble=false,sourceOffset?:number){
+  async function openPlainSource(file?:string,preamble=false,sourceOffset?:number,diagnosticLine?:number,sourceCommand=false){
     try{await savePaper();if(!latestDocument.current)return false;
       setPlainFile(file ?? latestDocument.current.project.mainFile);setPendingSelection(undefined);window.getSelection()?.removeAllRanges();
-      setPreambleEditing(true);
-      patchState({destination:"manuscript",lens:"paper",previewMode:latestState.current.previewMode==="full"?"split":latestState.current.previewMode});
-      if(preamble)setJumpTarget({nodeId:"preamble",sequence:Date.now()});
-      else if(sourceOffset!==undefined)setJumpTarget({nodeId:latestState.current.activeNodeId,sourceOffset,sequence:Date.now()});
+      setJumpTarget(undefined);
+      patchState({destination:"manuscript",lens:"paper",focusedNodeId:undefined,blockWindow:undefined,hiddenNodeIds:[],turbo:{...latestState.current.turbo,enabled:false},previewMode:latestState.current.previewMode==="full"?"split":latestState.current.previewMode});
+      if(diagnosticLine)setJumpTarget({nodeId:latestState.current.activeNodeId,diagnosticLine,sequence:Date.now()});
+      else if(preamble)setJumpTarget({nodeId:"preamble",sequence:Date.now()});
+      else if(sourceOffset!==undefined)setJumpTarget({nodeId:latestState.current.activeNodeId,command:sourceCommand?"opening":undefined,sourceOffset,sequence:Date.now()});
       return true;
     }catch(reason){setToast((reason as Error).message);return false;}
   }
-  async function toggleSourceBlocks(){
-    try{await savePaper();patchState({sourcePresentation:latestState.current.sourcePresentation==="blocks"?"plain":"blocks"});}
-    catch(reason){setToast((reason as Error).message);}
-  }
-
-  const [switchingSource, setSwitchingSource] = useState(false);
-  async function togglePlainSource() {
-    if (switchingSource) return;
-    setSwitchingSource(true);
-    try {
-      if (preambleEditing) {
-        await savePaper();
-        setPreambleEditing(false);
-        const paragraph = latestDocument.current?.paragraphs.find(p => p.id === latestState.current.activeParagraphId);
-        if (paragraph) setJumpTarget({nodeId: paragraph.nodeId, paragraphId: paragraph.id, sequence: Date.now()});
-      } else {
-        const position = sourcePositionReader.current?.();
-        const id = position?.paragraphId ?? latestState.current.activeParagraphId;
-        const file = latestDocument.current?.paragraphs.find(p => p.id === id)?.file;
-        flushParagraph();
-        if (await openPlainSource(file)) {
-          const paragraph = latestDocument.current?.paragraphs.find(p => p.id === latestState.current.activeParagraphId);
-          if (paragraph) setJumpTarget({nodeId: paragraph.nodeId, paragraphId: paragraph.id, sequence: Date.now()});
-        }
-      }
-    } catch (reason) { setToast((reason as Error).message); }
-    finally { setSwitchingSource(false); }
-  }
-
-  async function openSourceFile(file: string, raw = false) {
-    if (!document) return;
-    const target = sourceFileTarget(document, file);
-    if (raw || !target) {if(await openPlainSource(file,true))setRepositoryOpen(false);return;}
-    flushParagraph();
-    navigationArchive.current = undefined;
-    const ancestors = new Set<string>();
-    let node = document.nodes.find(item => item.id === target.nodeId);
-    while (node && !ancestors.has(node.id)) { ancestors.add(node.id); node = document.nodes.find(item => item.id === node?.parentId); }
-    patchState({ destination: "manuscript", lens: "paper", activeNodeId: target.nodeId, activeParagraphId: target.paragraphId,
-      focusedNodeId: target.nodeId, blockWindow: undefined, hiddenNodeIds: state.hiddenNodeIds.filter(id => !ancestors.has(id)), collapsedNodeIds: (state.collapsedNodeIds ?? []).filter(id => !ancestors.has(id)), turbo: { ...state.turbo, enabled: false } });
-    setJumpTarget({ ...target, sequence: Date.now() }); setRepositoryOpen(false);
+  async function openSourceFile(file:string) {
+    if(document && await openPlainSource(file))setRepositoryOpen(false);
   }
 
   async function readCurrentSource(projectId: string) {
@@ -1727,7 +1751,7 @@ export default function App() {
   function switchDestination(destination: AppState["destination"]) {
     flushParagraph();
     if (destination === "manuscript" && state.destination !== "manuscript" && document) {
-      if (preambleEditing) setJumpTarget(undefined);
+      if (fileEditing) setJumpTarget(undefined);
       else {
         const saved = manuscriptReturnPositions.current.get(`${document.project.id}:${document.project.mainFile}`);
         const paragraph = locateSavedPassage(saved, document, latestState.current.paragraphEdits);
@@ -1930,7 +1954,7 @@ export default function App() {
 
   async function changeLens(lens:Lens){
     try{
-      if(preambleEditing){await savePaper();setPreambleEditing(false);}else flushParagraph();
+      if(fileEditing){await savePaper();}else flushParagraph();
       setPendingSelection(undefined);window.getSelection()?.removeAllRanges();patchState({lens});
     }catch(reason){setToast((reason as Error).message);}
   }
@@ -1952,7 +1976,8 @@ export default function App() {
     setState((current) => ({ ...current, turbo: { ...current.turbo, ...patch } }));
   }
 
-  function toggleTurbo() {
+  async function toggleTurbo() {
+    if(fileEditing)try{await savePaper()}catch(error){setToast((error as Error).message);return}
     const position = sourcePositionReader.current?.();
     flushParagraph();
     setReviewOpen(false);
@@ -1979,15 +2004,15 @@ export default function App() {
     setScopeChanging(true);
     try {
     const position = sourcePositionReader.current?.();
-    const paragraphId = preambleEditing ? state.activeParagraphId : position?.paragraphId ?? (state.turbo.enabled ? turboParagraph?.id : blockWindow?.activeId) ?? state.activeParagraphId;
+    const paragraphId = fileEditing ? state.activeParagraphId : position?.paragraphId ?? (state.turbo.enabled ? turboParagraph?.id : blockWindow?.activeId) ?? state.activeParagraphId;
     const nodeId = paragraphs.find(p => p.id === paragraphId)?.nodeId ?? state.activeNodeId;
     const projectId = document?.project.id, root = document?.project.mainFile;
-    if (preambleEditing) await savePaper();
+    if (fileEditing) await savePaper();
     if (latestDocument.current?.project.id !== projectId || latestDocument.current?.project.mainFile !== root) return;
-    setPreambleEditing(false);
+
     flushParagraph(); setPendingSelection(undefined);
     setState(current => chooseManuscriptScope({ ...current, activeNodeId: nodeId, activeParagraphId: paragraphId,
-      blockWindow: current.blockWindow ? { ...current.blockWindow, paragraphId } : undefined }, scope, manuscriptNodes));
+      hiddenNodeIds:scope==="all"?[]:current.hiddenNodeIds, blockWindow: current.blockWindow ? { ...current.blockWindow, paragraphId } : undefined }, scope, manuscriptNodes));
     setJumpTarget({ nodeId, paragraphId, viewportOffset: position?.viewportOffset, sequence: Date.now() });
     if (projectId && root) { setScopeCompileRequest(manuscriptBuildIdentity(latestDocument.current!)); setCompileStale(true); }
     // Reading follows the anchor; PDF scope changes save/build or reuse a cached artifact.
@@ -2075,7 +2100,7 @@ export default function App() {
     let parent = manuscriptNodes.find((node) => node.id === nodeId)?.parentId;
     while (parent && !ancestors.has(parent)) { ancestors.add(parent); parent = manuscriptNodes.find((node) => node.id === parent)?.parentId; }
     const targetId = paragraphId ?? paragraphs.find((p) => p.nodeId === nodeId)?.id;
-    setState((current) => ({ ...current, destination: "manuscript", lens: "paper", activeNodeId: nodeId, focusedNodeId: current.blockWindow ? undefined : nodeId, activeParagraphId: targetId,
+    setState((current) => ({ ...current, destination: "manuscript", lens: "paper", activeNodeId: nodeId, focusedNodeId: current.blockWindow || !current.focusedNodeId ? undefined : nodeId, activeParagraphId: targetId,
       blockWindow: current.blockWindow ? { ...current.blockWindow, paragraphId: targetId } : undefined,
       hiddenNodeIds: current.hiddenNodeIds.filter((id) => !ancestors.has(id)), collapsedNodeIds: current.collapsedNodeIds?.filter((id) => !ancestors.has(id)) }));
   }
@@ -2116,7 +2141,7 @@ export default function App() {
     flushParagraph();
     setNavigationHistory((previous) => [...previous.slice(-15), { lens: state.lens, activeNodeId: state.activeNodeId, focusedNodeId: state.focusedNodeId, hiddenNodeIds: state.hiddenNodeIds, previewMode: state.previewMode, blockWindow: state.blockWindow, returnParagraphId, turboCursor: state.turbo.enabled ? turboParagraph?.id : undefined }]);
     const turboTarget = pass.find((paragraph) => paragraph.id === label.paragraphId) ?? pass.find((paragraph) => paragraph.nodeId === label.nodeId);
-    setState((current) => ({ ...current, lens: "paper", activeNodeId: label.nodeId, focusedNodeId: label.nodeId,
+    setState((current) => ({ ...current, lens: "paper", activeNodeId: label.nodeId, focusedNodeId: current.focusedNodeId ? label.nodeId : undefined,
       blockWindow: undefined,
       turbo: { ...current.turbo, enabled: current.turbo.enabled && Boolean(turboTarget), activeParagraphId: turboTarget?.id ?? current.turbo.activeParagraphId, atEnd: false },
       hiddenNodeIds: current.hiddenNodeIds.filter((id) => !ancestors.has(id)), collapsedNodeIds: current.collapsedNodeIds?.filter((id) => !ancestors.has(id)), previewMode: current.previewMode === "full" ? "split" : current.previewMode }));
@@ -2197,13 +2222,6 @@ export default function App() {
       setPendingSelection(undefined); window.getSelection()?.removeAllRanges();
       setToast("A linked reply is ready. Review it, then resume this new prompt at your saved position.");
     } else showRewrite(selection, source);
-  }
-
-  function beginRewrite() {
-    if (!pendingSelection) return;
-    if (!captureSelection(pendingSelection)) return;
-    const source = flushParagraph(pendingSelection.paragraphId);
-    requestRewrite(pendingSelection, source);
   }
 
   function polishTurboParagraph() {
@@ -2484,6 +2502,7 @@ export default function App() {
     }
   },[reviewOpen,reviewTaskId,reviewPositionKey,unsavedComments.length]);
   function openReview(task?: AttentionTask, blockId?: string) {
+    setFinder(undefined);
     setPdfReference(undefined);
     setUnsavedComments([]);
     setReviewBlockId(blockId);
@@ -2686,7 +2705,7 @@ export default function App() {
       return;
     }
     try {
-      if (preambleEditing) await savePaper();
+      if (fileEditing) await savePaper();
       const current = latestDocument.current;
       if (!current || current.project.id !== owner.projectId) return;
       const opened = owner.rootFile !== current.project.mainFile ? await switchManuscript(owner.rootFile) : current;
@@ -2708,7 +2727,7 @@ export default function App() {
       setJumpTarget({ nodeId: target.nodeId, command: target.command, sourceOffset: target.sourceOffset, paragraphOffset: target.paragraphOffset, flash: true, sequence: ++sourceSyncSequence.current });
       if (paragraphId) syncToPreview(paragraphId, task.id);
     } else { syncToSource(target.paragraphId, target.paragraphOffset); syncToPreview(target.paragraphId, task.id); }
-    if (preambleEditing && target.file) setPlainFile(target.file);
+    if (fileEditing && target.file) setPlainFile(target.file);
     setState(current => ({ ...current, detachedPreview: false }));
     setToast("fileFallback" in target ? "Returned to the original source file. The old passage could not be matched; the saved quote is kept." : target.approximate ? "Returned near the original comment. The text has changed; the saved quote is kept." : target.changedBlock ? "Returned to the edited block. The original quote is preserved." : "Comment's passage shown in source and preview. No comment was resolved.");
   });
@@ -2888,7 +2907,7 @@ export default function App() {
     let parent = manuscriptNodes.find((node) => node.id === target?.nodeId)?.parentId;
     while (parent && !ancestors.has(parent)) { ancestors.add(parent); parent = manuscriptNodes.find((node) => node.id === parent)?.parentId; }
     const paragraph = pass.find((item) => item.id === target?.paragraphId);
-    if (target) setState((current) => ({ ...current, destination: "manuscript", lens: "paper", activeNodeId: target.nodeId, activeParagraphId: target.paragraphId, focusedNodeId: target.nodeId,
+    if (target) setState((current) => ({ ...current, destination: "manuscript", lens: "paper", activeNodeId: target.nodeId, activeParagraphId: target.paragraphId, focusedNodeId: current.focusedNodeId ? target.nodeId : undefined,
       blockWindow: current.blockWindow && target.paragraphId ? { ...current.blockWindow, paragraphId: target.paragraphId } : undefined,
       hiddenNodeIds: current.hiddenNodeIds.filter((id) => !ancestors.has(id)), collapsedNodeIds: current.collapsedNodeIds?.filter((id) => !ancestors.has(id)),
       turbo: { ...current.turbo, enabled: current.turbo.enabled && Boolean(paragraph), activeParagraphId: paragraph?.id ?? current.turbo.activeParagraphId,
@@ -3175,6 +3194,10 @@ export default function App() {
     if (compileResult.mainFile !== document.project.mainFile || compileResult.engine !== document.project.engine) return;
     const projectId = document.project.id;
     const sequence = ++sourceSyncSequence.current;
+    const hitKey=direction==="inverse"&&compileResult.compiledAt?JSON.stringify([projectId,document.project.mainFile,document.revision,
+      compileResult.engine,compileResult.mode,compileResult.artifactKey,compileResult.compiledAt,position.page,position.x,position.y]):undefined;
+    const hit=hitKey?recentPdfHits.current.get(hitKey):undefined;
+    if(hit)return syncToSource(hit.paragraphId,hit.paragraphOffset,true);
     try {
       const response = await fetch("/api/paperfocus/source-sync", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ projectId, displayedMap:true, revision: document.revision, compiledAt: compileResult.compiledAt, hasDrafts: Boolean(Object.keys(latestState.current.paragraphEdits).length), mode: compileResult.mode, artifactKey: compileResult.artifactKey, direction, ...position }) });
@@ -3185,7 +3208,14 @@ export default function App() {
       // Autosave may finish during the lookup. Navigation is approximate and
       // read-only: a revision change must not silently cancel an explicit jump.
       if (!currentSource || currentSource.project.mainFile !== document.project.mainFile || currentSource.project.engine !== document.project.engine) return;
-      if (direction === "inverse") syncToSource(target.paragraphId, target.paragraphOffset, true);
+      if (direction === "inverse") {
+        if(hitKey&&target.paragraphId&&!target.approximate&&currentSource.revision===document.revision){
+          const hits=recentPdfHits.current;
+          hits.set(hitKey,{paragraphId:target.paragraphId,paragraphOffset:target.paragraphOffset});
+          if(hits.size>32)hits.delete(hits.keys().next().value!);
+        }
+        syncToSource(target.paragraphId, target.paragraphOffset, true);
+      }
       else {
         if (compileResult.originalPages && !compileResult.originalPages.includes(target.page)) setCompileResult(current => current ? { ...current, originalPages: undefined, viewNote: "Opened the full PDF to show this passage outside the selected pages." } : current);
         setPreviewJumpTarget({ ...target, sequence, commentId });
@@ -3204,8 +3234,11 @@ export default function App() {
     const requestedDocument = latestDocument.current;
     if (!requestedDocument || manuscriptNavigationBusy.current || compileInFlight.current) return;
     compileInFlight.current = true;
+    void import("./components/PdfViewer").then(module=>module.warmPdfWorker()).catch(()=>undefined);
     sourceSyncSequence.current++; setPreviewJumpTarget(undefined);
-    switchDestination("manuscript");
+    // Rechecking must leave the guide beside the line the writer just fixed.
+    if(latexAssistantOpen&&state.destination==="manuscript")flushParagraph();
+    else switchDestination("manuscript");
     setCompiling(true);
     setCompileMenuOpen(false);
     setState((current) => ({
@@ -3248,6 +3281,7 @@ export default function App() {
       manuscriptBuildCache.current.remember(saved, result);
       if (mode === "focus" && !originalPages && requestedScope !== renderedCompileScope.current) return;
       setCompileResult(result);
+      if(!result.success)setCompileStale(Boolean(Object.keys(latestState.current.paragraphEdits).length));
       if (result.success) {
         setPreviewFormat("pdf");
         announceSaved(saved.project.id, "compile");
@@ -3336,8 +3370,9 @@ export default function App() {
     const paragraphId=paragraphs.find(p=>branch.has(p.nodeId))?.id;
     const reveal=new Set([nodeId]);
     for(let parent=node.parentId;parent&&!reveal.has(parent);parent=manuscriptNodes.find(n=>n.id===parent)?.parentId)reveal.add(parent);
-    if(preambleEditing&&node.sourceOpening){
-      void openPlainSource(node.sourceOpening.file,false,node.sourceOpening.start);
+    if(fileEditing&&node.sourceOpening){
+      patchState({activeNodeId:nodeId,activeParagraphId:paragraphId});
+      setJumpTarget({nodeId,command:"opening",sequence:++sourceSyncSequence.current});
     }else if(state.turbo.enabled)navigateNode(nodeId);
     else {
       patchState({activeNodeId:nodeId,activeParagraphId:paragraphId,
@@ -3353,13 +3388,16 @@ export default function App() {
   });
   const focusOutline = useStableEvent(async (nodeId?: string) => {
     try {
-      if (preambleEditing) { await savePaper(); setPreambleEditing(false); } else flushParagraph();
+      if (fileEditing) { await savePaper();  } else flushParagraph();
       const currentParagraphs = latestDocument.current?.paragraphs ?? paragraphs;
       patchState({ focusedNodeId: nodeId, blockWindow: undefined, turbo: { ...latestState.current.turbo, enabled: false }, ...(nodeId ? { activeNodeId: nodeId, activeParagraphId: currentParagraphs.find((paragraph) => paragraph.nodeId === nodeId)?.id } : {}) });
       if (latestDocument.current) { setScopeCompileRequest(manuscriptBuildIdentity(latestDocument.current)); setCompileStale(true); }
     } catch (reason) { setToast((reason as Error).message); }
   });
-  const hideOutline = useStableEvent((nodeId: string) => setState((current) => ({ ...current, hiddenNodeIds: current.hiddenNodeIds.includes(nodeId) ? current.hiddenNodeIds.filter((id) => id !== nodeId) : [...current.hiddenNodeIds, nodeId] })));
+  const hideOutline = useStableEvent(async (nodeId: string) => {
+    try{await savePaper()}catch(error){setToast((error as Error).message);return}
+    setState(current=>({...current,hiddenNodeIds:current.hiddenNodeIds.includes(nodeId)?current.hiddenNodeIds.filter(id=>id!==nodeId):[...current.hiddenNodeIds,nodeId]}));
+  });
   const progressOutline = useStableEvent((nodeId: string) => {
     if (!document) return;
     try {
@@ -3380,9 +3418,9 @@ export default function App() {
       await savePaper();
       const title=latestDocument.current?.nodes.find(node=>node.id==="document" && node.sourceOpening);
       if(!title)throw Error("No editable title was found. You can add a title in Preamble.");
-      setPreambleEditing(false);
+
       setReviewOpen(false);
-      setState(current=>({...current,lens:"paper",focusedNodeId:undefined,blockWindow:undefined,hiddenNodeIds:current.hiddenNodeIds.filter(id=>id!==title.id),activeNodeId:title.id,activeParagraphId:title.paragraphIds[0],previewMode:current.previewMode==="full"?"split":current.previewMode,turbo:{...current.turbo,enabled:false}}));
+      setState(current=>({...current,lens:"paper",focusedNodeId:undefined,blockWindow:undefined,hiddenNodeIds:[],activeNodeId:title.id,activeParagraphId:title.paragraphIds[0],previewMode:current.previewMode==="full"?"split":current.previewMode,turbo:{...current.turbo,enabled:false}}));
       setJumpTarget({nodeId:title.id,command:"opening",flash:true,sequence:++sourceSyncSequence.current});
     }catch(error){setToast((error as Error).message);}
   });
@@ -3400,7 +3438,7 @@ export default function App() {
       if(saved.project.id!==doc.project.id||saved.project.mainFile!==doc.project.mainFile)throw Error("The manuscript changed. Reopen the tools.");
     };
     return {doc,tasks:s.attentionTasks,edits:s.paragraphEdits,place:{
-      name:"",id:s.activeParagraphId,file:preambleEditing?plainFile??doc.project.mainFile:undefined,
+      name:"",id:s.activeParagraphId,file:fileEditing?plainFile??doc.project.mainFile:undefined,
       offset:el&&!el.dataset.folded?el.selectionStart:undefined,mode:s.previewMode,compare:comparing,comment:reviewOpen?reviewTaskId:undefined,
       format:previewFormat,earlier:revisionPane?.dataset.place,left:copy?.clientHeight?capturePane(copy):undefined,
       lock:comparing?scrollLocked:editorLocked,paragraphHint:doc.paragraphs.find(p=>p.id===s.activeParagraphId)?.text.slice(0,120),
@@ -3409,7 +3447,7 @@ export default function App() {
       await safe();
       const p=latestDocument.current?.paragraphs.find(x=>x.id===id);
       if(!p)throw Error("This passage moved. Reopen the tools.");
-      setComparing(false);setPreambleEditing(false);navigateNode(p.nodeId,p.id);
+      setComparing(false);navigateNode(p.nodeId,p.id);
       setJumpTarget({nodeId:p.nodeId,paragraphId:p.id,sequence:Date.now()});
       setPreviewJumpTarget({paragraphId:p.id,sequence:++sourceSyncSequence.current});
       return true;
@@ -3423,7 +3461,7 @@ export default function App() {
       if(place.file){
         if(!await openPlainSource(place.file,false,place.offset))return false;
       }else{
-        setPreambleEditing(false);
+
         if(p)setJumpTarget({nodeId:p.nodeId,paragraphId:p.id,sequence:Date.now()});
       }
       if(place.format)setPreviewFormat(place.format);
@@ -3485,17 +3523,19 @@ export default function App() {
         </nav>
 
         <div className="topbar-actions">
-          {document&&state.destination==="manuscript"&&<SourceTools key={document.project.id+":"+document.project.mainFile}
-            file={preambleEditing?plainFile??document.project.mainFile:undefined} active={state.activeParagraphId}
+          {document&&state.destination==="manuscript"&&<SourceTools macros={document.previewMacros} findNotation={findNotation} key={document.project.id+":"+document.project.mainFile}
+            file={fileEditing?plainFile??document.project.mainFile:undefined} active={state.activeParagraphId}
             locked={environmentBusy||reviewOpen&&!reviewEditing||manuscriptBusy||sourceRefreshing}
             revision={document.revision} rootKey={JSON.stringify([document.project.id,document.project.mainFile])} read={readingData} prepare={prepareSourceTools} saved={saveToolChanges} jump={jumpFromTools} notice={setToast}/>}
           <HelpGuide/>
           <ResearchInbox key={document?.project.id ?? "workspace"} project={document?.project.id ?? "workspace"} name={document?.project.name} />
           {document && <ManuscriptSwitcher key={`${document.project.id}:${document.project.mainFile}`} document={document} entries={state.notebookEntries} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating || repositoryOpen || environmentBusy}
             recent={recentDocument?.projectId===document.project.id?recentDocument.value:undefined} followRecent={followRecent} onFollowRecent={changeFollowRecent} onRefreshRecent={refreshRecentDocument}
+            activeSource={fileEditing&&state.destination==="manuscript"&&!comparing&&effectivePreviewMode!=="full"?plainFile:undefined}
+            onEditSource={async file=>{if(await openPlainSource(file))setComparing(false);else throw Error("Could not switch files. Check the current draft.")}}
             getSourceFile={() => {
               const position = sourcePositionReader.current?.();
-              return currentSourceFile(document, { raw: preambleEditing, file: plainFile,
+              return currentSourceFile(document, { raw: fileEditing, file: plainFile,
                 paragraphId: position?.paragraphId ?? state.activeParagraphId, nodeId: position?.nodeId ?? state.activeNodeId });
             }}
             onSelect={switchManuscript} onVersion={newVersion} onPurpose={changeManuscriptPurpose} onPin={pinManuscript} onPinSlides={pinSlideDeck} onCreate={(file, title, kind) => switchManuscript(file, { title, kind })}
@@ -3518,7 +3558,7 @@ export default function App() {
                 }}>{codeStyles.map(style=><option key={style}>{style}</option>)}</select></label>
                 <label>Special view<select aria-label="Special manuscript view" value={state.lens} disabled={!document || scopeChanging} onChange={event=>{void changeLens(event.target.value as Lens);}}>{lenses.map(({id,label})=><option key={id} value={id}>{label}</option>)}</select></label>
                 <label><input type="checkbox" checked={state.turbo.enabled} disabled={!document || compiling || savingHandoff} onChange={toggleTurbo}/> Wording pass</label>
-                <label><input type="checkbox" checked={chromePreferences.hideTopbarByDefault} onChange={event => setChromePreferences(current => ({ ...current, hideTopbarByDefault: event.target.checked }))} /> Hide top bar by default</label>
+                <label><input type="checkbox" checked={chromePreferences.autoHideTopbar} onChange={event => setChromePreferences(current => ({ ...current, autoHideTopbar:event.target.checked, hideTopbarByDefault: event.target.checked }))} /> Auto-hide top bar</label>
                 <label>Interface size<select aria-label="Interface size" value={chromePreferences.interfaceSize} onChange={event => setChromePreferences(current => ({ ...current, interfaceSize: event.target.value as typeof current.interfaceSize }))}><option value="auto">Automatic · larger on monitors</option><option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="large">Large</option></select></label>
                 <small>Sizes controls and menus, not the manuscript or PDF. Text panes keep their own zoom.</small>
                 <label>Editor text size<input aria-label="Editor text size" type="range" min="50" max="250" step="5" value={Math.round(editorTextZoom * 100)} onChange={event => setEditorTextZoom(Number(event.target.value) / 100)} /><output>{Math.round(editorTextZoom * 100)}%</output><button type="button" onClick={() => setEditorTextZoom(1)}>Reset</button></label>
@@ -3527,17 +3567,15 @@ export default function App() {
                 <label><input type="checkbox" checked={!chromePreferences.nativePan} onChange={event => setChromePreferences(current => ({ ...current, nativePan: !event.target.checked }))} /> Direct trackpad scrolling</label>
                 <small>Follow both directions in one gesture. Turn off to use browser scrolling.</small>
                 <small>Also use Ctrl/⌘ + wheel or +/− inside the editor. Wraps visually; saved LaTeX line breaks are unchanged.</small>
-                <label><input type="checkbox" checked={chromePreferences.compactAwLinks} onChange={event => setChromePreferences(current => ({ ...current, compactAwLinks: event.target.checked }))} /> Fold long references</label>
+                <label><input type="checkbox" checked={chromePreferences.compactAwLinks} onChange={event => setChromePreferences(current => ({ ...current, compactAwLinks: event.target.checked }))} /> Fold long references in focused passages</label>
                 <label><input type="checkbox" checked={chromePreferences.referencePane} onChange={event=>setChromePreferences(current=>({...current,referencePane:event.target.checked}))}/> Open PDF links beside the current page</label>
                 <label><input type="checkbox" checked={chromePreferences.commentColumn} onChange={event => setChromePreferences(current => ({ ...current, commentColumn: event.target.checked }))} /> Keep preview beside comments</label>
                 <label><input type="checkbox" checked={chromePreferences.spelling} onChange={event=>setChromePreferences(current=>({...current,spelling:event.target.checked}))}/> Spellcheck prose</label>
-                <small>Uses your browser's spelling dictionary. Saved math, commands and reference keys are excluded; mathematical correctness is not checked.</small>
+                <small>Uses your browser’s dictionary. In a full file, it may also flag LaTeX commands and math.</small>
                 <label><input type="checkbox" checked={chromePreferences.latexCompletion} onChange={event=>setChromePreferences(current=>({...current,latexCompletion:event.target.checked}))}/> LaTeX suggestions</label>
                 <small>Type inside cite, ref or includegraphics braces. Ctrl+Space reopens suggestions; Enter or Tab inserts.</small>
                 <small>Comments open in a separate column. Split view keeps source, preview and comments visible.</small>
-                <small>Click … to expand the exact source; leave the passage to fold again. Full-file source stays literal.</small>
-                <label><input type="checkbox" aria-label="Explicit source blocks" checked={state.sourcePresentation==="blocks"} disabled={!document || savingPaper} onChange={()=>{void toggleSourceBlocks();}} /> Show source boxes</label>
-                <small>Off by default. Block tools, focus views and linked proofs remain available either way.</small>
+
                 <details className="second-screen-settings"><summary>Second screen & windows</summary>
                   <small>Open another view, then drag it to your monitor. Locations and zoom stay independent; saved notes and queue work are shared.</small>
                   <div className="window-actions">
@@ -3567,7 +3605,7 @@ export default function App() {
             if (latestDocument.current?.project.id !== owner) throw new Error("The project changed during saving; choose the transfer again.");
           }} />
           <button className="chrome-hide-button" type="button" aria-label={chromePreferences.autoHideTopbar ? "Keep top bar visible" : "Auto-hide top bar"} title={chromePreferences.autoHideTopbar ? "Keep top bar visible" : "Auto-hide top bar · hover to reveal"} onClick={() => {
-            setChromePreferences((current) => ({ ...current, autoHideTopbar: !current.autoHideTopbar }));
+            setChromePreferences((current) => ({ ...current, autoHideTopbar: !current.autoHideTopbar, hideTopbarByDefault: !current.autoHideTopbar }));
             setCompileMenuOpen(false);
             outlineToggleRef.current?.focus();
           }}>{chromePreferences.autoHideTopbar ? <Pin size={14} /> : <ChevronUp size={14} />}</button>
@@ -3598,7 +3636,7 @@ export default function App() {
         onClose={() => setSourcePanelOpen(false)} onCheck={() => void checkSourceFiles()} onRefresh={() => void refreshSourceFiles()}
         onCopy={(text) => void navigator.clipboard.writeText(text).then(() => setToast("Draft text copied. Paste into the passage you choose.")).catch(() => setToast("Clipboard unavailable. Select and copy the draft text manually."))} />}
 
-      <div className={`workspace ${!chromePreferences.sidebarPinned ? "compact-sidebar" : ""} ${inspectorOpen&&!sidePdf ? "has-inspector" : ""} ${referenceRequest ? "has-reference-reader" : ""} ${(state.destination === "notebook" ? !state.notebookIndexVisible : state.outlineCollapsed) ? "no-outline" : ""}`}>
+      <div className={`workspace ${!chromePreferences.sidebarPinned ? "compact-sidebar" : ""} ${inspectorOpen&&!sidePdf&&!finderPane ? "has-inspector" : ""} ${referenceRequest ? "has-reference-reader" : ""} ${(state.destination === "notebook" ? !state.notebookIndexVisible : state.outlineCollapsed) ? "no-outline" : ""}`}>
         {mobileOutlineOpen && (
           <button
             className="mobile-outline-backdrop"
@@ -3703,7 +3741,7 @@ export default function App() {
             >
               <ListTree size={16} />
             </button>
-            <button aria-keyshortcuts="Alt+9" className="paper-files-button" aria-label="Open Paper & files" aria-haspopup="dialog" aria-expanded={repositoryOpen} title={`Paper & files · Alt+9 · ${document?.project.name ?? "Choose a paper"}`} disabled={manuscriptBusy || compiling || savingPaper || savingHandoff || sourceRefreshing || queueNavigating} onClick={openPaperFiles}><FolderOpen size={16} /></button>
+            <button aria-keyshortcuts="Alt+9" className="paper-files-button" aria-label="Open Paper & files" aria-haspopup="dialog" aria-expanded={repositoryOpen} title={`Paper & files · Alt+9 · ${document?.project.name ?? "Choose a paper"}`} onPointerEnter={warmPaperFiles} onFocus={warmPaperFiles} onClick={openPaperFiles}><FolderOpen size={16} /></button>
             <button aria-keyshortcuts="Alt+8" className="theme-toggle" type="button" aria-label={chromePreferences.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={(chromePreferences.theme === "dark" ? "Light mode" : "Dark mode")+" · Alt+8"} onClick={() => setChromePreferences(current => ({ ...current, theme: current.theme === "dark" ? "light" : "dark" }))}>{chromePreferences.theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}</button>
             {state.destination==="notebook"?<><div className="notebook-project">{document?.project.name}</div><div className="notebook-tab-slot" ref={setNotebookTabs}/></>:<div className="breadcrumb">
               {state.destination === "manuscript" && navigationHistory.length > 0 && <button aria-label="Back to previous paper view" title="Back to previous paper view" onClick={() => {
@@ -3717,15 +3755,15 @@ export default function App() {
             {autoSaveError && saveNoticeCollapsed && <button className="save-warning-badge" title={autoSaveError} onClick={() => setSaveNoticeCollapsed(false)}>Save paused</button>}
             {incomingSource && sourcePlan?.conflicts.length ? <button className="save-warning-badge" title="Another editor changed this passage. Your draft is kept; compare both versions." onClick={() => setSourcePanelOpen(open => !open)}>Other edits · {sourcePlan.conflicts.length}</button> : null}
             <NotebookLink key={document?.project.id} destination={state.destination} entries={linkedNotebookEntries} readyEntries={readyNotebookEntries} openedEntryId={state.activeNotebookId} onOpen={openLinkedNotebook} />
-            {state.destination === "manuscript" && <select aria-keyshortcuts="Alt+S" className="manuscript-scope-select" aria-label="Manuscript scope" title="All sections, one section, or a moving block window. Hidden sections stay hidden. · Alt+S" disabled={!document || scopeChanging} value={preambleEditing ? "file" : state.lens === "themes" ? "themes" : state.turbo.enabled ? "turbo" : manuscriptScope(state)} onChange={event => {void changeManuscriptScope(event.target.value as ManuscriptScope);}}>
-              {preambleEditing && <option value="file">Full-file source</option>}
+            {state.destination === "manuscript" && <select aria-keyshortcuts="Alt+S" className="manuscript-scope-select" aria-label="Manuscript scope" title="All sections, one section, or a moving block window. Hidden sections stay hidden. · Alt+S" disabled={!document || scopeChanging} value={state.lens === "themes" ? "themes" : state.turbo.enabled ? "turbo" : manuscriptScope(state)} onChange={event => {void changeManuscriptScope(event.target.value as ManuscriptScope);}}>
+
               {state.lens === "themes" && <option value="themes">Theme excerpts</option>}
               {state.turbo.enabled && <option value="turbo">Wording pass</option>}
               <option value="all">All sections</option><option value="section">This section</option><option value="window">Block window</option>
             </select>}
-            {state.destination === "manuscript" && (state.focusedNodeId || state.blockWindow || state.turbo.enabled || state.lens === "themes" || preambleEditing) && <button aria-keyshortcuts="Alt+X" className="theme-toggle exit-focus-button" disabled={!document || scopeChanging} aria-label="Exit focus · Show all sections" title="Exit focus · Show all sections · Alt+X" onClick={() => void changeManuscriptScope("all")}><Maximize2 size={14} aria-hidden="true" /></button>}
+            {state.destination === "manuscript" && (state.focusedNodeId || state.blockWindow || state.turbo.enabled || state.lens === "themes" || state.hiddenNodeIds.length>0) && <button aria-keyshortcuts="Alt+X" className="theme-toggle exit-focus-button" disabled={!document || scopeChanging} aria-label="Exit focus · Show all sections" title="Exit focus · Show all sections · Alt+X" onClick={() => void changeManuscriptScope("all")}><Maximize2 size={14} aria-hidden="true" /></button>}
             {state.destination === "manuscript" && <div className="view-controls">
-              <button aria-keyshortcuts="Alt+2" className="reference-toolbar-button plain-tex-toggle" aria-label="Plain LaTeX" aria-pressed={preambleEditing} title={(preambleEditing ? "Return to manuscript editing" : "Edit the complete literal LaTeX source")+" · Alt+2"} disabled={!document || switchingSource || savingPaper || manuscriptBusy} onClick={() => {setComparing(false);void togglePlainSource()}}>Plain TeX</button>
+
               <button aria-keyshortcuts="Alt+3" className="reference-toolbar-button aw-compare-open" aria-label="Compare changes" aria-pressed={comparing} title={(comparing?"Return to editing":"Compare with an earlier version")+" · Alt+3"} disabled={compareSaving||!document||(!comparing&&(manuscriptBusy||savingPaper||sourceRefreshing||environmentBusy))} onClick={()=>void (comparing?selectManuscriptView("edit"):beginCompare())}><GitCompare size={16}/></button>
               {comparing&&<button aria-keyshortcuts="Alt+R" className="reference-toolbar-button revision-dropdown" aria-label="Comparison controls" title="Comparison controls · Alt+R" popoverTarget="revision-controls" onClick={event=>{
                 const trigger=event.currentTarget.getBoundingClientRect();
@@ -3737,14 +3775,14 @@ export default function App() {
               }}><ChevronDown size={13}/></button>}
               {canLink&&<button aria-keyshortcuts="Alt+5" className="reference-toolbar-button revision-lock" aria-label="Lock scrolling" aria-pressed={linkActive} title={(linkActive?"Unlock scrolling":"Scroll both panes together")+" · Alt+5"} onClick={()=>comparing?setScrollLocked(value=>!value):setEditorLocked(value=>!value)}>{linkActive?<Link2 size={16}/>:<Unlink size={16}/>}</button>}
               <button aria-keyshortcuts="Alt+1" className="reference-toolbar-button split-layout" aria-label="Manuscript view" title={(effectivePreviewMode==="split"?"Preview only":"Split view")+" · Alt+1 · Esc toggles full preview"} aria-pressed={effectivePreviewMode==="split"} disabled={!document||compareSaving} onClick={()=>effectivePreviewMode==="hidden"?void selectManuscriptView("split"):toggleReading()}><Columns2 size={14}/></button>
-              <button aria-keyshortcuts="Alt+4" className="reference-toolbar-button toolbar-comments" aria-label="Comments" title="Ctrl+M opens comments or comments on selected text · Alt+4 toggles" aria-pressed={reviewOpen&&!sidePdf} disabled={!document} onClick={toggleReview}><MessageSquareText size={15}/>{<small>{openTasks.filter(t=>t.review?.kind==="comment"&&!t.review.replyTo).length||""}</small>}</button>
+              <button aria-keyshortcuts="Alt+4" className="reference-toolbar-button toolbar-comments" aria-label="Comments" title="Ctrl+M opens comments or comments on selected text · Alt+4 toggles" aria-pressed={reviewOpen&&!sidePdf&&!finderPane} disabled={!document} onClick={toggleReview}><MessageSquareText size={15}/>{<small>{openTasks.filter(t=>t.review?.kind==="comment"&&!t.review.replyTo).length||""}</small>}</button>
               <button aria-keyshortcuts="Alt+6" className="reference-toolbar-button source-preview-button" aria-label="Show source in preview" title="Show the current source passage in the PDF or rendered text · Alt+6" disabled={!document || !state.activeParagraphId || compiling} onClick={() => {
                 const paragraphId = pendingSelection?.paragraphId ?? sourcePositionReader.current?.()?.paragraphId ?? state.activeParagraphId;
                 if (paragraphId) syncToPreview(paragraphId);
               }}><Scan size={14} /> Show in preview</button>
               {document?.project.researchCorpus && <ResearchCorpusMenu key={document.project.id} projectId={document.project.id} onSave={savePaper} notebookRevision={()=>latestState.current.notebookRevision??0} />}
+              <button className="reference-toolbar-button" type="button" aria-label="Source tools" aria-keyshortcuts="Control+Shift+P" title="Find notation, files and editing tools · Ctrl+Shift+P" disabled={!document} onMouseDown={e=>e.preventDefault()} onClick={()=>window.dispatchEvent(new Event("aw-source-tools"))}><Search size={14}/></button>
               <div className="toolbar-secondary-controls" id="manuscript-toolbar-controls">
-              {toolbarControlsOpen&&<button type="button" aria-keyshortcuts="Control+Shift+P" title="Source tools · Ctrl+Shift+P" onMouseDown={e=>e.preventDefault()} onClick={()=>{window.dispatchEvent(new Event("aw-source-tools"));setToolbarControlsOpen(false)}}>Source tools</button>}
             {toolbarControlsOpen&&<PriorityQueue settings={state.suggestions} tasks={queueTasks} suggestion={workSuggestion} onSettings={(suggestions) => patchState({ suggestions })}
               scope={queueView.scope} onScope={scope => setQueueView(current => touchQueueView({ ...current, scope }))} queueLoading={projectQueue.loading} queueError={projectQueue.error} navigating={queueNavigating}
               activeId={currentQueueTask && document ? projectQueueId(document.project.id, currentQueueTask.id) : queueCursor}
@@ -3816,7 +3854,7 @@ export default function App() {
               </select></label>
               {buildIssue&&<button type="button" className="build-issue" aria-label="Compilation errors" aria-expanded={latexAssistantOpen}
                 title={compileResult?.success?"PDF compiled with errors · Show details":"Compile failed · Show details"}
-                onClick={()=>{if(latexAssistantOpen)setLatexAssistantOpen(false);else openPassageTool("latex");}}><TriangleAlert size={15}/></button>}
+                onClick={()=>{if(latexAssistantOpen)setLatexAssistantOpen(false);else openPassageTool("latex");}}><TriangleAlert size={15}/>{compileResult?.success?"Check PDF":"Fix build"}</button>}
               <div className="compile-control" ref={compileControlRef}>
                 <button className="primary-button compile-main" disabled={compiling || !document} aria-label={compiling ? "Compiling…" : "Compile"}
                   title="Compile · Ctrl+Enter (⌘+Enter on Mac) · choose editing speed in the arrow menu" onClick={() => void compileCurrent()} type="button">
@@ -3824,6 +3862,10 @@ export default function App() {
                 </button>
                 <button aria-keyshortcuts="Alt+C" title="Compile options · Alt+C" className="primary-button compile-menu-button" aria-label="Compile options" aria-expanded={compileMenuOpen} aria-controls="compile-options" disabled={compiling || !document} onClick={() => setCompileMenuOpen(open => !open)} type="button"><ChevronDown size={12} /></button>
                 {compileMenuOpen && <div className="compile-menu" id="compile-options" aria-label="Compile options">
+                  {!phoneWorkspace&&<label className="fast-slide-setting"><input type="checkbox" checked={liveEquations} onChange={event=>{
+                    const enabled=event.target.checked;setLiveEquations(enabled);
+                    try{localStorage.setItem("active-writing.live-equations",enabled?"on":"off")}catch{}
+                  }}/> Live equation preview <small>See the formula you’re editing in split PDF view.</small></label>}
                   {document && !document.slideFiles?.includes(document.project.mainFile) && <label className="fast-slide-setting"><input type="checkbox" checked={fastPaperCompile} onChange={event=>{
                     const enabled=event.target.checked; setFastPaperCompile(enabled);
                     try { localStorage.setItem("active-writing.fast-paper-compile",enabled?"on":"off"); } catch { /* Optional preference. */ }
@@ -3862,7 +3904,7 @@ export default function App() {
             onPatch={(patch) => patchNotebook(manuscriptPrompt.id, patch)} onHandoff={prepareNotebookHandoff} onLocalStudy={runNotebookStudy}
             onImportReply={(id, reply) => importPastedReply(id, reply, document.project.id)} onFinishWithoutImport={finishExternalTask} onFinishTask={finishQueueTask} onReopenTask={reopenTask}
             onContinue={nextUsefulPlace} onReference={openReference} /></Suspense>}
-          {state.destination === "manuscript" && !preambleEditing && blockWindow && <BlockWindowBar index={blockWindow.index} total={blockWindow.total} radius={blockWindow.radius} disabled={turboBlocked} onMove={moveBlockWindow} onRadius={radius => setState(current => ({ ...current, blockWindow: { ...current.blockWindow, radius } }))} />}
+          {state.destination === "manuscript" && !fileEditing && blockWindow && <BlockWindowBar index={blockWindow.index} total={blockWindow.total} radius={blockWindow.radius} disabled={turboBlocked} onMove={moveBlockWindow} onRadius={radius => setState(current => ({ ...current, blockWindow: { ...current.blockWindow, radius } }))} />}
           {phoneWorkspace && <MobileWorkspaceBar view={phoneView === "source" ? "source" : previewFormat === "pdf" ? "pdf" : "reading"} notebook={state.destination === "notebook"} disabled={!document || manuscriptBusy}
             onView={view => { flushParagraph(); setPhoneView(view); if(view !== "source")setPreviewFormat(view === "pdf" ? "pdf" : "reading"); switchDestination("manuscript"); }}
             onNotebook={() => switchDestination("notebook")} onComment={() => {
@@ -3870,7 +3912,7 @@ export default function App() {
               if(pdf)void commentOnPdf(pdf.quote,pdf.surface);else addReviewComment();
             }} onReview={() => openReview()}
             onMore={() => setToolbarControlsOpen(open => !open)} context={phoneContext} onContext={()=>setPhoneContext(value=>!value)} contextSize={phoneContextSize} onContextSize={setPhoneContextSize} onCompile={()=>void compileCurrent()} compiling={compiling} zoom={phoneZoom} onZoom={setPhoneZoom} />}
-          <DirectPan.Provider value={!chromePreferences.nativePan}><PanePinch.Provider value={!chromePreferences.browserPinch}><EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div ref={panePosition.stage} className={`editor-stage preview-${effectivePreviewMode}${sidePdf?" with-reference":""}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
+          <DirectPan.Provider value={!chromePreferences.nativePan}><PanePinch.Provider value={!chromePreferences.browserPinch}><EditorAssist document={document} spelling={chromePreferences.spelling} completions={chromePreferences.latexCompletion}><div ref={panePosition.stage} className={`editor-stage preview-${effectivePreviewMode}${sidePdf||finderPane?" with-reference":""}`} style={{ ...paneSplit.style, ...(phoneWorkspace ? { "--phone-context-share": `${phoneContextSize}%` } : {}) } as React.CSSProperties}>
           {document&&state.destination==="manuscript"&&!advancedCompare&&(comparing||previewFormat==="pdf")&&
             <PdfCommentAction root={panePosition.stage} onComment={commentOnPdf}/>}
           {effectivePreviewMode !== "full" && (
@@ -3900,7 +3942,7 @@ export default function App() {
           {state.lens === "themes" && activeTheme ? (
             <ThemeWorkspace
               writingMarkers={manuscriptWritingMarkers} onWritingReview={openWritingReview}
-              explicitBlocks={state.sourcePresentation==="blocks"}
+              explicitBlocks={false}
               readOnly={environmentBusy || reviewOpen && !reviewEditing || manuscriptBusy}
               onChunkAction={(action,selection)=>{void useChunk(action,selection);}}
               hasBlockContext={blockHasContext} isQueued={isPassageQueued}
@@ -3997,8 +4039,8 @@ export default function App() {
             />
           ) : state.lens === "themes" ? (
             <div className="empty-editor"><Sparkles size={24} /><strong>No saved themes yet</strong><span>Select a passage in Manuscript view and choose Theme.</span></div>
-          ) : preambleEditing && document ? (
-            <PlainSourceEditor key={`plain:${document.project.id}:${plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile}`} document={document} file={plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile} flushRef={plainSourceFlush} jump={jumpTarget} preamble={jumpTarget?.nodeId==="preamble"&&jumpTarget.sourceOffset===undefined} readOnly={environmentBusy || reviewOpen && !reviewEditing || manuscriptBusy} onAction={(action,saved,value,start,end)=>{
+          ) : fileEditing && document ? (
+            <PlainSourceEditor key={`plain:${document.project.id}:${document.project.mainFile}:${plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile}`} document={document} file={plainFile && document.files.includes(plainFile)?plainFile:document.project.mainFile} flushRef={plainSourceFlush} busyRef={sourceBusy} suggestions={chromePreferences.latexCompletion} spelling={chromePreferences.spelling} comment={activeCommentHighlight} jump={jumpTarget} preamble={jumpTarget?.nodeId==="preamble"&&jumpTarget.sourceOffset===undefined} readOnly={environmentBusy || reviewOpen && !reviewEditing || manuscriptBusy} onAction={(action,saved,value,start,end)=>{
                 const doc=latestDocument.current;
                 if(!doc)return;
                 const {spans,command}=sourceSelection(doc,saved,value,start,end,saved.file);
@@ -4009,18 +4051,18 @@ export default function App() {
                 const selection={...spans[0],x:0,y:0,...(spans.length>1?{spans,text:spans.map(s=>s.text).join("\n\n")}:{})};
                 if(action==="preview")return syncToPreview(selection.paragraphId);
                 if(action==="notebook")return exploreSelection(selection);
-                if(action==="theme"){setPreambleEditing(false);return createThemeFromSelection(selection);}
-                if(action==="focus"){setPreambleEditing(false);patchState({activeParagraphId:selection.paragraphId,activeNodeId:selection.nodeId});}
+                if(action==="theme"){return createThemeFromSelection(selection);}
+                if(action==="focus"){patchState({activeParagraphId:selection.paragraphId,activeNodeId:selection.nodeId});}
                 void useChunk(action,selection);
               }}
-              onSyncToPreview={syncToPreview} onFile={async file=>{await openPlainSource(file);}} onFocus={(paragraphId,nodeId)=>{if(!state.turbo.enabled)patchState({activeParagraphId:paragraphId,activeNodeId:nodeId});}}
-              onSaved={acceptPlainSave}/>
+              onFocus={(paragraphId,nodeId)=>{if(!state.turbo.enabled&&(state.activeParagraphId!==paragraphId||state.activeNodeId!==nodeId))patchState({activeParagraphId:paragraphId,activeNodeId:nodeId});}}
+              onManualSave={()=>setToast("Source saved locally")} onSaved={acceptPlainSave}/>
           ) : (
             <Manuscript
               sectionNavigation={sectionNavigation}
-              explicitBlocks={state.sourcePresentation==="blocks"}
+              explicitBlocks={false}
               commandEditing={commandEditing}
-              onOpenSourceCommand={command=>{void openPlainSource(command.file,false,command.start);}}
+              onOpenSourceCommand={command=>{void openPlainSource(command.file,false,command.start,undefined,true);}}
               key={`source-${documentEpoch}`}
               lens={state.lens}
               nodes={manuscriptNodes}
@@ -4042,10 +4084,7 @@ export default function App() {
               onParagraphFocus={(paragraphId, nodeId) => { if (!state.turbo.enabled) patchState({ activeParagraphId: paragraphId, activeNodeId: nodeId }); }}
               onSyncToPreview={syncToPreview}
               onSelection={setPendingSelection}
-              onBeginRewrite={beginRewrite}
               onOpenRewrite={openSavedRewrite}
-              onCreateTheme={()=>createThemeFromSelection(pendingSelection)}
-              onExplore={exploreSelection}
               onComment={() => addReviewComment()} onReviewLater={() => toggleLater()}
               blockCommentCounts={blockCommentCounts} onOpenBlockComments={id => { const first = blockComments[id]?.[0]; if (first) openReview(first, id); }}
               isQueued={isPassageQueued}
@@ -4104,15 +4143,21 @@ export default function App() {
               const text = window.getSelection()?.toString() ?? "", source = state.paragraphEdits[paragraph.id] ?? paragraph.text, start = text ? source.indexOf(text) : -1;
               setPendingSelection(start >= 0 && source.indexOf(text, start + 1) < 0 ? { paragraphId: paragraph.id, nodeId: paragraph.nodeId, start, end: start + text.length, text, x: event.clientX, y: event.clientY } : undefined);
             }}>
-              <PdfReferenceContext.Provider value={referenceEnabled?setPdfReference:undefined}><PdfDifferences.Provider value={comparing?currentChanges:null}><PreviewComments.Provider value={commentDisplay}><Preview
+              <PdfOwnerContext.Provider value={setPdfOwner}><PdfReferenceContext.Provider value={referenceEnabled&&!finder?setPdfReference:undefined}><PdfDifferences.Provider value={comparing?currentChanges:null}><PreviewComments.Provider value={commentDisplay}><Preview
                 figureProject={document}
                 sectionNavigation={sectionNavigation}
                 recoveryIdentity={document ? { key: `preview:${document.project.id}:${document.project.mainFile}:${state.lens}:${state.focusedNodeId ?? "all"}`, revision: document.revision } : undefined}
-                jumpTarget={previewJumpTarget} onSyncToSource={id=>{setComparing(false);syncToSource(id)}} onPdfSourcePosition={(page, x, y) => {
+                jumpTarget={previewJumpTarget} onSyncToSource={id=>{setComparing(false);syncToSource(id)}} onPdfSourcePosition={(page, x, y,run) => {
+                  setComparing(false);
+                  if(run&&document&&fileEditing&&!sourceBusy.current&&compileResult?.sourceRevision===document.revision){
+                    const match=pdfProseJump(document.paragraphs,run);
+                    if(match)return syncToSource(match.paragraphId,match.paragraphOffset,true);
+                  }
                   if(document&&effectivePreviewMode==="full"&&!phoneWorkspace){
+                    setJumpTarget(undefined);
                     showLatexLayout("split");
                   }
-                  setComparing(false);void syncPdf("inverse", { page, x, y });}}
+                  void syncPdf("inverse", { page, x, y });}}
                 onReference={openReference} onNavigateNode={navigateNode}
                 darkPdf={darkPdf}
                 checkingPdf={Boolean(document && rootCompileReady !== manuscriptBuildIdentity(document))}
@@ -4129,9 +4174,23 @@ export default function App() {
                 theme={activeTheme}
                 compileResult={compileResult ? { ...compileResult, stale: Boolean(compileResult.stale || Object.keys(state.paragraphEdits).length || (compileResult.sourceRevision && compileResult.sourceRevision !== document?.revision)) } : undefined}
                 compiling={compiling}
-              /></PreviewComments.Provider></PdfDifferences.Provider></PdfReferenceContext.Provider>
+              /></PreviewComments.Provider></PdfDifferences.Provider></PdfReferenceContext.Provider></PdfOwnerContext.Provider>
+              {liveEquations&&document&&!phoneWorkspace&&!comparing&&effectivePreviewMode==="split"&&previewFormat==="pdf"&&compileResult?.success&&
+                <Suspense fallback={null}><LiveEquation key={document.project.id+":"+document.project.mainFile} macros={document.previewMacros}/></Suspense>}
             </div>
           )}
+          {finder&&document&&<NotationFinder key={finder.key} initial={finder.term} doc={document}
+            ready={finderReady} docked={!!finderPane} owner={finderOwner} build={compileResult} dark={darkPdf} dirty={!!Object.keys(state.paragraphEdits).length}
+            close={()=>setFinder(undefined)} locate={id=>readingData().locate(id)}
+            promote={(page,x,y)=>{
+              setFinder(undefined);setComparing(false);setReviewOpen(false);
+              showLatexLayout("split");
+              forwardSyncSequence.current++;setForwardSyncRequest(undefined);
+              if(compileResult?.originalPages&&!compileResult.originalPages.includes(page))
+                setCompileResult(current=>current?{...current,originalPages:undefined}:current);
+              setPreviewJumpTarget({page,x,y,sequence:++sourceSyncSequence.current});
+              void syncPdf("inverse",{page,x,y});
+            }}/>}
           {sidePdf&&<section className="pdf-reference-pane" aria-label="PDF reference">
             <button type="button" className="close-pdf-reference" aria-label="Close reference" title="Close reference (Esc)" onClick={()=>setPdfReference(undefined)}><X size={15}/></button>
             <Suspense fallback={toolLoading}><PreviewComments.Provider value={commentDisplay}>
@@ -4156,7 +4215,7 @@ export default function App() {
             recordActivity(latestDocument.current,"comments");
           }}/>}
         {(writingOpen || reviewOpen || activeRewrite || activeHandoff || latexAssistantOpen || referenceRequest || replyTask) && (
-          <aside className="inspector-pane" inert={!!sidePdf} style={sidePdf?{display:"none"}:undefined}>
+          <aside className="inspector-pane" inert={!!sidePdf||!!finderPane} style={sidePdf||finderPane?{display:"none"}:undefined}>
             {reviewOpen && document && <dialog open ref={comparisonComments} className="review-host" aria-label="Comments" onCancel={e=>{e.preventDefault();setUnsavedComments([]);setReviewOpen(false)}}>
               <Suspense fallback={toolLoading}><ReviewPanel key={document.project.id} document={document} unsaved={unsavedComments.some(task => task.id === reviewTaskId)} tasks={[...state.attentionTasks, ...unsavedComments]} edits={state.paragraphEdits} selectedId={reviewTaskId} instructions={state.handoffDrafts ?? {}} busy={savingHandoff} protectedText={!reviewEditing} onProtect={protect => setReviewEditing(!protect)}
               blockComments={reviewBlockId ? blockComments[reviewBlockId] ?? [] : undefined} onAllComments={() => setReviewBlockId(undefined)} onOutsideComment={task => openReview(task)}
@@ -4236,6 +4295,12 @@ onPrepare={prepareWriting} onFullNote={instruction => askInManuscript(true, unde
               />
             ) : (
               <LatexAssistant
+                key={compileResult?.compiledAt}
+                files={document?.files??[]}
+                projectId={document?.project.id??""}
+                stale={compileStale}
+                onLine={(file,line)=>void openPlainSource(file,false,undefined,line)}
+                onFull={()=>void compileLatex("full")}
                 result={compileResult}
                 focusTitle={activeNode.title}
                 compiling={compiling}
@@ -4252,6 +4317,7 @@ onPrepare={prepareWriting} onFullNote={instruction => askInManuscript(true, unde
       {repositoryOpen && (
         <Suspense fallback={toolLoading}>
         <RepositoryPanel
+          editorActivity={manuscriptBusy || queueNavigating ? "Opening a manuscript" : savingPaper || savingHandoff ? "Saving" : sourceRefreshing ? "Refreshing source" : compiling ? "Compiling" : undefined}
           document={document}
           pendingEdits={Object.keys(state.paragraphEdits).length}
           onSave={savePaper}
