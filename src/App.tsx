@@ -2674,7 +2674,7 @@ export default function App() {
       if (next) openReview(next, reviewBlockId);
       else setReviewTaskId(undefined);
     } else if (panel && !resolved) setReviewTaskId(id);
-    setToast(resolved ? "Comment and replies resolved. The full thread remains in review history." : "Comment reopened. No request was sent.");
+    if(!panel)setToast(resolved ? "Comment and replies resolved. The full thread remains in review history." : "Comment reopened.");
   }
   function replyToComment(id: string, body: string) {
     const parent = latestState.current.attentionTasks.find(t => t.id === id);

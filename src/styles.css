@@ -1253,6 +1253,14 @@ textarea:focus-visible,
 .review-panel pre { overflow: auto; max-height: 260px; }
 .review-panel .inspector-header { min-height:46px; border-bottom:0; }
 .review-panel .inspector-header h2 { margin:0; font-size:14px; font-weight:600; }
+.thread-confirmation {display:inline-flex;align-items:center;gap:3px;vertical-align:middle;border-radius:12px;padding:3px 7px;font-size:11px;color:var(--ink);background:color-mix(in srgb,#30ad84 19%,var(--panel))}
+.thread-feedback {position:fixed;inset:0 auto auto 0;z-index:20;pointer-events:none}
+.thread-confirmation {position:absolute;translate:-100% -100%;white-space:nowrap;box-shadow:0 2px 8px #0002}
+.thread-confirmation svg {color:color-mix(in srgb,#30ad84 70%,var(--ink));stroke-width:3}
+@media (prefers-reduced-motion:no-preference) {
+  .thread-confirmation {animation:aw-confirm-thread 1.8s ease-out both}
+  @keyframes aw-confirm-thread {0%{opacity:.3;transform:translateY(3px)} 10%,80%{opacity:1;transform:none} 100%{opacity:0}}
+}
 .review-panel :is(.inspector-header,.review-navigation,.comment-finder) > button {
   border-color:transparent; background:transparent; color:var(--muted); border-radius:7px;
 }
@@ -4560,6 +4568,7 @@ article.theme-card > p[contenteditable="true"]:focus { background: light-dark(#f
 .plain-source-heading:has(> .sr-only):not(:has(button)) { position:absolute; width:1px; height:1px; overflow:hidden; }
 body:has(.plain-source-editor[data-pending]) .manuscript-switcher > summary svg:first-child { color:var(--accent); fill:var(--accent-soft); }
 .plain-source-input { position: relative; flex: 1; min-height: 0; margin-left: 38px; }
+.pdf-source-landing {position:absolute;inset-inline:0 10px;z-index:3;opacity:0;pointer-events:none;background:rgba(219,161,41,.19);box-shadow:inset 3px 0 #d59b26;border-radius:2px}
 .plain-source-input > .source-line-numbers { overflow: hidden; opacity: .65; }
 .plain-source-input > textarea { height: 100%; min-height: 0; width: 100%; resize: none; border: 0; outline: none; padding: 10px; background: var(--paper); color: var(--ink); font: 12px/1.7 var(--font-code); tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
 .source-loading { padding:5px 10px;overflow-wrap:anywhere;font-size:12px;color:var(--muted); }

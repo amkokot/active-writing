@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2027-01-01T18:21:34.268Z",
+  "createdAt": "2027-01-01T20:12:08.627Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -2173,8 +2173,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 351630,
-      "sha256": "f543450a72372b2128c5f1ef696a5a6b83e24abf041fbea046af990d66408ebe"
+      "size": 351619,
+      "sha256": "b82c7f291d6a5007800a77071a7f139288a27c963d3b5a070228e6616c0c535a"
     },
     {
       "path": "src/attention.ts",
@@ -2418,8 +2418,8 @@
     },
     {
       "path": "src/components/Manuscript.tsx",
-      "size": 77775,
-      "sha256": "cb2c9f985d715aa2569530fe26a4c06b70ae7f946829bffe6eb471972142d5c7"
+      "size": 78080,
+      "sha256": "495ceaad508aed40ea1a555fec1745bacaee359f9847615bd02f9649bf54c00a"
     },
     {
       "path": "src/components/ManuscriptPrompt.tsx",
@@ -2523,8 +2523,8 @@
     },
     {
       "path": "src/components/PlainSourceEditor.tsx",
-      "size": 22646,
-      "sha256": "d2bba58724a0969efc9493b7217f45d57b17f799501382323b7c865814892584"
+      "size": 23841,
+      "sha256": "3e206ee1179987eb5d32c5a92d99e848ac8fc2da1712bdcb56020f69ec92730f"
     },
     {
       "path": "src/components/PortableAwDownload.tsx",
@@ -2598,8 +2598,8 @@
     },
     {
       "path": "src/components/ReviewPanel.tsx",
-      "size": 25399,
-      "sha256": "df6c8916efd57e956e43320722f0ffc04af655a6f97b980456f31227f6eab2cf"
+      "size": 26305,
+      "sha256": "e96be93384b481c1354ea51a5e5047f768696b90da7d3f783cf632f6ec10f8fa"
     },
     {
       "path": "src/components/RevisionPane.tsx",
@@ -3293,8 +3293,8 @@
     },
     {
       "path": "src/styles.css",
-      "size": 244100,
-      "sha256": "4eaa36eea063c13d7b8c4157dab4165d5aa421419cc393e3d044c58931f84ba4"
+      "size": 245025,
+      "sha256": "c25f0e7a1a5c3e1894fd267dcd167cb5aca413a0bd9cf80c27a7d6d57c95fc7e"
     },
     {
       "path": "src/syncAttention.ts",
@@ -3523,8 +3523,8 @@
     },
     {
       "path": "README.md",
-      "size": 11737,
-      "sha256": "39334e8177f9eea6275aefca2a8eca12bd08bd317311ea6bc135c43986b2fdaa"
+      "size": 11925,
+      "sha256": "acf7eb4f3f9a638bb7380be59e5f4687df3c5e855b8859546d522075bbb25223"
     },
     {
       "path": ".gitignore",

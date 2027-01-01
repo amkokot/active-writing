@@ -669,6 +669,10 @@ export function Manuscript({
         scroll.scrollTo({top:revealSourceLine(scroll.scrollTop,line,scroll.clientHeight),behavior:"instant"});
         // An inverse jump is not a user gesture for linked scrolling.
         scroll.closest(".editor-stage")?.dispatchEvent(new Event("compare-align"));
+        const tint="rgba(219, 161, 41, .23)";
+        const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const cue=target.animate([{backgroundColor:tint},{backgroundColor:tint,offset:reduced?1:.55},{backgroundColor:"transparent"}],1500);
+        return ()=>cue.cancel();
       } else scroll.scrollTo({ top: scroll.scrollTop + rectangle.top - frame.top - (rectangle.height < scroll.clientHeight ? (scroll.clientHeight - rectangle.height) / 2 : 20), behavior: "smooth" });
       if (jumpTarget.flash) {
         const timer = setTimeout(() => { delete (target as HTMLElement).dataset.sourceFlash; }, 220);

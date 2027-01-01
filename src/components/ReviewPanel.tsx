@@ -40,6 +40,12 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
   const [notice, setNotice] = useState("");
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyingTo, setReplyingTo] = useState<string>();
+  const [resolution,setResolution]=useState<{id:string;closed:boolean;left:number;top:number}>();
+  useEffect(()=>{
+    if(!resolution)return;
+    const timer=setTimeout(()=>setResolution(undefined),1800);
+    return ()=>clearTimeout(timer);
+  },[resolution]);
   const panel = useRef<HTMLElement>(null);
   const [phoneCollapsed,setPhoneCollapsed]=useState(false);
   useEffect(()=>setPhoneCollapsed(false),[selectedId]);
@@ -136,6 +142,11 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
     if (action === -1 || action === 1) { event.preventDefault(); event.stopPropagation(); moveReply(action); }
   }}>
     <header className="inspector-header"><h2><MessageSquareText size={17} /> Comments</h2>{collapseButton}<button aria-label="Close review" title="Close comments (Esc)" onClick={() => closePanel.current()}><X size={16} /></button></header>
+    <span role="status" aria-live="polite" className="thread-feedback">{resolution&&
+      <span className="thread-confirmation" key={resolution.id} style={{left:resolution.left,top:resolution.top}}>
+        <Check size={13} aria-hidden="true"/>{resolution.closed?"Resolved":"Reopened"}
+      </span>}
+    </span>
     {blockComments && <div className="block-comments-list" aria-label="Comments on this block"><strong>Comments on this block</strong>{rows(blockComments)}{!blockComments.length && <small>No open comments remain on this block.</small>}<button disabled={!outsideComment} title={outsideComment ? "Leave this block's list and open the next unresolved comment in queue order" : "No other open comments"} onClick={() => { if (outsideComment) onOutsideComment(outsideComment); }}>Next comment outside this block <ArrowRight size={14} /></button><button onClick={onAllComments}>Show all comments</button></div>}
     <div className="review-navigation" aria-label="Unresolved comments">
       <button aria-label="Previous unresolved comment" disabled={!open.length} onClick={() => move(-1)}><ArrowLeft size={14} /></button>
@@ -184,7 +195,12 @@ export function ReviewPanel({ onResolveMany, unsaved, onReply, blockComments, on
 
       {tasks.some(t => t.review?.kind === "comment" && t.review.replyTo === selected.id) && <div className="comment-thread-replies" aria-label="Replies to this comment"><strong>Replies</strong>{rows(tasks.filter(t => t.review?.kind === "comment" && t.review.replyTo === selected.id))}</div>}
       {replyingTo !== selected.id && root && <div className="review-actions thread-actions"><button onClick={()=>setReplyingTo(selected.id)}><Reply size={14}/>Reply</button>
-        <button className="thread-resolve" title={closed ? "Reopen the original comment" : "Resolve the original comment and all replies"} onClick={() => {
+        <button className="thread-resolve" title={closed ? "Reopen the original comment" : "Resolve the original comment and all replies"} onClick={event => {
+          if(event.detail>1)return;
+          // The next thread can move the action row or remove it entirely.
+          const button=event.currentTarget.getBoundingClientRect();
+          setResolution({id:root.id,closed:!closed,left:Math.max(100,button.right),
+            top:button.top>=36?button.top-5:button.bottom+30});
           onResolve(root.id, !closed, {next});
           if (panel.current) panel.current.scrollTop = 0;
         }}><Check size={14}/>{closed ? "Reopen comment" : "Resolve"}</button></div>}

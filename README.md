@@ -117,13 +117,13 @@ unmatched. The source comparison retains the literal TeX changes for review.
 
 ### Jumping from the PDF
 
-Double-click a sentence to edit its LaTeX. Aw matches unique prose directly and uses SyncTeX for equations, repeated passages and older PDFs. The current source stays ready while you read. Escape returns to the full PDF after closing any open comment panel.
+Double-click a sentence to edit its LaTeX. A brief amber highlight marks the destination without selecting text. Aw matches unique prose directly and uses SyncTeX for equations, repeated passages and older PDFs. The current source stays ready while you read. Escape returns to the full PDF after closing any open comment panel.
 
 Compile checks the saved inputs before reusing a PDF. For quick edits, the arrow beside Compile offers a single pass. Use a full compile before sharing to settle references and citations.
 
 ### Commenting
 
-Select text in the PDF and press **Ctrl+M**. Save with **Ctrl+Enter**.
+Select text in the PDF and press **Ctrl+M**. Save with **Ctrl+Enter**. Resolving a thread briefly shows a checkmark beside the Resolve button before it fades, while the next comment opens.
 Aw keeps the selection separate from its LaTeX match. A formula, citation
 or passage from an earlier version can have an approximate source location.
 After a recompile, check the surrounding text if the highlight is missing.

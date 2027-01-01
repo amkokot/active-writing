@@ -38,6 +38,7 @@ export function PlainSourceEditor({onManualSave,busyRef,suggestions,spelling,com
   },[error,incomingConflict]);
   const baseline=useRef<SourceFile|undefined>(undefined),draft=useRef(""),running=useRef<Promise<void>|undefined>(undefined),input=useRef<HTMLTextAreaElement>(null);
   const [toolsAt,showTools]=useState<{left:number;top:number}>();
+  const landing=useRef<HTMLDivElement>(null);
   const [loadAttempt,reload]=useState(0);
   const [notice,setNotice]=useState("");
   const nativeText=useMemo(()=>text.includes("\r")?text.replace(/\r\n?/g,"\n"):text,[text]);
@@ -187,6 +188,28 @@ export function PlainSourceEditor({onManualSave,busyRef,suggestions,spelling,com
     const line=sourceJumpTop(editor,position);
     editor.scrollTop=jump?.fromPdf||comparison?revealSourceLine(top,line,editor.clientHeight):Math.max(0,line-40);
     if(jump?.fromPdf)editor.closest(".editor-stage")?.dispatchEvent(new Event("compare-align"));
+    // The native textarea keeps a collapsed caret. Paint only the destination
+    // row, independently of syntax highlighting and saved comment marks.
+    const cue=landing.current;
+    if((jump?.fromPdf||comparison)&&cue){
+      const start=editor.scrollTop;
+      cue.style.top=editor.offsetTop+line-start+"px";
+      cue.style.height=getComputedStyle(editor).lineHeight;
+      const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const animation=cue.animate([{opacity:1},{opacity:1,offset:reduced?1:.55},{opacity:0}],1500);
+      const clear=()=>{
+        editor.removeEventListener("scroll",moved);
+        editor.removeEventListener("beforeinput",clear);
+        editor.removeEventListener("pointerdown",clear);
+        animation.cancel();
+      };
+      const moved=()=>{if(editor.scrollTop!==start)clear();};
+      animation.onfinish=clear;
+      editor.addEventListener("scroll",moved,{passive:true});
+      editor.addEventListener("beforeinput",clear);
+      editor.addEventListener("pointerdown",clear);
+      return clear;
+    }
   },[jump?.sequence,preamble,loaded,file,text,paper.revision,index]);
   function locate(x?:number,y?:number){
     const el=input.current;
@@ -233,6 +256,7 @@ export function PlainSourceEditor({onManualSave,busyRef,suggestions,spelling,com
     {!!keptDrafts.length && <details className="plain-source-error"><summary>Kept drafts ({keptDrafts.length})</summary>{keptDrafts.map((copy,i)=><div key={`${copy.at}:${i}`}><small>{new Date(copy.at).toLocaleString()}</small><button onClick={()=>{void navigator.clipboard.writeText(copy.text);}}>Copy</button><pre>{copy.text}</pre></div>)}</details>}
     {notice&&<small role="status">{notice}</small>}
     <div className="plain-source-input" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))showTools(undefined);}}>
+      <div ref={landing} aria-hidden="true" className="pdf-source-landing"/>
     {completion}
     {toolsAt&&<div className="selection-actions selected-block-actions" role="group" aria-label="Highlight actions" style={{...toolsAt,position:"absolute",maxWidth:"100%"}} onMouseDown={e=>e.preventDefault()}>
       <HighlightTools comment={()=>void act("comment")} selection={selectedText} origin={()=>({file,offset:commands.full(input.current?.selectionStart??0)})}>
