@@ -2742,16 +2742,21 @@ export default function App() {
     flushParagraph();
     const target = reviewCommentSourceJump(task, doc, latestState.current.paragraphEdits);
     if (!target) { setToast("The original passage could not be located safely. The saved quote and comment are kept."); return; }
-    // Keep the comment visible while locating its passage in source and preview.
-    if (target.command) {
+    // Comment navigation preserves PDF-only reading and the existing pane layout.
+    const sourceVisible=latestState.current.previewMode!=="full" && (!phoneWorkspace||phoneView==="source");
+    if (sourceVisible && target.command) {
       const paragraphId = doc.nodes.find(n => n.id === target.nodeId)?.paragraphIds[0];
-      setState(current => ({ ...locateSourcePassage(current, target.nodeId, paragraphId ?? "", manuscriptNodes), previewMode: "split" }));
+      setState(current => ({ ...locateSourcePassage(current, target.nodeId, paragraphId ?? "", manuscriptNodes), previewMode: current.previewMode }));
       setJumpTarget({ nodeId: target.nodeId, command: target.command, sourceOffset: target.sourceOffset, paragraphOffset: target.paragraphOffset, flash: true, sequence: ++sourceSyncSequence.current });
-      if (paragraphId) syncToPreview(paragraphId, task.id);
-    } else { syncToSource(target.paragraphId, target.paragraphOffset); syncToPreview(target.paragraphId, task.id); }
-    if (fileEditing && target.file) setPlainFile(target.file);
+      if (paragraphId) syncToPreview(paragraphId, task.id, true);
+    } else {
+      if(sourceVisible)syncToSource(target.paragraphId,target.paragraphOffset,false,true);
+      if(!target.command)syncToPreview(target.paragraphId,task.id,true);
+      else {const id=doc.nodes.find(n=>n.id===target.nodeId)?.paragraphIds[0];if(id)syncToPreview(id,task.id,true);}
+    }
+    if (sourceVisible && fileEditing && target.file) setPlainFile(target.file);
     setState(current => ({ ...current, detachedPreview: false }));
-    setToast("fileFallback" in target ? "Returned to the original source file. The old passage could not be matched; the saved quote is kept." : target.approximate ? "Returned near the original comment. The text has changed; the saved quote is kept." : target.changedBlock ? "Returned to the edited block. The original quote is preserved." : "Comment's passage shown in source and preview. No comment was resolved.");
+    setToast("fileFallback" in target ? "Returned to the original source file. The old passage could not be matched; the saved quote is kept." : target.approximate ? "Returned near the original comment. The text has changed; the saved quote is kept." : target.changedBlock ? "Returned to the edited block. The original quote is preserved." : sourceVisible?"Comment's passage shown in source and preview.":"Comment's passage shown in the preview.");
   });
   useEffect(() => {
     if (!pendingCommentJump) return;
@@ -3199,13 +3204,13 @@ export default function App() {
     continueUsefulWork(task);
   }
 
-  function syncToSource(paragraphId: string, paragraphOffset?: number, fromPdf=false) {
+  function syncToSource(paragraphId: string, paragraphOffset?: number, fromPdf=false, preserveLayout=false) {
     if (phoneWorkspace) setPhoneView("source");
     const paragraph = document?.paragraphs.find(item => item.id === paragraphId);
     if (!paragraph) return;
     forwardSyncSequence.current++; setForwardSyncRequest(undefined);
     flushParagraph();
-    setState(current => ({ ...locateSourcePassage(current, paragraph.nodeId, paragraphId, manuscriptNodes), previewMode: "split" }));
+    setState(current => ({ ...locateSourcePassage(current, paragraph.nodeId, paragraphId, manuscriptNodes), previewMode: preserveLayout?current.previewMode:"split" }));
     setJumpTarget({ nodeId: paragraph.nodeId, paragraphId, fromPdf, paragraphOffset: Number.isFinite(paragraphOffset) ? paragraphOffset : undefined, flash: false, sequence: ++sourceSyncSequence.current });
   }
 
@@ -3245,9 +3250,9 @@ export default function App() {
     } catch (error) { if (latestProjectId.current === projectId && sequence === sourceSyncSequence.current) setToast(error instanceof Error ? error.message : String(error)); }
   }
 
-  function syncToPreview(paragraphId: string, commentId?:string) {
+  function syncToPreview(paragraphId: string, commentId?:string, preserveLayout=false) {
     const doc = latestDocument.current; if (!doc) return;
-    setState(current => ({ ...current, previewMode: "split" }));
+    if(!preserveLayout)setState(current => ({ ...current, previewMode: "split" }));
     if (previewFormat === "pdf") setForwardSyncRequest({ identity: manuscriptBuildIdentity(doc), paragraphId, sequence: ++forwardSyncSequence.current, commentId });
     else setPreviewJumpTarget({ paragraphId, sequence: ++sourceSyncSequence.current });
   }

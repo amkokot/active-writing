@@ -2173,8 +2173,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 353691,
-      "sha256": "afbe0694adbed35e8b9c44f64f91af1dd860608a797b549b9a884a38a3121fa2"
+      "size": 354165,
+      "sha256": "04ab3087a9bd03e8c03df238f3e8d49cdcbc7cb1dddc3aab81fa6af13418781f"
     },
     {
       "path": "src/attention.ts",
