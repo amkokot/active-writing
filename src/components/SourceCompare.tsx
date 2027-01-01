@@ -5,6 +5,7 @@ import {lineDiff} from "../lineDiff";
 import {preferenceMarks} from "../comparisonPreference";
 import "./SourceCompare.css";
 import {markedLine} from "./MarkedLine";
+import {HighlightToggle,useComparisonHighlights} from "./ComparisonHighlights";
 import {ComparisonPages,ComparisonPdf,fetchComparisonPdf,useComparisonCache} from "./ComparisonPages";
 import {differenceIndex,PdfDifferences} from "../pdfDifferences";
 import {changeReaders} from "../pdfChangeNavigation";
@@ -214,7 +215,8 @@ export function SourceCompare({onOpenComments,darkPdf,onComment,projectId,initia
    if(body.current)body.current.scrollTop=0;
    body.current?.querySelector('[data-change="'+index+'"]')?.scrollIntoView({block:"center"});
  },[diff,index,full]);
- const marks=useMemo(()=>diff&&!both?preferenceMarks(diff):undefined,[diff,both]);
+ const highlight=useComparisonHighlights();
+ const marks=useMemo(()=>highlight&&diff&&!both?preferenceMarks(diff):undefined,[diff,both,highlight]);
  const rows=useMemo(()=>{
    if(!diff||both)return null;
    const {a,b,rows,changes}=diff;
@@ -232,12 +234,12 @@ export function SourceCompare({onOpenComments,darkPdf,onComment,projectId,initia
        [1,2].every(k=>{const p=rows[i-k];return !p||(p[0]!==null&&p[1]!==null&&a[p[0]]===b[p[1]])})){hidden++;continue;}
      fold(i);
      const text=[l,r].map((line,k)=>markedLine(line,marks?.[k].get(i),diff,k,pair[k].file,i));
-     output.push(<div key={i} data-row={changed?i:undefined} data-change={start?group:undefined} className={changed?"changed":""}>
+     output.push(<div key={i} data-row={changed?i:undefined} data-change={start?group:undefined} className={highlight&&changed?"changed":""}>
        {[x,y].map((n,k)=><div key={k} className={n===null?"absent":""}><small>{n===null?"":n+1}</small><span>{text[k]}</span></div>)}
      </div>);
    }
    fold(rows.length);return output;
- },[diff,full,pages,both,marks,pair]);
+ },[diff,full,pages,both,marks,pair,highlight]);
  function choose(k:number,c:Choice){setPair(pair.map((v,i)=>i===k?c:v))}
  const list=lists[initial];
  const touched=useRef(false),picker=useRef<HTMLInputElement>(null);
@@ -354,6 +356,7 @@ export function SourceCompare({onOpenComments,darkPdf,onComment,projectId,initia
    {!edit&&commentNote&&<button className="compare-pdf-note" role="status" onClick={()=>setCommentNote("")}>{commentNote} ×</button>}
    <div className="compare-options-anchor" hidden={!!edit||!versions}>
    <div className="compare-options">
+   <HighlightToggle/>
    <div className="compare-options-title">{pages?"Uses current figures and included files":"Choose files and revisions"}<button onClick={()=>setVersions(false)}>Done</button></div>
    {!edit&&list&&<footer onClick={()=>{touched.current=true}}>
      {original&&<><button aria-pressed={!!selected} onClick={()=>setPair([original,current(initial)])}>Collaborator → Current manuscript</button>

@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2027-01-01T20:12:08.627Z",
+  "createdAt": "2027-01-01T20:18:17.513Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -2173,8 +2173,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 351619,
-      "sha256": "b82c7f291d6a5007800a77071a7f139288a27c963d3b5a070228e6616c0c535a"
+      "size": 351746,
+      "sha256": "4f3365bb91361d2adf35fa3fe9f186b82ca0c7600fb162fc27782a50bd6fea19"
     },
     {
       "path": "src/attention.ts",
@@ -2290,6 +2290,11 @@
       "path": "src/components/ComparisonPages.tsx",
       "size": 6040,
       "sha256": "9f8f2c1f94e295fbea8bde829cc985079290f82828f5485effe6e75ab3212b8c"
+    },
+    {
+      "path": "src/components/ComparisonHighlights.tsx",
+      "size": 986,
+      "sha256": "a6cec70f9dd88fa1ba8143fa940f72e77c19084b4fd4fe006e0b62d25f1cacf3"
     },
     {
       "path": "src/components/ContinuousPdfPages.tsx",
@@ -2508,8 +2513,8 @@
     },
     {
       "path": "src/components/PdfTextLayer.tsx",
-      "size": 5581,
-      "sha256": "1732e7214129e891635d2e666f385984fa8c45b99efe1051b5bdb2a49b75c9e0"
+      "size": 5709,
+      "sha256": "4334fa89e07def5fadabde7b35781b0bad21dfef552916df4bdccbfbb6141955"
     },
     {
       "path": "src/components/PdfViewer.tsx",
@@ -2603,8 +2608,8 @@
     },
     {
       "path": "src/components/RevisionPane.tsx",
-      "size": 16317,
-      "sha256": "3fef48213af759240194bbb57f238386c2b6741e2eaccf3e6065296103fd262c"
+      "size": 16464,
+      "sha256": "93f6939b32355ed1e71d3fae8a5cfa3798c909ccc80ee75c320a5f276b6b63cd"
     },
     {
       "path": "src/components/RewriteDrawer.tsx",
@@ -2628,13 +2633,13 @@
     },
     {
       "path": "src/components/SourceCompare.css",
-      "size": 13051,
-      "sha256": "2929e116e433308354e5dad258794bc148fa7bcf935dccca2e7ca20a329cc03d"
+      "size": 13256,
+      "sha256": "0a990979483ef9ceabbfbb6923b7d585e892b183239cd2bf5dc1adb97360ae5e"
     },
     {
       "path": "src/components/SourceCompare.tsx",
-      "size": 28670,
-      "sha256": "de74f0e1e523ee5fa7af6a005a8fa51a36dfe82efe5540f8f8d70e05a00e9bda"
+      "size": 28858,
+      "sha256": "464f06c265236f44737857b4df0675310762164286f1bd084ae9086697690e8b"
     },
     {
       "path": "src/components/SourceLineNumbers.tsx",
@@ -3523,8 +3528,8 @@
     },
     {
       "path": "README.md",
-      "size": 11925,
-      "sha256": "acf7eb4f3f9a638bb7380be59e5f4687df3c5e855b8859546d522075bbb25223"
+      "size": 12123,
+      "sha256": "6d378252464838093b0992659a403cf9183e716a4981158909d790e79e4a2d21"
     },
     {
       "path": ".gitignore",

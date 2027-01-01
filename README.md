@@ -115,6 +115,9 @@ unmatched. The source comparison retains the literal TeX changes for review.
 
 ## Reviewing a PDF
 
+In Compare, open the dropdown and uncheck **Highlight changes** to read both copies without the red and green marks. You can still jump between changes and see comments. Aw remembers your choice.
+
+
 ### Jumping from the PDF
 
 Double-click a sentence to edit its LaTeX. A brief amber highlight marks the destination without selecting text. Aw matches unique prose directly and uses SyncTeX for equations, repeated passages and older PDFs. The current source stays ready while you read. Escape returns to the full PDF after closing any open comment panel.

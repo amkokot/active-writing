@@ -4,6 +4,7 @@ import type {pdfWorkQueue} from '../pdfViewport';
 import {usePdfComments} from './PreviewComments';
 
 import {PdfDifferences} from "../pdfDifferences";
+import {useComparisonHighlights} from "./ComparisonHighlights";
 import {preferenceAt,type Preference} from "../comparisonPreference";
 import {usePreferenceClick} from "./Preference";
 
@@ -17,7 +18,8 @@ export const PdfTextLayer=memo(function PdfTextLayer({ document, pageNumber, sca
   const [error, setError] = useState(false);
   const [ready,setReady] = useState<{document:PDFDocumentProxy;pageNumber:number;scale:number}>();
   usePdfComments(containerRef,pageNumber,scale,ready?.document===document && ready.pageNumber===pageNumber && ready.scale===scale);
-  const changes=useContext(PdfDifferences);
+  const differences=useContext(PdfDifferences);
+  const changes=useComparisonHighlights()?differences:null;
   const {context,click,cancel}=usePreferenceClick();
   useEffect(()=>{
     const host=containerRef.current;

@@ -23,6 +23,7 @@ import { ToolbarDetails } from "./components/ToolbarDetails";
 import { ManuscriptSwitcher } from "./components/ManuscriptSwitcher";
 import {SourceCompare} from "./components/SourceCompare";
 import {RevisionPane} from "./components/RevisionPane";
+import {ComparisonHighlights} from "./components/ComparisonHighlights";
 import {PdfCommentAction,pickPdfSelection} from "./components/PdfCommentAction";
 import {pdfComment,type PdfQuote,type PdfHint} from "./pdfComment";
 import {mathParts} from "./mathText";
@@ -3500,6 +3501,7 @@ export default function App() {
   });
   return (
     <Preferences.Provider value={preferences}>
+    <ComparisonHighlights>
     <SyntaxEnabled.Provider value={chromePreferences.syntax!==false}>
     <PdfColors.Provider value={chromePreferences.pdfTheme==="follow" && chromePreferences.palette!=="Classic"
       ? paperColors[chromePreferences.palette][chromePreferences.theme] : undefined}>
@@ -4340,6 +4342,7 @@ onPrepare={prepareWriting} onFullNote={instruction => askInManuscript(true, unde
     </div>
     </PdfColors.Provider>
     </SyntaxEnabled.Provider>
+    </ComparisonHighlights>
     </Preferences.Provider>
   );
 }

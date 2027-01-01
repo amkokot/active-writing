@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {capture,restore,previewSelector,type Place} from "../panePosition";
 import {ChevronDown,ChevronUp,Settings2} from "lucide-react";
 import {markedLine} from "./MarkedLine";
+import {HighlightToggle,useComparisonHighlights} from "./ComparisonHighlights";
 import {lineDiff} from "../lineDiff";
 import {filters,focusedRows,type Focus} from "../revisionFocus";
 import {recordFor,readingKey} from "../readingRecord";
@@ -140,7 +141,8 @@ export function RevisionPane({onRenderedJump,paragraphs,bookmark,darkPdf,project
     focusedRows(changes.diff,changes.rows,focus,tasks,file,baseline??undefined,paragraphs),
     [changes,active,focus,file,baseline,tasks,paragraphs]);
   useEffect(()=>{selection.current++;setFinding(false);setIndex(-1);setNotice("")},[stops,focus]);
-  const marks=useMemo(()=>changes&&!showPdf?preferenceMarks(changes.diff)[0]:undefined,[changes,showPdf]);
+  const highlight=useComparisonHighlights();
+  const marks=useMemo(()=>highlight&&changes&&!showPdf?preferenceMarks(changes.diff)[0]:undefined,[changes,showPdf,highlight]);
   useComparisonScroll(root,active&&!!changes&&locked&&split,true);
   useLayoutEffect(()=>{
     const pane=root.current,stage=pane?.parentElement;
@@ -232,11 +234,12 @@ export function RevisionPane({onRenderedJump,paragraphs,bookmark,darkPdf,project
       </select>
       <button title="Save the current manuscript before a writing pass" aria-expanded={marking} onClick={()=>setMarking(!marking)}>Mark start</button>
       <button onClick={()=>{if(resumedPlace.current)resumedPlace.current="earlier/"+key+(showPdf?"/tex":"/pdf");setSource(showPdf)}} title="Switch the earlier copy between PDF and LaTeX">{showPdf?"TeX":"PDF"}</button>
-      
+
       <button aria-label="Previous change" disabled={!stops.length||finding} onClick={()=>void move(-1)} title="Previous change"><ChevronUp size={14}/></button>
       <button aria-label="Next change" disabled={!stops.length||finding} onClick={()=>void move(1)} title="Next change"><ChevronDown size={14}/></button>
       <button aria-label="More comparison options" title="Compare other files, import an original or manage writing passes" onClick={e=>{e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();onAdvanced()}}><Settings2 size={14}/></button>
     </div>
+    <HighlightToggle/>
     {changes&&<div className="revision-focus">
       <label>Jump to <select aria-label="Filter change navigation" value={focus} onChange={e=>filter(e.target.value as Focus)}>
         {Object.entries(filters).map(([id,label])=><option key={id} value={id}>{label}</option>)}
@@ -244,7 +247,7 @@ export function RevisionPane({onRenderedJump,paragraphs,bookmark,darkPdf,project
       <span aria-live="polite">{index>=0?(index+1)+" / ":""}{stops.length}</span>
       {focus!=="all"&&<button onClick={()=>filter("all")}>Clear</button>}
       {focus==="unread"&&!baseline?<small>{baseline===null?"Set a reading checkpoint in Source tools first.":"Loading checkpoint…"}</small>:
-       focus!=="all"&&<small>Arrows visit matching lines. All highlights stay visible.</small>}
+       focus!=="all"&&<small>Arrows visit matching lines.</small>}
     </div>}
     <div ref={setPdfTools}/>
     {marking&&<form className="revision-tools" onSubmit={e=>{e.preventDefault();void mark(String(new FormData(e.currentTarget).get("pass")))}}>
@@ -256,7 +259,7 @@ export function RevisionPane({onRenderedJump,paragraphs,bookmark,darkPdf,project
       !key?<p>Mark a starting point before the next edit, or <button onClick={onAdvanced}>import an original</button>.</p>:
       ready&&changes&&<div className="revision-copy" onDoubleClick={e=>{if(!(e.target as Element).closest("button,input,select"))onEdit()}}>
         {showPdf?<PdfDifferences.Provider value={changes.old}><ComparisonPdf active={active} darkPdf={darkPdf} controlsTarget={pdfTools} key={key} title="Earlier version" cache={cache} request={{projectId,file,key,digest:ready.before.digest}}/></PdfDifferences.Provider>:
-          <div className="aw-diff" tabIndex={0}>{changes.diff.rows.map(([a,b],row)=><div key={row} data-row={row} className={a===null||b===null||changes.diff.a[a]!==changes.diff.b[b]?"changed":""}>
+          <div className="aw-diff" tabIndex={0}>{changes.diff.rows.map(([a,b],row)=><div key={row} data-row={row} className={highlight&&(a===null||b===null||changes.diff.a[a]!==changes.diff.b[b])?"changed":""}>
             <div className={a===null?"absent":""}><small>{a===null?"+":a+1}</small><span>{a===null?"":markedLine(changes.diff.a[a],marks?.get(row),changes.diff,0,file,row)}</span></div>
           </div>)}</div>}
       </div>}
