@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2027-01-02T01:21:38.884Z",
+  "createdAt": "2027-01-02T01:42:36.764Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -2173,8 +2173,8 @@
     },
     {
       "path": "server/windowWorkspace.test.ts",
-      "size": 50239,
-      "sha256": "644d7c6d6ea6cf332444810490dc4226e09d6fc61ec931571c3563a544e4cff2"
+      "size": 51166,
+      "sha256": "f06d3cb6491f246ba19bc7956c89b4b3ad89c0ac5dbe84ef35ac5f18a6576eeb"
     },
     {
       "path": "server/workbench.test.ts",
@@ -2953,8 +2953,8 @@
     },
     {
       "path": "src/largerBrowserRecovery.ts",
-      "size": 7178,
-      "sha256": "506a920a25917494fcf3c1956f92d16021aa4828322c309275b3c262c648e3ef"
+      "size": 7597,
+      "sha256": "339a3efa30bc60cb85256ea69f5c10cff1e78bcba29a37c9c8737ad15fc2ad2a"
     },
     {
       "path": "src/latexCompletion.ts",

@@ -627,3 +627,25 @@ test('field recoveries retain exact strings, omit removed fields, and reject mal
  assert.equal(unpackBrowserRecovery(pack(next)),JSON.stringify(next));
  for(const raw of ['\u0001AWFIELDS1:[]\nextra','\u0001AWFIELDS1:[["x",-1]]\n','\u0001AWFIELDS1:[["x",4],["x",4]]\nnullnull','\u0001AWFIELDS1:[["x",4]]\nnullX'])assert.throws(()=>unpackBrowserRecovery(raw),/Invalid/);
 });
+
+test("recovery enumeration scans legacy keys once and observes local and cross-tab changes", async () => {
+  const legacy = new MemoryStorage();
+  legacy.setItem("old", "kept");
+  let reads = 0;
+  const key = legacy.key.bind(legacy);
+  legacy.key = i => { reads++; return key(i); };
+  const rows = Array.from({length: 4000}, (_,i)=>({key:"active-writing.window."+i+".alive",value:"1"}));
+  const mirror = createLargerRecoveryStorage(legacy,rows,async()=>{},()=>{});
+  const store = mirror.storage;
+  const names = Array.from({length:store.length},(_,i)=>store.key(i));
+  assert.equal(names.length,4001);
+  assert.equal(reads,1);
+  store.removeItem(rows[0].key);
+  assert.equal(store.length,4000);
+  mirror.receive([{key:rows[1].key,value:null}]);
+  assert.equal(store.length,3999);
+  await mirror.flush();
+  legacy.removeItem("old");
+  legacy.setItem("other","visible");
+  assert.equal(store.key(store.length-1),"other");
+});

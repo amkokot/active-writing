@@ -16,10 +16,18 @@ export function createLargerRecoveryStorage(legacy: RecoveryStorage, records: Re
   const pending = new Map<string, string | null>();
   const inFlightKeys = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined, running: Promise<void> | undefined;
+  // Storage callers enumerate length/key synchronously. Share one merged
+  // index for that scan, then release it before the next browser task.
+  let index: string[] | undefined;
+  let indexedLength = -1;
   const names = () => {
+    const length = legacy.length;
+    if (index && indexedLength === length) return index;
+    indexedLength = length;
+    queueMicrotask(() => { index = undefined; });
     const keys = new Set(values.keys());
-    for (let i = 0; i < legacy.length; i++) { const key = legacy.key(i); if (key) keys.add(key); }
-    return [...keys].filter(key => values.has(key) ? values.get(key) !== null : true);
+    for (let i = 0; i < length; i++) { const key = legacy.key(i); if (key) keys.add(key); }
+    return index = [...keys].filter(key => values.has(key) ? values.get(key) !== null : true);
   };
   const flush = async (): Promise<void> => {
     if (timer) { clearTimeout(timer); timer = undefined; }
@@ -42,6 +50,7 @@ export function createLargerRecoveryStorage(legacy: RecoveryStorage, records: Re
   };
   const queue = (key: string, value: string | null) => {
     if (!isRecoveryKey(key)) throw new Error("Unknown browser recovery key.");
+    index = undefined;
     values.set(key, value); pending.set(key, value);
     if (!timer) timer = setTimeout(() => { timer = undefined; void flush().catch(() => undefined); }, 30);
   };
@@ -58,7 +67,7 @@ export function createLargerRecoveryStorage(legacy: RecoveryStorage, records: Re
       removeItem: (key: string) => queue(key, null), // Tombstones prevent stale fallback resurrection.
     } satisfies RecoveryStorage,
     flush,
-    receive(batch: RecoveryRecord[]) { for (const r of batch) if (isRecoveryKey(r.key) && !pending.has(r.key) && !inFlightKeys.has(r.key)) values.set(r.key, r.value); },
+    receive(batch: RecoveryRecord[]) { index = undefined; for (const r of batch) if (isRecoveryKey(r.key) && !pending.has(r.key) && !inFlightKeys.has(r.key)) values.set(r.key, r.value); },
   };
 }
 
