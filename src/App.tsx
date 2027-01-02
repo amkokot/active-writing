@@ -178,9 +178,7 @@ import type {
 
 // Keep the editor available before optional research/math and inspector tools load.
 const LiveEquation = lazy(() => import("./components/LiveEquation"));
-const loadResearchNotebook=()=>import("./components/ResearchNotebook");
-const warmNotebook=()=>{void loadResearchNotebook().catch(()=>undefined)};
-const ResearchNotebook = lazy(() => loadResearchNotebook().then((module) => ({ default: module.ResearchNotebook })));
+import {NotebookShell as ResearchNotebook,warmNotebook} from "./components/NotebookShell";
 const ManuscriptPrompt = lazy(() => import("./components/ManuscriptPrompt").then((module) => ({ default: module.ManuscriptPrompt })));
 const ReferenceDrawer = lazy(() => import("./components/ReferenceDrawer").then((module) => ({ default: module.ReferenceDrawer })));
 const HandoffReply = lazy(() => import("./components/HandoffReply").then((module) => ({ default: module.HandoffReply })));

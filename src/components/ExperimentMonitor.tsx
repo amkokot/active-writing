@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LazyDisclosure } from "../lazyDisclosure";
 import { RefreshCw } from "lucide-react";
 import { monitorAge, monitorProgress, type MonitoredExperiment } from "../experimentMonitor";
 
@@ -49,7 +50,7 @@ export function ExperimentMonitor({ projectId, onNotebook }: { projectId: string
     {!snapshot && !error && <p>Loading progress…</p>}
     {snapshot && !runs.length && <div className="monitor-empty"><h3>{snapshot.runs.length ? "No matching runs" : "No experiments reported yet"}</h3><p>Notebook runs appear here automatically. Standalone simulations can use the small Python helper below.</p></div>}
     {snapshot&&runs.length>0&&<div className="monitor-active"><h3>In progress <span>{active.length}</span></h3>{!active.length&&<p className="monitor-caption">No runs in progress.</p>}{active.map(run=><Run key={runKey(run)} run={run} now={clock} currentProject={projectId} onNotebook={onNotebook}/>)}</div>}
-    {finished.length>0&&<details className="monitor-finished"><summary>Finished <span>{finished.length}</span></summary>{finished.map(run=><details className={`monitor-finished-run is-${run.status}`} key={runKey(run)}><summary><strong>{run.title}</strong><span>{run.projectName} · {run.status==='complete'?'Complete':run.status==='failed'?'Failed':'Stopped'} · {monitorAge(run,clock)}</span></summary><Run run={run} now={clock} currentProject={projectId} onNotebook={onNotebook}/></details>)}</details>}
+    {finished.length>0&&<LazyDisclosure className="monitor-finished" summary={<>Finished <span>{finished.length}</span></>}>{finished.map(run=><details className={`monitor-finished-run is-${run.status}`} key={runKey(run)}><summary><strong>{run.title}</strong><span>{run.projectName} · {run.status==='complete'?'Complete':run.status==='failed'?'Failed':'Stopped'} · {monitorAge(run,clock)}</span></summary><Run run={run} now={clock} currentProject={projectId} onNotebook={onNotebook}/></details>)}</LazyDisclosure>}
     {snapshot && (snapshot.unavailable > 0 || snapshot.truncated) && <p className="monitor-caption">{snapshot.truncated ? "Showing a bounded selection of recent indexed runs. " : ""}{snapshot.unavailable ? `${snapshot.unavailable} reports or projects are unavailable or still arriving.` : ""} Complete evidence stays in the notebooks and saved run files.</p>}
     <details className="monitor-instructions"><summary>Connect a simulation</summary><p>Use <code>awMonitor info</code> with the experiment’s owning project, then wrap its normal command once with <code>awWatch.py</code>. No extra package or server is needed to report progress. Registered projects appear here together; desktop reports arrive through sync.</p><p>Updates are limited to one every two seconds. Complete arrays, plots and conclusions belong in the owning notebook.</p></details>
   </section>;

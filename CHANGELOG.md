@@ -1,5 +1,7 @@
 # Changes
 
+Git opens independently of notebook tools after refresh. The project picker uses a lightweight list. Experiments preserves hidden notes and loads finished reports when expanded.
+
 ## Unreleased
 
 - Accepting a suggested revision resolves its thread and advances to the next

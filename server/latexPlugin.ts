@@ -896,6 +896,11 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
     }
     if (url.pathname === "/api/paperfocus/projects") {
       try {
+        // A repository picker needs names only. Avoid walking every paper and notebook.
+        if (req.method === "GET" && url.searchParams.get("view")==="names") {
+          const {projects}=await registry(workspaceRoot);
+          json(res,200,{projects:projects.map(({id,name})=>({id,name}))}); return;
+        }
         if (req.method === "GET") { json(res, 200, await activityOrderedProjects(workspaceRoot)); return; }
         if (req.method === "POST") {
           const request = JSON.parse(await requestBody(req, 60_000_000));

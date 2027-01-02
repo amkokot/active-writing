@@ -1,15 +1,25 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2027-01-02T00:34:54.967Z",
+  "createdAt": "2027-01-02T01:02:19.168Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
   "files": [
     {
+      "path": ".gitattributes",
+      "size": 69,
+      "sha256": "5fef43392b0876e6b9c29956ece2eb60608da67a7d7ee6f15546602ffc03b786"
+    },
+    {
       "path": ".github/workflows/check.yml",
       "size": 2975,
       "sha256": "46d3d505ca92a1e3fed94767cae88ce04ce63de3139492ebe6ca5d58541360e8"
+    },
+    {
+      "path": ".gitignore",
+      "size": 400,
+      "sha256": "da6263506c49d4564111da9c432699bb2a845a65e544df2a992621f7b6254683"
     },
     {
       "path": "AGENTS.md",
@@ -17,9 +27,49 @@
       "sha256": "e60c1258db0788f7157253938ef0b708661f7fe074a485aa9ed0a17fb3101aec"
     },
     {
+      "path": "CHANGELOG.md",
+      "size": 10657,
+      "sha256": "d588971dcac1d79cb86befc0863ed4b2405544b9e6778cb837fa7f745399609f"
+    },
+    {
       "path": "CLAUDE.md",
       "size": 633,
       "sha256": "54192e1870f05d6a27427796f956732e7c8fcef30fe2293859dedfa8cfa2ba3f"
+    },
+    {
+      "path": "demo-paper/main.tex",
+      "size": 584,
+      "sha256": "50e18c9ba723346567279fb61905ca1dae451c93e5ce8453857ac66a01d6e320"
+    },
+    {
+      "path": "demo-paper/overview.tex",
+      "size": 781,
+      "sha256": "3e251013c464fd900c101678c89e04ad02dc959a1ce32b4d18287b3cb4695468"
+    },
+    {
+      "path": "demo-paper/README.md",
+      "size": 1257,
+      "sha256": "8b1a642c9c13d01877c3a96e5457f517be439396d1ba0b649368cf91fafe604b"
+    },
+    {
+      "path": "demo-paper/sections/next.tex",
+      "size": 890,
+      "sha256": "b9ec68381695374f62b60441fdb1b342c93ff34bb01cdda6f1c62542188ff627"
+    },
+    {
+      "path": "demo-paper/sections/proof.tex",
+      "size": 405,
+      "sha256": "13aa97c2b487bc6a7043017003a5435eb52ca7b2165ede246d048ad2e76bfa44"
+    },
+    {
+      "path": "demo-paper/sections/result.tex",
+      "size": 685,
+      "sha256": "d62a48d4ed6dd0d1a8f7c836964596ed1021b62b4cc82e296f38d1dc57e93309"
+    },
+    {
+      "path": "demo-paper/sections/start.tex",
+      "size": 738,
+      "sha256": "36f4227e4c450f8afd03691a9cb946ea14a3b545bace1db5dd77dba4e6894b28"
     },
     {
       "path": "deploy/cloudflare-phone/auth.mjs",
@@ -420,6 +470,11 @@
       "path": "public/ResearchInbox.html",
       "size": 90695,
       "sha256": "e6d50aa2a205d69a8cb7d4c7b9ed2cedd96196ba0138ab774912bb55b7295696"
+    },
+    {
+      "path": "README.md",
+      "size": 12123,
+      "sha256": "6d378252464838093b0992659a403cf9183e716a4981158909d790e79e4a2d21"
     },
     {
       "path": "scripts/awAgentState.ts",
@@ -1263,8 +1318,8 @@
     },
     {
       "path": "server/latexPlugin.ts",
-      "size": 107520,
-      "sha256": "e65946dbed244ec9141b8b5db1debe7de676686b38cfc3a79a9f2ce03c2340e9"
+      "size": 107838,
+      "sha256": "1247ab0e42160915b65133ce9ac64cf4b28ed1c23edfe84ea81113fd089ff0db"
     },
     {
       "path": "server/latexTokens.test.ts",
@@ -2157,6 +2212,11 @@
       "sha256": "23a0d4aa3ed5ba64e25df8ca5674e2fd1f8783e822a8d914c37d93186fe75f6e"
     },
     {
+      "path": "Set up Aw.cmd",
+      "size": 65,
+      "sha256": "fdf961cb4491504778c3ab2e36a9c5540392f90f6f0374df380b8d597e244e4c"
+    },
+    {
       "path": "src/acknowledgedSave.ts",
       "size": 12086,
       "sha256": "4e12a027724d0f5f1d61d2f51a3bff7b9ca596598ad9dcf585eb9a44b5409aa4"
@@ -2173,8 +2233,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 355549,
-      "sha256": "94403dcef79d9018914530fd230472bcd48339d57f35939377636a87625fb06b"
+      "size": 355375,
+      "sha256": "3221e5dab438abf347975ff282c93c9a31a967b890bb109daa2c37324ec911b2"
     },
     {
       "path": "src/attention.ts",
@@ -2338,8 +2398,8 @@
     },
     {
       "path": "src/components/ExperimentMonitor.tsx",
-      "size": 9757,
-      "sha256": "39b0cb405b0d56f4cc7b5ddb49f86132bc98f5708ae35ac27cbbfba818dca8fc"
+      "size": 9820,
+      "sha256": "8f0cd8127eab106e79a2deb2b1bd7a6ad932839d643dbcbed7746801eacebb36"
     },
     {
       "path": "src/components/ExperimentPlotView.tsx",
@@ -2373,8 +2433,8 @@
     },
     {
       "path": "src/components/GitWorkspace.tsx",
-      "size": 3159,
-      "sha256": "ec030f6ce23fb893fbaa4582aad810392ee9a7b0a1ccb78b48dbbba5f240066e"
+      "size": 2912,
+      "sha256": "f4375b5aec051f4241037d33af2e436698fa11e5db0903b5a67cec74bf694548"
     },
     {
       "path": "src/components/HandoffNotice.tsx",
@@ -2475,6 +2535,11 @@
       "path": "src/components/NotebookLink.tsx",
       "size": 4196,
       "sha256": "a98bb5857212f94de869f9e531b371ca719ae5ba085ddb38002c013d76a41408"
+    },
+    {
+      "path": "src/components/NotebookShell.tsx",
+      "size": 3442,
+      "sha256": "828bf379fc4466ae5dddbe437a9aba2f2a65b5af26591d0b1fe0c5668f3e458a"
     },
     {
       "path": "src/components/NotebookViews.css",
@@ -2593,8 +2658,8 @@
     },
     {
       "path": "src/components/ResearchNotebook.tsx",
-      "size": 33273,
-      "sha256": "197ddf953ccd71507a4b35ef3f9342b5dbfab775841ba5b4f0c3f9c397943e86"
+      "size": 32337,
+      "sha256": "fabe6463e758b9255875621366eb6a60416e7e77cbc625f85e1a0b0c9ba92346"
     },
     {
       "path": "src/components/ResearchSetup.tsx",
@@ -3507,6 +3572,11 @@
       "sha256": "72df2ff228cbaccc230b9b292f5e7b393718a54da67c45308a8d41b38dcdb288"
     },
     {
+      "path": "Start Aw.cmd",
+      "size": 83,
+      "sha256": "88b0827d1c0307621481b9b30f13c3d7aed2d0d9324f7779ac9108ff62da24d6"
+    },
+    {
       "path": "tsconfig.app.json",
       "size": 547,
       "sha256": "6c56bf486c28ae3834e8448015133cdfabedb5e60a9c01240185682ae10bee67"
@@ -3525,71 +3595,6 @@
       "path": "vite.config.ts",
       "size": 1119,
       "sha256": "deebb28d8264473459f9d9c5fd4935868b5631fe6546731605cba291bc9d1e56"
-    },
-    {
-      "path": "README.md",
-      "size": 12123,
-      "sha256": "6d378252464838093b0992659a403cf9183e716a4981158909d790e79e4a2d21"
-    },
-    {
-      "path": ".gitignore",
-      "size": 400,
-      "sha256": "da6263506c49d4564111da9c432699bb2a845a65e544df2a992621f7b6254683"
-    },
-    {
-      "path": "CHANGELOG.md",
-      "size": 10478,
-      "sha256": "65da50c198cadb38c32e37e99e025d16ab7ee51b4aad12b347c89d761bf70b42"
-    },
-    {
-      "path": ".gitattributes",
-      "size": 69,
-      "sha256": "5fef43392b0876e6b9c29956ece2eb60608da67a7d7ee6f15546602ffc03b786"
-    },
-    {
-      "path": "Set up Aw.cmd",
-      "size": 65,
-      "sha256": "fdf961cb4491504778c3ab2e36a9c5540392f90f6f0374df380b8d597e244e4c"
-    },
-    {
-      "path": "Start Aw.cmd",
-      "size": 83,
-      "sha256": "88b0827d1c0307621481b9b30f13c3d7aed2d0d9324f7779ac9108ff62da24d6"
-    },
-    {
-      "path": "demo-paper/main.tex",
-      "size": 584,
-      "sha256": "50e18c9ba723346567279fb61905ca1dae451c93e5ce8453857ac66a01d6e320"
-    },
-    {
-      "path": "demo-paper/overview.tex",
-      "size": 781,
-      "sha256": "3e251013c464fd900c101678c89e04ad02dc959a1ce32b4d18287b3cb4695468"
-    },
-    {
-      "path": "demo-paper/README.md",
-      "size": 1257,
-      "sha256": "8b1a642c9c13d01877c3a96e5457f517be439396d1ba0b649368cf91fafe604b"
-    },
-    {
-      "path": "demo-paper/sections/next.tex",
-      "size": 890,
-      "sha256": "b9ec68381695374f62b60441fdb1b342c93ff34bb01cdda6f1c62542188ff627"
-    },
-    {
-      "path": "demo-paper/sections/proof.tex",
-      "size": 405,
-      "sha256": "13aa97c2b487bc6a7043017003a5435eb52ca7b2165ede246d048ad2e76bfa44"
-    },
-    {
-      "path": "demo-paper/sections/result.tex",
-      "size": 685,
-      "sha256": "d62a48d4ed6dd0d1a8f7c836964596ed1021b62b4cc82e296f38d1dc57e93309"
-    },
-    {
-      "path": "demo-paper/sections/start.tex",
-      "size": 738,
-      "sha256": "36f4227e4c450f8afd03691a9cb946ea14a3b545bace1db5dd77dba4e6894b28"
     }
   ]
 }

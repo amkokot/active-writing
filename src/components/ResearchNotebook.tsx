@@ -1,5 +1,5 @@
-import { createPortal } from "react-dom";
-import { ChevronRight, MessageCircle, Settings2, Search, FileText, ArrowRight, Activity, BookOpen, ChartSpline, GitBranch, Library, GripVertical, MoreHorizontal, Pin, Plus } from "lucide-react";
+import type {NotebookView} from "./NotebookShell";
+import { ChevronRight, MessageCircle, Settings2, Search, FileText, ArrowRight, BookOpen, ChartSpline, GripVertical, MoreHorizontal, Pin, Plus } from "lucide-react";
 import { orderedNotebookEntries } from "../notebookCatalogue";
 import { manuscriptPurpose, manuscriptVersionLabel } from "../manuscripts";
 import { LazyDisclosure } from "../lazyDisclosure";
@@ -17,9 +17,11 @@ import { phaseNeighbours, researchPhases } from "../notebook";
 import { CurrentWriteups } from './CurrentWriteups';
 import { hasWriteupList } from '../currentWriteups';
 import { ExperimentMonitor } from './ExperimentMonitor';
-import { GitWorkspace } from "./GitWorkspace";
 
-interface Props {
+
+export interface Props {
+  notebookTab: NotebookView;
+  setNotebookTab: (tab:NotebookView)=>void;
   tabsHost?: HTMLDivElement|null;
   notesRequest?: number;
   gallery?: {host:HTMLElement;back:()=>void};
@@ -71,24 +73,15 @@ export function ResearchNotebook(props: Props) {
   const catalogue=orderedNotebookEntries(entries),visible=catalogue.filter(item=>!item.filed || item.id === entry?.id || item.id === props.evidenceTarget?.notebookId),filed=catalogue.filter(item=>item.filed && item.id !== entry?.id && item.id !== props.evidenceTarget?.notebookId);
   const [phaseBusy, setPhaseBusy] = useState(false);
   const [phaseError, setPhaseError] = useState("");
-  const [notebookTab, setNotebookTab] = useState<"notes" | "displays" | "experiments" | "library" | "git">("notes");
+  const {notebookTab,setNotebookTab}=props;
   const [galleryHost,setGalleryHost]=useState<HTMLDivElement|null>(null);
   const [query,setQuery]=useState("");
   const [filter,setFilter]=useState("all");
   const [folder,setFolder]=useState("");
-  const tabs=[
-    ["notes","Notes",BookOpen],["displays","Displays",ChartSpline],["experiments","Experiments",Activity],
-    ["library","Library",Library],["git","Git",GitBranch]
-  ] as const;
   const revealRequested=useRef(false);
   useLayoutEffect(()=>{
     revealRequested.current=!!props.notesRequest;
-    setNotebookTab("notes");
   },[props.notesRequest]);
-  function showDisplays(){
-    if(entry&&collapsedIds.includes(entry.id)&&!entry.filed)onToggle(entry,true);
-    setNotebookTab("displays");
-  }
   const library=notebookTab==="library"||notebookTab==="displays"?orderedNotebookEntries(props.allEntries.filter(item=>!item.recoveryKey)):[];
   const libraryFolders=[...new Set(library.map(item=>item.folder?.trim()||'Notebooks'))].sort();
   const phases = researchPhases(props.allEntries, props.document.project.id);
@@ -162,12 +155,7 @@ export function ResearchNotebook(props: Props) {
       {open && <div id={`conversation-${item.id}`}><NotebookConversation {...props} gallery={galleryHost&&notebookTab==="displays"&&item.id===entry?.id?{host:galleryHost,back:()=>setNotebookTab("notes")}:undefined} entry={item} active={item.id === entry?.id} currentSource={sourceFor(item)} /></div>}
     </article>;
   }
-  const navigation=<nav className="notebook-tabs" aria-label="Notebook views">{tabs.map(([id,label,Icon])=>
-    <button key={id} title={label} aria-label={label} aria-pressed={notebookTab===id}
-      onClick={()=>id==="displays"?showDisplays():setNotebookTab(id)}><Icon size={15}/><span>{label}</span></button>)}</nav>;
   return <section className="research-notebook-pane">
-    {props.tabsHost?createPortal(navigation,props.tabsHost):navigation}
-    {notebookTab==="git"&&<GitWorkspace projectId={props.document.project.id} name={props.document.project.name}/>}
     {notebookTab==="displays"&&<div className="display-browser">
       <header><label><BookOpen size={16}/><select aria-label="Display notebook" value={entry?.id??""} disabled={phaseBusy} onChange={e=>{
         const target=library.find(item=>item.id===e.target.value);if(target)void goToPhase(target,"displays");
