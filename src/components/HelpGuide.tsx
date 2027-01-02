@@ -10,6 +10,7 @@ const topics:Topic[]=[
     ["Read and edit","Double-click a PDF passage to edit the corresponding LaTeX. Press Esc to read full width, then again to return to the editor or comparison.","Esc"],
     ["Find a tool","Search by task or shortcut, or browse the groups. Try “notation”, “math shelf” or “revision coverage”.","Ctrl+Shift+P"],
     ["Leave a comment","Select text in the source or PDF first. With nothing selected, open your last comment instead.","Ctrl+M"],
+    ["Discuss suggested wording","Select words in a suggested revision and comment on that selection. Save with Ctrl+Enter. Replies quote the selected words and stay in the same thread. Click marked wording to find its reply.","Ctrl+M"],
     ["Compile or save","In the manuscript, build the PDF. In a comment or reply, save what you wrote.","Ctrl+Enter"],
     ["Compare changes","Put an earlier copy beside the current one. Use the arrow beside Compare to choose which copy.","Alt+3"],
     ["Find your way","Search by heading or section number, including appendix numbers such as A.1.","Ctrl+K"]

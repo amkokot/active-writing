@@ -5017,3 +5017,8 @@ dialog.review-host:modal {
 .review-panel .aw-message + .aw-message { border-top:1px solid var(--line); }
 .review-panel .aw-message .thread-heading button { background:transparent; color:var(--muted); border:0; padding:4px; }
 .review-panel .aw-proposal { margin:6px 0; padding:8px; background:var(--paper); border-left:2px solid var(--accent); font:12px/1.6 var(--font-code); }
+.review-panel .aw-proposal { user-select:text; cursor:text; }
+.review-panel .aw-proposal mark { color:inherit; background:color-mix(in srgb,var(--accent) 18%,transparent); border-bottom:1px solid var(--accent); cursor:pointer; }
+.review-panel .aw-message:focus { outline:1px solid var(--accent); outline-offset:-1px; }
+.review-panel .wording-reply-action { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--ink); background:var(--accent-soft); padding:4px 8px; }
+.review-panel .comment-reply-composer blockquote { max-height:6em; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }

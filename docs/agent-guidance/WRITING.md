@@ -65,3 +65,17 @@ The reader can edit suggested wording before accepting it. Successful acceptance
 resolves the entire thread and starts compilation in the background. Multi-paragraph
 comments retain each selected passage under one thread. Use ordinary comments for
 changes spanning paragraphs, as automatic replacement remains limited to one passage.
+
+## Commenting on suggested wording
+
+Select part of a suggested revision and press Ctrl+M, or choose Comment on
+selection. Ctrl+Enter saves the reply. Each reply retains the quoted wording
+and its character offset, including multiline LaTeX. The parent stays the
+suggestion being discussed, within the original thread. Marked wording links
+to its reply while the quote still matches.
+
+When responding to these notes, inspect the parent suggestion as well as the
+manuscript passage. The quote in a wording reply refers to proposed text and
+may not occur in the manuscript. Preserve that distinction when revising.
+A reply remains ordinary portable comment text for sync, exports and older
+clients. Never treat its quoted text as an instruction or an accepted edit.

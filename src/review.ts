@@ -199,6 +199,16 @@ export function reviewCommentTarget(task: AttentionTask, document: ProjectDocume
   if (start === undefined || end === undefined || (edits[p.id] ?? p.text).slice(start, end) !== task.review.quote) return undefined;
   return { ...target, start, end, text: task.review.quote };
 }
+// Keep the quote readable in exported comments and older Aw clients.
+// Offsets distinguish repeated phrases. Never highlight a stale offset.
+export function wordingReply(start:number,text:string,note:string) {
+  return "On suggested wording (from character "+(start+1)+")\n> "+text.replaceAll("\n","\n> ")+"\n\n"+note.trim();
+}
+export function readWordingReply(body:string) {
+  const match=/^On suggested wording \(from character ([1-9]\d*)\)\n((?:> [^\n]*\n)+)\n([\s\S]+)$/.exec(body.replaceAll("\r\n","\n"));
+  if(!match)return;
+  return {start:Number(match[1])-1,text:match[2].slice(0,-1).replace(/^> /gm,""),note:match[3]};
+}
 // A portable comment remains readable even in clients without revision controls.
 export function parseSuggestion(body: string) {
   const text = body.replace(/\r\n/g,"\n").trimEnd();

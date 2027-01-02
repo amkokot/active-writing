@@ -4,6 +4,9 @@ Git opens independently of notebook tools after refresh. The project picker uses
 
 ## Unreleased
 
+- Select part of a suggested revision and press Ctrl+M to comment on those words.
+  Replies stay within the original thread. Marked wording links to its reply.
+
 - Accepting a suggested revision resolves its thread and advances to the next
   comment after saving. Compilation runs in the background while review continues.
 - Keep one comment thread for selections across LaTeX paragraphs. Preserve the

@@ -1,10 +1,10 @@
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Reply, MessageSquareText, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { commentShortcut, isCloseCommentShortcut } from "../commentKeyboard";
+import { isNewCommentShortcut, commentShortcut, isCloseCommentShortcut } from "../commentKeyboard";
 import { CommentField } from "./CommentField";
 import {CommentFinder} from "./CommentFinder";
 import { Pencil } from "lucide-react";
-import {suggestionBody,parseSuggestion,suggestedRevision,filterReviewThreads} from "../review";
+import {wordingReply,readWordingReply,suggestionBody,parseSuggestion,suggestedRevision,filterReviewThreads} from "../review";
 import {SlidersHorizontal} from "lucide-react";
 import {CommentSharing} from "./CommentSharing";
 import type { AttentionTask, ProjectDocument, HandoffDraft, ReviewComment } from "../types";
@@ -13,13 +13,31 @@ import { checkTaskSource } from "../taskSource";
 import { LazyDisclosure } from "../lazyDisclosure";
 import {WordingDiff} from "./WordingDiff";
 
-function RevisionWording({original,quote,available,closed,message,disabled,accept}:{
+type SelectionNote={id:string;start:number;text:string};
+function selectedWording(panel:HTMLElement|null):SelectionNote|undefined{
+  const selection=window.getSelection();
+  if(!selection?.rangeCount||selection.isCollapsed)return;
+  const range=selection.getRangeAt(0);
+  const el=range.startContainer.nodeType===1?range.startContainer as Element:range.startContainer.parentElement;
+  const box=el?.closest<HTMLElement>("[data-wording-id]");
+  if(!box||!panel?.contains(box)||!box.contains(range.endContainer))return;
+  const prefix=range.cloneRange();prefix.selectNodeContents(box);prefix.setEnd(range.startContainer,range.startOffset);
+  const raw=range.toString(),text=raw.trim();
+  if(!text)return;
+  return {id:box.dataset.wordingId!,start:prefix.toString().length+raw.length-raw.trimStart().length,text};
+}
+
+function RevisionWording({id,annotations,selection,begin,original,quote,available,closed,message,disabled,accept}:{
+  id:string;annotations:{id:string;start:number;text:string}[];selection?:SelectionNote;begin:()=>void;
   original:string;quote:string;available:boolean;closed:boolean;message?:string;disabled:boolean;
   accept:(wording?:string)=>Promise<boolean>;
 }){
   const [draft,setDraft]=useState<string>();
   const [saved,setSaved]=useState<string>();
   const editing=draft!==undefined;
+  const wording=saved??original;
+  const marks=annotations.filter(a=>a.text&&wording.slice(a.start,a.start+a.text.length)===a.text);
+  const cuts=[...new Set([0,wording.length,...marks.flatMap(a=>[a.start,a.start+a.text.length])])].sort((a,b)=>a-b);
   const valid=!editing||!!draft.trim()&&draft!==quote;
   async function apply(){
     if(disabled||!available||!valid||closed)return;
@@ -34,7 +52,16 @@ function RevisionWording({original,quote,available,closed,message,disabled,accep
         if(event.nativeEvent.isComposing)return;
         if(event.key==="Escape"){event.preventDefault();event.stopPropagation();setDraft(undefined)}
         if(event.key==="Enter"&&(event.ctrlKey||event.metaKey)){event.preventDefault();event.stopPropagation();void apply()}
-      }}/>:<div className="aw-proposal">{saved??original}</div>}
+      }}/>:<div data-wording-id={id} className="aw-proposal" title="Select words to comment · Ctrl+M">{cuts.slice(1).map((end,i)=>{
+        const start=cuts[i],part=wording.slice(start,end);
+        const mark=marks.find(a=>a.start<=start&&a.start+a.text.length>=end);
+        return mark?<mark key={start} onClick={event=>{
+          if(!window.getSelection()?.isCollapsed)return;
+          const row=event.currentTarget.closest(".aw-thread")?.querySelector<HTMLElement>('[data-message-id="'+CSS.escape(mark.id)+'"]');
+          row?.scrollIntoView({block:"nearest"});row?.focus({preventScroll:true});
+        }} title="Show reply">{part}</mark>:part;
+      })}</div>}
+    {!editing&&selection&&<button className="wording-reply-action" onMouseDown={e=>e.preventDefault()} onClick={begin} title="Comment on selection (Ctrl+M)"><MessageSquareText size={13}/> Comment on selection</button>}
     {message&&<small role="status">{message}</small>}
     {!closed&&<div className="review-actions">
       {available&&<button className="primary-button" disabled={disabled||!valid} onClick={()=>void apply()}
@@ -122,10 +149,30 @@ export function ReviewPanel({ allowSuggestion, onAcceptRevision, onResolveMany, 
   const scroll=useRef<HTMLDivElement>(null);
   const latestReply=useRef<string|undefined>(undefined);
   const [proposals,setProposals]=useState<Record<string,string|undefined>>({});
+  const [picked,setPicked]=useState<SelectionNote>();
+  const [quotes,setQuotes]=useState<Record<string,SelectionNote|undefined>>({});
+  const activeQuote=selected?quotes[selected.id]:undefined;
+  function beginQuote(part?:SelectionNote){
+    if(!part||!selected||closed||pending||editing||replyingTo===selected.id)return;
+    setQuotes(old=>({...old,[selected.id]:part}));
+    setReplyingTo(selected.id);setPicked(undefined);window.getSelection()?.removeAllRanges();
+  }
+  useEffect(()=>{
+    if(!selected||closed||unsaved||pending||editing||replyingTo===selected.id)return;
+    const update=()=>{const part=selectedWording(panel.current);setPicked(old=>old?.id===part?.id&&old?.start===part?.start&&old?.text===part?.text?old:part)};
+    const key=(e:KeyboardEvent)=>{
+      if(!isNewCommentShortcut(e))return;
+      const part=selectedWording(panel.current);if(!part)return;
+      e.preventDefault();e.stopImmediatePropagation();beginQuote(part);
+    };
+    window.document.addEventListener("selectionchange",update);
+    window.addEventListener("keydown",key,true);
+    return ()=>{window.document.removeEventListener("selectionchange",update);window.removeEventListener("keydown",key,true)};
+  },[selected?.id,closed,unsaved,pending,editing,replyingTo]);
   const proposed=selected && proposals[selected.id];
   const replyNote=selected?replyDrafts[selected.id]??'':'';
-  const replyBody=proposed===undefined?replyNote:suggestionBody(replyNote,proposed);
-  const validReply=replyBody.length<=6000 && !!replyBody.trim() && (proposed===undefined || !!proposed.trim() && proposed!==comment?.quote && !!parseSuggestion(replyBody));
+  const replyBody=activeQuote?wordingReply(activeQuote.start,activeQuote.text,replyNote):proposed===undefined?replyNote:suggestionBody(replyNote,proposed);
+  const validReply=(!activeQuote||!!replyNote.trim()) && replyBody.length<=6000 && !!replyBody.trim() && (proposed===undefined || !!proposed.trim() && proposed!==comment?.quote && !!parseSuggestion(replyBody));
   useEffect(()=>{
     const list=scroll.current;if(!list)return;
     if(latestReply.current===root?.id && root){list.scrollTop=list.scrollHeight;latestReply.current=undefined;return}
@@ -175,7 +222,8 @@ export function ReviewPanel({ allowSuggestion, onAcceptRevision, onResolveMany, 
   function saveReply() {
     if (!selected || busy || !validReply) return;
     latestReply.current=selected.id;
-    onReply(selected.id, replyBody);
+    onReply(activeQuote?.id??selected.id, replyBody);
+    setQuotes(old=>({...old,[selected.id]:undefined}));
     setProposals(current=>({...current,[selected.id]:undefined}));
     setReplyDrafts(current => ({ ...current, [selected.id]: "" }));
     setReplyingTo(undefined);
@@ -240,14 +288,18 @@ export function ReviewPanel({ allowSuggestion, onAcceptRevision, onResolveMany, 
         {[selected,...threadReplies].map((task,i)=>{
           const review=task.review;if(review?.kind!=="comment")return null;
           const parent=threadReplies.findIndex(t=>t.id===review.replyTo);
-          const proposal=parseSuggestion(review.body);
+          const annotation=readWordingReply(review.body);
+          const proposal=annotation?undefined:parseSuggestion(review.body);
           const applicable=proposal && !closed && suggestedRevision(task,document,edits);
-          return <div key={task.id} data-message-id={task.id} className="aw-message">
+          return <div key={task.id} data-message-id={task.id} tabIndex={-1} className="aw-message">
             <div className="thread-heading"><small>{i ? "Reply "+i+(parent>=0?" to #"+(parent+1):"")+(review.author==="assistant"?" · Automated":"") : "Original comment"}</small>
               <button disabled={pending||!!editing&&editing!==task.id} title={editing===task.id?"Cancel editing":"Edit message"} aria-label={editing===task.id?"Cancel editing":"Edit message"} onClick={()=>setEditing(editing===task.id?undefined:task.id)}>{editing===task.id?<X size={13}/>:<Pencil size={12}/>}</button></div>
             {editing===task.id ? <CommentField projectId={document.project.id} id={task.id} body={review.body} autoFocus onEdit={onEdit} onSave={()=>setEditing(undefined)}/> : <>
-              <div>{proposal?.explanation??review.body}</div>
-              {proposal && <>{(i>0||pdf)&&<><small>Replace</small><blockquote>{review.quote}</blockquote></>}                <RevisionWording key={task.updatedAt+review.body} original={proposal.replacement} quote={review.quote} available={!!applicable} closed={!!closed}
+              {annotation?<><small>On suggested wording</small><blockquote>{annotation.text}</blockquote><div>{annotation.note}</div></>:<div>{proposal?.explanation??review.body}</div>}
+              {proposal && <>{(i>0||pdf)&&<><small>Replace</small><blockquote>{review.quote}</blockquote></>}                <RevisionWording id={task.id} annotations={threadReplies.flatMap(reply=>{
+                    if(reply.review?.kind!=="comment"||reply.review.replyTo!==task.id)return [];
+                    const part=readWordingReply(reply.review.body);return part?[{...part,id:reply.id}]:[];
+                  })} selection={picked?.id===task.id&&replyingTo!==selected.id&&!closed?picked:undefined} begin={()=>beginQuote(picked)} key={task.updatedAt+review.body} original={proposal.replacement} quote={review.quote} available={!!applicable} closed={!!closed}
                   message={result?.id===task.id?result.text:undefined} disabled={!onAcceptRevision||pending||busy||protectedText||!!editing||replyingTo===selected.id}
                   accept={async wording=>{
                     if(!onAcceptRevision||pending||!root)return false;
@@ -275,15 +327,15 @@ export function ReviewPanel({ allowSuggestion, onAcceptRevision, onResolveMany, 
           onResolve(root.id, !closed, {next});
           if (panel.current) panel.current.scrollTop = 0;
         }}><Check size={14}/>{closed ? "Reopen comment" : "Resolve"}</button></div>}
-      {replyingTo === selected.id && <div className="comment-reply-composer"><textarea key={selected.id} autoFocus aria-label="Comment reply" title="Ctrl+Enter to save; Shift+arrow to move between comments" rows={3} maxLength={6000} placeholder="Write a reply..." value={replyDrafts[selected.id] ?? ""} onChange={event => setReplyDrafts(current => ({ ...current, [selected.id]: event.target.value }))} onKeyDown={event => {
+      {replyingTo === selected.id && <div className="comment-reply-composer">{activeQuote&&<><small>On suggested wording</small><blockquote>{activeQuote.text}</blockquote>{replyBody.length>6000&&<small role="alert">Select a shorter passage or shorten the reply by {replyBody.length-6000} characters.</small>}</>}<textarea key={selected.id} autoFocus aria-label="Comment reply" title="Ctrl+Enter to save; Shift+arrow to move between comments" rows={3} maxLength={6000} placeholder="Write a reply..." value={replyDrafts[selected.id] ?? ""} onChange={event => setReplyDrafts(current => ({ ...current, [selected.id]: event.target.value }))} onKeyDown={event => {
         const action = commentShortcut({ ...event, isComposing: event.nativeEvent.isComposing }, true);
         if (action === undefined) return;
         event.preventDefault(); event.stopPropagation();
         if (action === "save") saveReply(); else moveReply(action);
       }} />
         {proposed!==undefined && <label>Replace the quoted text with<textarea autoFocus key={selected.id+"-replacement"} aria-label="Suggested reply wording" rows={4} maxLength={6000} value={proposed} onChange={e=>{const text=e.target.value;setProposals(current=>({...current,[selected.id]:text}))}} onKeyDown={e=>{const action=commentShortcut({...e,isComposing:e.nativeEvent.isComposing},true);if(action!==undefined){e.preventDefault();e.stopPropagation();if(action==="save")saveReply();else moveReply(action)}}}/>{!validReply&&<small>Change the wording and keep the full reply under 6,000 characters.</small>}</label>}
-        {editableQuote&&!editableQuote.command&&<button onClick={()=>setProposals(current=>({...current,[selected.id]:proposed===undefined?comment.quote:undefined}))}>{proposed===undefined?"Suggest revision":"Remove suggestion"}</button>}
-        <button className="primary-button" title="Save reply (Ctrl+Enter)" disabled={busy || !validReply} onClick={saveReply}>Save reply</button><button onClick={() => {setProposals(current=>({...current,[selected.id]:undefined}));setReplyDrafts(current=>({...current,[selected.id]:""}));setReplyingTo(undefined)}}>Cancel reply</button></div>}
+        {!activeQuote&&editableQuote&&!editableQuote.command&&<button onClick={()=>setProposals(current=>({...current,[selected.id]:proposed===undefined?comment.quote:undefined}))}>{proposed===undefined?"Suggest revision":"Remove suggestion"}</button>}
+        <button className="primary-button" title="Save reply (Ctrl+Enter)" disabled={busy || !validReply} onClick={saveReply}>Save reply</button><button onClick={() => {setQuotes(old=>({...old,[selected.id]:undefined}));setProposals(current=>({...current,[selected.id]:undefined}));setReplyDrafts(current=>({...current,[selected.id]:""}));setReplyingTo(undefined)}}>Cancel reply</button></div>}
 
       <details className="thread-tools"><summary>Passage tools{protectedText?" (locked)":""}</summary>      <div className="review-actions"><button disabled={!editableQuote || Boolean(editableQuote.command)} onClick={() => onAsk(selected)}>Ask</button><button disabled={!editableQuote || Boolean(editableQuote.command)} onClick={() => onRewrite(selected)}>Rephrase</button><button aria-pressed={protectedText} title="Temporarily pause source typing while reading comments; saved writing locks are unchanged" onClick={() => onProtect(!protectedText)}>{protectedText ? "Unlock source" : "Lock source"}</button></div></details>
 

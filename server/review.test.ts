@@ -1,4 +1,4 @@
-import { filterReviewThreads, reviewThreadSelection, commentMatches, suggestionBody, parseSuggestion, suggestedRevision } from "../src/review.ts";
+import { wordingReply, readWordingReply, filterReviewThreads, reviewThreadSelection, commentMatches, suggestionBody, parseSuggestion, suggestedRevision } from "../src/review.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
@@ -626,4 +626,19 @@ test("comment jump survives rewritten IDs and headings with navigation-only fall
   assert.equal(JSON.stringify(task),original);
   edited.paragraphs=edited.paragraphs.filter(p=>p.file!=="main.tex");
   assert.equal(reviewCommentJumpLocation(task,edited),undefined,"never substitutes an unrelated file");
+});
+
+
+test("selected suggestion wording keeps exact multiline quotes and its suggestion parent", () => {
+  const doc=document(), parent=comment(doc);
+  const suggestion=makeReviewCommentReply(parent,suggestionBody("Try this","word and word\nnext $x$"));
+  const body=wordingReply(9,"word\nnext $x$","Explain this step");
+  assert.deepEqual(readWordingReply(body),{start:9,text:"word\nnext $x$",note:"Explain this step"});
+  assert.equal(parseSuggestion(body),undefined);
+  const reply=makeReviewCommentReply(suggestion,body);
+  assert.equal(reply.review?.kind==="comment"&&reply.review.replyTo,suggestion.id);
+  assert.equal(reviewThreadSelection([parent,suggestion,reply],parent.id).threadReplies.length,2);
+  assert.equal(readWordingReply("Ordinary discussion"),undefined);
+  const edited=suggestionBody("Updated","different wording");
+  assert.equal(readWordingReply(edited),undefined);
 });
