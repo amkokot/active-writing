@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useDeferredValue, useLayoutEffect, useMemo, useRef } from "react";
+import { lazy, memo, Suspense, useState, useEffect, startTransition, useDeferredValue, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, LoaderCircle, TriangleAlert } from "lucide-react";
@@ -21,7 +21,28 @@ import {ReadingComments} from "./PreviewComments";
 export const PdfViewer = lazy(() =>
   import("./PdfViewer").then((module) => ({ default: module.PdfViewer })),
 );
-const RenderedPassage = lazy(() => import("./RenderedPassage"));
+const TypesetPassage = lazy(() => import("./RenderedPassage"));
+
+// Keep all paragraph anchors in the scroll layout. A hidden reading pane must
+// never construct a whole paper's math while the user is in the notebook.
+function RenderedPassage(props: React.ComponentProps<typeof TypesetPassage>) {
+  const marker=useRef<HTMLDivElement>(null);
+  const [ready,setReady]=useState(()=>typeof IntersectionObserver==="undefined");
+  useEffect(()=>{
+    const node=marker.current;
+    if(ready||!node)return;
+    const observer=new IntersectionObserver(entries=>{
+      if(!entries.some(entry=>entry.isIntersecting))return;
+      observer.disconnect();
+      startTransition(()=>setReady(true));
+    },{rootMargin:"500px 0px"});
+    observer.observe(node);
+    return ()=>observer.disconnect();
+  },[ready]);
+  if(ready)return <TypesetPassage {...props}/>;
+  const lines=Math.max(1,Math.ceil(props.text.length/85));
+  return <div ref={marker} aria-busy="true" style={{minHeight:Math.min(90,lines*1.55)+"em"}}/>;
+}
 
 export interface PreviewProps {
   figureProject?: ProjectDocument;

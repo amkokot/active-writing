@@ -1,3 +1,4 @@
+import { lineAtOffset, sourceLineStarts } from "../src/sourceLines.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -535,7 +536,16 @@ export async function saveEdits(workspace: string, id: string | undefined, edits
 
 export function publicDocument(parsed: ParsedProject): ProjectDocument {
   const { project, files, rootFiles, slideFiles, nodes, paragraphs, revision, labels, citations, sourceFiles, appearance, structureIssue, environmentOptions } = parsed;
-  return { project, files, rootFiles, slideFiles, nodes, paragraphs, revision, mainDigest:hash(parsed.sources[project.mainFile]??""), labels, citations, sourceFiles, appearance, structureIssue, environmentOptions, previewMacros:parsed.previewMacros };
+  // Derive hard lines from the same revision already parsed for this response.
+  const starts = new Map<string,number[]>(), lines = new Map<string,number>();
+  for (const span of parsed.spans) {
+    const source=parsed.sources[span.file];
+    if (source===undefined) continue;
+    let offsets=starts.get(span.file);
+    if (!offsets) { offsets=sourceLineStarts(source); starts.set(span.file,offsets); }
+    lines.set(span.id,lineAtOffset(offsets,span.start));
+  }
+  return { project, files, rootFiles, slideFiles, nodes, paragraphs:paragraphs.map(p=>({...p,sourceLine:lines.get(p.id)})), revision, mainDigest:hash(parsed.sources[project.mainFile]??""), labels, citations, sourceFiles, appearance, structureIssue, environmentOptions, previewMacros:parsed.previewMacros };
 }
 
 /** Lazy, revision-bound raw source for the file editor, including the preamble. */

@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2027-01-02T01:10:33.131Z",
+  "createdAt": "2027-01-02T01:21:38.884Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -1563,8 +1563,8 @@
     },
     {
       "path": "server/projects.ts",
-      "size": 42173,
-      "sha256": "5716345a1123bd4fcde9491707281db9194d289ae4224da971c91358f41fcbb0"
+      "size": 42765,
+      "sha256": "a28fd7640a40eb9ad2e9561eff1f54ece17a14d0650f288818d77c32b70d0c6e"
     },
     {
       "path": "server/projectStorage.test.ts",
@@ -2608,8 +2608,8 @@
     },
     {
       "path": "src/components/Preview.tsx",
-      "size": 19584,
-      "sha256": "649221a847d7f3af6ba7b712f82aae1cbb0744fc4117438a7284c4026eba7545"
+      "size": 20564,
+      "sha256": "eab10780bcae43ba9577ce5661ba47bff830e18d68aa29b7126f953097144817"
     },
     {
       "path": "src/components/PreviewComments.tsx",
@@ -3493,8 +3493,8 @@
     },
     {
       "path": "src/useSourceLines.ts",
-      "size": 1792,
-      "sha256": "071b82d940e3aad5230dd66aa031cd91ca85f638cb813905ed247bbe806816b3"
+      "size": 357,
+      "sha256": "17b2ff47543c7510bdd9680fafe1c06b0d83370dc499dcf6acd376b044e2faba"
     },
     {
       "path": "src/useSourceMonitor.ts",
