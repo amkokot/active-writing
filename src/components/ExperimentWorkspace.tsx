@@ -43,6 +43,25 @@ function download(notebook: ExperimentNotebook) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(notebook, null, 2)], { type: "application/x-ipynb+json" }));
   const link = document.createElement("a"); link.href = url; link.download = "experiments.ipynb"; link.click(); URL.revokeObjectURL(url);
 }
+// Keep editors and anchors live. Render saved math and figures only near the viewport.
+function NearbyPreview({children}:{children:React.ReactNode}) {
+  const marker=useRef<HTMLDivElement>(null);
+  const [ready,setReady]=useState(()=>typeof IntersectionObserver==="undefined");
+  useEffect(()=>{
+    const node=marker.current;
+    if(ready||!node)return;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){
+        observer.disconnect();
+        setReady(true);
+      }
+    },{rootMargin:"240px 0px"});
+    observer.observe(node);
+    return ()=>observer.disconnect();
+  },[ready]);
+  return ready?<>{children}</>:<div ref={marker} style={{minHeight:180}} aria-busy="true"/>;
+}
+
 const Output = memo(function Output({ output }: { output: ExperimentOutput }) {
   const plot = experimentPlot(output.data?.["application/vnd.paperfocus.plot+json"]);
   const sweep = experimentSweep(output.data?.[sweepMime]);
@@ -100,6 +119,8 @@ export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId
   const cacheDraft = (baseline: ExperimentNotebook, notebook: ExperimentNotebook) => windowStateCache().writeSnapshot(draftCacheKey,
     experimentRecoverySnapshot(baseline, notebook, serialize), "{}");
   const params = new URLSearchParams({ projectId, notebookId }).toString();
+  const galleryActive=useRef<HTMLElement|undefined>(undefined);
+  galleryActive.current=gallery?.host;
   const context = useStableEvent(onContext);
   useEffect(() => {
     if (executionMode !== "session") return;
@@ -191,7 +212,7 @@ export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId
   useEffect(() => {
     alive.current = true; void refresh();
     try { const cachedJob = JSON.parse(localStorage.getItem(`${cacheKey}:job`) || "null"); if (cachedJob?.id) setJob(cachedJob); } catch { /* saved outputs do not depend on job cache */ }
-    const interval = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 3000);
+    const interval = window.setInterval(() => { if (document.visibilityState === "visible" && (workspaceElement.current?.getClientRects().length || galleryActive.current?.getClientRects().length)) void refresh(); }, 3000);
     return () => {
       alive.current = false; window.clearInterval(interval);
       // Navigation flushes the most recent draft even if a previous save/poll is still finishing.
@@ -339,11 +360,11 @@ export const ExperimentWorkspace = memo(function ExperimentWorkspace({ projectId
           {!collapsed && <><button className="experiment-source-toggle" aria-expanded={editing} onClick={() => setSourceOpen((old) => ({ ...old, [cell.id]: !editing }))}>{editing ? "Close source editor" : cell.cell_type === "code" ? "Edit code" : "Edit note"}</button>{editing && <textarea className={cell.cell_type === "code" ? "experiment-code" : ""} aria-label={cell.cell_type === "code" ? "Experiment Python source" : "Experiment note source"} title="Shift+Enter: run / preview and advance · Ctrl+Enter: stay" spellCheck={cell.cell_type !== "code"} value={cellText(cell)} rows={cell.cell_type === "code" ? 7 : 3} onFocus={() => setSourceOpen((old) => ({ ...old, [cell.id]: true }))} onChange={(event) => edit(cell.id, { source: event.target.value })} onKeyDown={event => {
             const shortcut = notebookShortcut({ ...event, isComposing: event.nativeEvent.isComposing }); if (!shortcut) return; event.preventDefault();
             void (async () => { const accepted = cell.cell_type === "code" ? await run(cell) : Boolean(await save()); if (!accepted) return; setSourceOpen(old => ({ ...old, [cell.id]: false })); if (shortcut === "advance") advance(cell.id); })();
-          }} />}{cell.cell_type === "markdown" && cellText(cell) && <ReplyMarkdown text={cellText(cell)} />}
-            {!!cell.outputs?.length && <>{outputChoice && <label className="experiment-display-choice">Saved display<select aria-label={`Saved display for ${meta.title || cell.id}`} value={!compact && allOutputs[cell.id] ? "all" : String(featured)} onChange={event => {
+          }} />}{cell.cell_type === "markdown" && cellText(cell) && <NearbyPreview><ReplyMarkdown text={cellText(cell)} /></NearbyPreview>}
+            {!!cell.outputs?.length && <NearbyPreview>{outputChoice && <label className="experiment-display-choice">Saved display<select aria-label={`Saved display for ${meta.title || cell.id}`} value={!compact && allOutputs[cell.id] ? "all" : String(featured)} onChange={event => {
               const all = event.target.value === "all"; setAllOutputs(old => ({ ...old, [cell.id]: all })); setLinkedOutput(old => { const next = { ...old }; delete next[cell.id]; return next; }); if (!all) flag(cell, { featuredOutput: Number(event.target.value) });
             }}>{cell.outputs.map((output, i) => <option key={i} value={i}>{savedOutputLabel(output, i)}</option>)}{!compact && <option value="all">All outputs · {cell.outputs.length}</option>}</select></label>}
-            {compact ? <div className="experiment-pinned-output">{stale && <small>Saved output is from earlier code; rerun explicitly to test changes.</small>}{shownOutputs.map((output, i) => <Output key={`${featured}-${i}`} output={output} />)}<LazyDisclosure summary={`All saved outputs (${cell.outputs.length})`}>{cell.outputs.map((output, i) => <Output key={i} output={output} />)}</LazyDisclosure></div> : <><button className="experiment-output-toggle" aria-expanded={!outputsHidden[cell.id]} onClick={() => setOutputsHidden((old) => ({ ...old, [cell.id]: !old[cell.id] }))}>{outputsHidden[cell.id] ? "Show" : "Hide"} saved outputs{stale ? " · from earlier code" : ""}</button>{!outputsHidden[cell.id] && shownOutputs.map((output, i) => <Output key={`${allOutputs[cell.id] ? "all" : featured}-${i}`} output={output} />)}</>}</>}
+            {compact ? <div className="experiment-pinned-output">{stale && <small>Saved output is from earlier code; rerun explicitly to test changes.</small>}{shownOutputs.map((output, i) => <Output key={`${featured}-${i}`} output={output} />)}<LazyDisclosure summary={`All saved outputs (${cell.outputs.length})`}>{cell.outputs.map((output, i) => <Output key={i} output={output} />)}</LazyDisclosure></div> : <><button className="experiment-output-toggle" aria-expanded={!outputsHidden[cell.id]} onClick={() => setOutputsHidden((old) => ({ ...old, [cell.id]: !old[cell.id] }))}>{outputsHidden[cell.id] ? "Show" : "Hide"} saved outputs{stale ? " · from earlier code" : ""}</button>{!outputsHidden[cell.id] && shownOutputs.map((output, i) => <Output key={`${allOutputs[cell.id] ? "all" : featured}-${i}`} output={output} />)}</>}</NearbyPreview>}
             {meta.lastRunAt && <small>Last run {new Date(meta.lastRunAt).toLocaleString()} · {experimentDuration(meta.durationMs ?? 0)} · {meta.execution?.mode === "session" ? `shared session, step ${meta.execution.sequence}` : "fresh cell"}{meta.execution?.timeoutMs ? ` · ${experimentBudgetLabel(meta.execution.timeoutMs)} limit` : ""}{stale ? ` · ${stale}` : ""}</small>}
             {meta.imagesCleared && <small>PNG images removed from this notebook. Other outputs and saved run copies are kept.</small>}
             <details><summary>Cell details</summary><small>Cell ID: {cell.id}. Hiding changes display only. Filed and trashed cells are left out of new prompts.</small></details>

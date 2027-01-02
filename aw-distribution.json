@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2027-01-02T01:02:19.168Z",
+  "createdAt": "2027-01-02T01:10:33.131Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -2418,8 +2418,8 @@
     },
     {
       "path": "src/components/ExperimentWorkspace.tsx",
-      "size": 48082,
-      "sha256": "56539e10ddc2108c106389e95b5e2a1ecb87847696311ad4ffde0f101a0bd71c"
+      "size": 49079,
+      "sha256": "84711a589897e3bfe0ccab6e14c5c33beb6a19098032a69faad2ffac3d7bb336"
     },
     {
       "path": "src/components/FileLocationButton.tsx",
