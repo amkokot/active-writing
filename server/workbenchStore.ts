@@ -45,6 +45,17 @@ function task(value: unknown) {
     const source = value.sourceSnapshot; object(source); choice(source.version, [1]); choice(source.scope, ["paragraph", "section"]);
     strings(source, ["projectId", "revision", "rootFile", "nodeId", "nodeTitle"]); strings(source, ["focusParagraphId"], true);
     boolean(source.locationUnverified);
+    if(source.commentSpans!==undefined){
+      const spans=source.commentSpans;
+      if(!Array.isArray(spans)||spans.length<2||spans.length>200)throw Error("Invalid comment passages.");
+      let total=0;
+      for(const span of spans){
+        object(span);text(span.paragraphId,1024);text(span.quote,12000);
+        if(!Number.isSafeInteger(span.start)||span.start<0||!Number.isSafeInteger(span.end)||
+          span.end-span.start!==span.quote.length||!span.quote.trim()||(total+=span.quote.length)>12000)
+          throw Error("Invalid comment passage.");
+      }
+    }
     if(source.pdfSelection!==undefined){
       const pdf=source.pdfSelection;
       object(pdf);text(pdf.text,12000);choice(pdf.copy,["current","earlier","comparison"]);

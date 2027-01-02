@@ -17,6 +17,7 @@ import {BuildWarning} from "./BuildWarning";
 import {comparisonComments} from "../comparisonComments";
 import {PdfCommentAction} from "./PdfCommentAction";
 import {pdfComment} from "../pdfComment";
+import {rememberLocation} from "../previewComments";
 import {isNewCommentShortcut} from "../commentKeyboard";
 
 type Choice={file:string;key:string;at?:number;author?:string;commit?:string;pass?:string};
@@ -339,7 +340,9 @@ export function SourceCompare({onOpenComments,darkPdf,onComment,projectId,initia
        const doc=await prepare();
        if(!ref.current?.open||doc.project.mainFile!==initial||doc.project.id!==projectId)return;
        const copy=(preview||(choice.key==="current"&&choice.file===initial))?"current":choice.file===initial?"earlier":"comparison";
-       setComment([pdfComment(doc,{},{...quote,copy})]);
+       const task=pdfComment(doc,{},{...quote,copy});
+       rememberLocation(task.id,quote.anchor);
+       setComment([task]);
        window.getSelection()?.removeAllRanges();setCommentNote("");
      }catch(e){setCommentNote((e as Error).message)}
      finally{busy.current=false}

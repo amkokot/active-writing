@@ -63,17 +63,20 @@ export function previewComments(tasks: AttentionTask[], drafts: AttentionTask[],
     const paragraphId = blocks && !draft ? locations.get(task.id) : original.id;
     if (!paragraphId) continue;
     const anchored = original.text.slice(review.start,review.end) === review.quote;
-    const pieces = review.quote.split(reference).map(visibleText);
-    result.push({ id: task.id, paragraphId, heading: original.command ? original.nodeId : undefined,
-      active: draft || task.id === activeId, quote: visibleText(review.quote), typeset: /[\\$]/.test(review.quote),
-      pdf:snapshot.pdfSelection,
+    const spans=snapshot.commentSpans;
+    for(const span of spans??[review]){
+    const pieces = span.quote.split(reference).map(visibleText);
+    result.push({ id: task.id, paragraphId:"paragraphId" in span?span.paragraphId:paragraphId, heading: original.command ? original.nodeId : undefined,
+      active: draft || task.id === activeId, quote: visibleText(span.quote), typeset: /[\\$]/.test(span.quote),
+      pdf:spans&&span!==spans[0]?undefined:snapshot.pdfSelection,
       location:snapshot.pdfSelection?(locationsById??=readLocations()).get(task.id):undefined,
-      printed:pieces.length===1?glyphs(printed(review.quote)):undefined,
-      citations: pieces.length > 1 ? Array.from(review.quote.matchAll(reference),m=>/^\\cite/i.test(m[0])) : undefined,
+      printed:pieces.length===1?glyphs(printed(span.quote)):undefined,
+      citations: pieces.length > 1 ? Array.from(span.quote.matchAll(reference),m=>/^\\cite/i.test(m[0])) : undefined,
       pieces: pieces.length > 1 ? pieces : undefined,
-      punctuation: review.quote.trimEnd().match(/[.,;:!?]+$/)?.[0],
+      punctuation: span.quote.trimEnd().match(/[.,;:!?]+$/)?.[0],
       before: anchored ? visibleText(original.text.slice(Math.max(0, review.start - 110), review.start).split(reference).at(-1)!).slice(-32) : "",
       after: anchored ? visibleText(original.text.slice(review.end, review.end + 110).split(reference)[0]).slice(0,32) : "" });
+    }
   }
   return result;
 }
@@ -81,7 +84,7 @@ export function previewComments(tasks: AttentionTask[], drafts: AttentionTask[],
 
 // Coordinates are only a display hint for an unchanged text layer. Keep a
 // bounded local index, with no manuscript text or changes to synced comments.
-export type GlyphAnchor = {key:number; start:number; end:number};
+export type GlyphAnchor = {key:number; start:number; end:number;parts?:{page:number;key:number;start:number;end:number;text:string}[]};
 export function pageKey(text:string) {
   let key=2166136261;
   for(let i=0;i<text.length;i++) key=Math.imul(key^text.charCodeAt(i),16777619);
@@ -132,6 +135,9 @@ export function pdfRanges(raw:string,page:number,copy:"current"|"earlier"|"compa
   return (mark:PreviewComment)=>{
     const original=mark.pdf?.copy===copy?mark.pdf:undefined;
     const anchored=original?.page===page;
+    const part=original&&mark.location?.parts?.find(p=>p.page===page);
+    if(part&&part.key===key&&part.start>=0&&part.end<=raw.length&&part.end>part.start&&raw.slice(part.start,part.end)===part.text)
+      return {start:part.start,end:part.end};
     const pos=mark.location;
     if(original&&anchored&&pos?.key===key&&Number.isInteger(pos.start)&&Number.isInteger(pos.end)&&
       pos.start>=0&&pos.end>pos.start&&pos.end<=raw.length&&
@@ -186,11 +192,16 @@ function referencePage(raw:string, text:string, offsets:number[], parts:string[]
     last=i;b=end;
   }
   const trailingCitation=last===parts.length-2 && parts.at(-1)==="" && citations?.[last];
-  if(a<0||matched<32||(first>0&&a>96)||(last<parts.length-1&&!trailingCitation&&text.length-b>24))return;
+  const trailingRef=last===parts.length-2&&parts.at(-1)===""&&!citations?.[last];
+  if(a<0||matched<(text.length-b<=12?22:32)||(first>0&&a>96)||(last<parts.length-1&&!trailingCitation&&!trailingRef&&text.length-b>24))return;
   if(first>0&&last<parts.length-1)return;
   let start=offsets[a];
   const final=offsets[b-1];
   let end=final+(raw.codePointAt(final)!>65535?2:1);
+  if(trailingRef&&/^(?:theorem|proposition|lemma|corollary|section|figure|table|equation|appendix)$/i.test(raw.slice(start,end).match(/[a-z]+$/i)?.[0]??"")){
+    const number=/^\s*(?:[A-Z]\.)?\d+(?:\.\d+)*[a-z]?\)?/.exec(raw.slice(end));
+    if(number)end+=number[0].length;
+  }
   if(citations?.[last]){
     const rest=raw.slice(end,end+200);
     const citation=/^\s*(?:\([^()]{1,170}\)|\[[^\[\]]{1,170}\])/.exec(rest);

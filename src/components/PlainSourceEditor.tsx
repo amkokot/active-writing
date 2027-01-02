@@ -26,7 +26,7 @@ type Action=ChunkAction|"theme"|"notebook"|"preview";
 interface Props {
   onManualSave?:()=>void;
   busyRef?:MutableRefObject<boolean>;suggestions?:boolean;spelling?:boolean;
-  comment?:{paragraphId:string;start:number;end:number;text:string};
+  comment?:{paragraphId:string;start:number;end:number;text:string;spans?:{paragraphId:string;start:number;end:number;quote:string}[]};
   onAction?:(action:Action,saved:SourceFile,value:string,start:number,end:number)=>void;onCompareComment?:()=>void;comparison?:ComparisonHit;document:ProjectDocument;file:string;onSaved:(document:ProjectDocument,reason?:"reload")=>void;flushRef:MutableRefObject<(()=>Promise<void>)|undefined>;jump?:Partial<SourceJumpTarget>;preamble?:boolean;onFocus:(paragraphId:string,nodeId:string)=>void;readOnly?:boolean}
 export function PlainSourceEditor({onManualSave,busyRef,suggestions,spelling,comment,comparison,document:paper,file,onSaved,flushRef,jump,preamble,onFocus,readOnly,onAction,onCompareComment}:Props){
   const [text,setText]=useState(""),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState<string>();
@@ -50,7 +50,13 @@ export function PlainSourceEditor({onManualSave,busyRef,suggestions,spelling,com
     if(!comment||!index||!indexed||commands.folded||text!==indexed.source)return;
     const p=index.byId.get(comment.paragraphId);
     if(!p||indexed.source.slice(p.start+comment.start,p.start+comment.end)!==comment.text)return;
-    return {start:index.view(p.start+comment.start),end:index.view(p.start+comment.end)};
+    let end=p.start+comment.end;
+    for(const span of comment.spans?.slice(1)??[]){
+      const next=index.byId.get(span.paragraphId);
+      if(!next||next.start+span.start<end||indexed.source.slice(next.start+span.start,next.start+span.end)!==span.quote)break;
+      end=next.start+span.end;
+    }
+    return {start:index.view(p.start+comment.start),end:index.view(end)};
   },[comment,index,indexed,commands.folded,text]);
   usePlainViewport(input,commands.view,commands.lineOffsets,mark);
   const completion=useSourceSuggestions(input,paper,!!suggestions&&loaded&&!readOnly&&!commands.multi&&!commands.folded);

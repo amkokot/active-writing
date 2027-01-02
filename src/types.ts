@@ -414,6 +414,7 @@ export interface HandoffDraft {
 
 /** Exact exported-source baseline, not evidence of a model's memory or mathematical validity. */
 export interface TaskSourceSnapshot {
+  commentSpans?: {paragraphId:string;start:number;end:number;quote:string}[];
   /** Original typeset selection. The LaTeX range remains the source anchor. */
   pdfSelection?: {page:number; text:string; copy:"current"|"earlier"|"comparison"; approximate:boolean};
   version: 1;

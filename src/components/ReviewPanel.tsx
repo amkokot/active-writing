@@ -13,6 +13,39 @@ import { checkTaskSource } from "../taskSource";
 import { LazyDisclosure } from "../lazyDisclosure";
 import {WordingDiff} from "./WordingDiff";
 
+function RevisionWording({original,quote,available,closed,message,disabled,accept}:{
+  original:string;quote:string;available:boolean;closed:boolean;message?:string;disabled:boolean;
+  accept:(wording?:string)=>Promise<boolean>;
+}){
+  const [draft,setDraft]=useState<string>();
+  const [saved,setSaved]=useState<string>();
+  const editing=draft!==undefined;
+  const valid=!editing||!!draft.trim()&&draft!==quote;
+  async function apply(){
+    if(disabled||!available||!valid||closed)return;
+    if(await accept(draft)){setSaved(draft);setDraft(undefined)}
+  }
+  return <>
+    <small>{editing?"Edit before inserting":saved?"Inserted wording":"Suggested wording"}</small>
+    {editing?<textarea autoFocus aria-label="Edit suggested wording" className="revision-wording"
+      rows={Math.min(10,Math.max(3,Math.ceil(draft.length/38)))} maxLength={6000}
+      data-comment-dirty={draft!==original?"true":undefined} value={draft} disabled={disabled&&available}
+      onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{
+        if(event.nativeEvent.isComposing)return;
+        if(event.key==="Escape"){event.preventDefault();event.stopPropagation();setDraft(undefined)}
+        if(event.key==="Enter"&&(event.ctrlKey||event.metaKey)){event.preventDefault();event.stopPropagation();void apply()}
+      }}/>:<div className="aw-proposal">{saved??original}</div>}
+    {message&&<small role="status">{message}</small>}
+    {!closed&&<div className="review-actions">
+      {available&&<button className="primary-button" disabled={disabled||!valid} onClick={()=>void apply()}
+        title={editing?"Insert edited wording (Ctrl+Enter)":"Insert suggested wording"}>{editing?"Insert revision":"Accept revision"}</button>}
+      {editing?<button onClick={()=>setDraft(undefined)}>Cancel</button>:available&&
+        <button disabled={disabled} onClick={()=>setDraft(original)}><Pencil size={12}/> Edit revision</button>}
+      {!available&&!message&&<small>Exact replacement unavailable. Check the source.</small>}
+    </div>}
+  </>;
+}
+
 function CommentComparison({task,paper,edits,id,approximate}:{task:AttentionTask;paper:ProjectDocument;edits:Record<string,string>;id?:string;approximate:boolean}){
   const saved=task.sourceSnapshot;
   const before=saved?.paragraphs.find(p=>p.id===saved.focusParagraphId)??saved?.paragraphs[0];
@@ -25,7 +58,7 @@ function CommentComparison({task,paper,edits,id,approximate}:{task:AttentionTask
 
 export function ReviewPanel({ allowSuggestion, onAcceptRevision, onResolveMany, unsaved, onReply, blockComments, onAllComments, onOutsideComment, tasks, document, edits, selectedId, instructions, busy, protectedText, onProtect, onClose, onSelect, onJump, onAdd, onEdit, onResolve, onAsk, onRewrite, onInstructions, onExport, onImport, onArchive, onDraftReply, onSavePacket }: {
   allowSuggestion?:boolean;
-  onAcceptRevision?:(task:AttentionTask)=>Promise<void>;
+  onAcceptRevision?:(task:AttentionTask,wording?:string)=>Promise<void>;
   onResolveMany:(ids:string[])=>void;
   unsaved?: boolean;
   onReply: (id: string, body: string) => void;
@@ -100,10 +133,11 @@ export function ReviewPanel({ allowSuggestion, onAcceptRevision, onResolveMany, 
   },[selectedId,root?.id,threadReplies.length]);
   useEffect(()=>setEditing(undefined),[root?.id]);
   const pdf=selected?.sourceSnapshot?.pdfSelection;
+  const fullQuote=selected?.sourceSnapshot?.commentSpans?.map(s=>s.quote).join("\n\n")??comment?.quote;
   const passage=pdf?<><small>{pdf.copy==="earlier"?"Earlier PDF":pdf.copy==="comparison"?"Comparison PDF":"PDF"} · p. {pdf.page}{pdf.approximate?" · Approximate match":""}</small>
     <blockquote>{pdf.text}</blockquote>
-    {(pdf.approximate||pdf.text!==comment?.quote)&&<details open={unsaved}><summary>LaTeX when selected</summary><blockquote>{comment?.quote}</blockquote></details>}
-  </>:<blockquote>{comment?.quote}</blockquote>;
+    {(pdf.approximate||pdf.text!==fullQuote)&&<details open={unsaved}><summary>LaTeX when selected</summary><blockquote>{fullQuote}</blockquote></details>}
+  </>:<blockquote>{fullQuote}</blockquote>;
   // New drafts already have a freshly captured quote and do not show source
   // actions. Avoid repeatedly walking the manuscript just to open the field.
   const source = useMemo(() => !unsaved && selected ? checkTaskSource(selected.sourceSnapshot, document, edits) : undefined, [unsaved, selected, document, edits]);
@@ -213,14 +247,19 @@ export function ReviewPanel({ allowSuggestion, onAcceptRevision, onResolveMany, 
               <button disabled={pending||!!editing&&editing!==task.id} title={editing===task.id?"Cancel editing":"Edit message"} aria-label={editing===task.id?"Cancel editing":"Edit message"} onClick={()=>setEditing(editing===task.id?undefined:task.id)}>{editing===task.id?<X size={13}/>:<Pencil size={12}/>}</button></div>
             {editing===task.id ? <CommentField projectId={document.project.id} id={task.id} body={review.body} autoFocus onEdit={onEdit} onSave={()=>setEditing(undefined)}/> : <>
               <div>{proposal?.explanation??review.body}</div>
-              {proposal && <>{(i>0||pdf)&&<><small>Replace</small><blockquote>{review.quote}</blockquote></>}<small>Suggested wording</small><div className="aw-proposal">{proposal.replacement}</div>
-                {result?.id===task.id && <small role="status">{result.text}</small>}
-                {!closed && (applicable ? <button className="primary-button" disabled={!onAcceptRevision||pending||busy||protectedText||!!editing||replyingTo===selected.id} onClick={async()=>{
-                  if(!onAcceptRevision||pending)return;
-                  setPending(true);setResult(undefined);
-                  try{await onAcceptRevision(task);setResult({id:task.id,text:"Revision saved. Resolve when finished."})}
-                  catch(error){setResult({id:task.id,text:(error as Error).message})}finally{setPending(false)}
-                }}>Accept revision</button> : result?.id!==task.id && <small>Exact replacement unavailable. Check the source.</small>)}
+              {proposal && <>{(i>0||pdf)&&<><small>Replace</small><blockquote>{review.quote}</blockquote></>}                <RevisionWording key={task.updatedAt+review.body} original={proposal.replacement} quote={review.quote} available={!!applicable} closed={!!closed}
+                  message={result?.id===task.id?result.text:undefined} disabled={!onAcceptRevision||pending||busy||protectedText||!!editing||replyingTo===selected.id}
+                  accept={async wording=>{
+                    if(!onAcceptRevision||pending||!root)return false;
+                    setPending(true);setResult(undefined);
+                    try{
+                      await onAcceptRevision(task,wording);
+                      onResolve(root.id,true,{next});
+                      if(panel.current)panel.current.scrollTop=0;
+                      return true;
+                    }
+                    catch(error){setResult({id:task.id,text:(error as Error).message});return false}finally{setPending(false)}
+                  }}/>
               </>}
             </>}
           </div>

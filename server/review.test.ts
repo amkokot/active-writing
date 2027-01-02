@@ -389,11 +389,14 @@ test("suggestion applies to the included file only and rejects a stale save",asy
   const text="requires care",start=p.text.indexOf(text);
   const note=makeReviewComment(doc,{}, {paragraphId:p.id,nodeId:p.nodeId,text,start,end:start+text.length},"More specific?");
   const reply=makeReviewCommentReply(note,suggestionBody("","requires $x=1$"));
-  const patch=suggestedRevision(reply,doc)!;
+  const patch=suggestedRevision(reply,doc,{},"requires $x=2$")!;
+  assert.equal(suggestedRevision(reply,doc,{},"  "),undefined);
+  assert.equal(suggestedRevision(reply,doc,{},text),undefined);
+  assert.equal(reply.review?.kind==="comment" && reply.review.body,suggestionBody("","requires $x=1$"));
   const save=()=>saveEdits(workspace,project.id,patch,doc.revision,undefined,doc.project.mainFile);
   await save();
   assert.equal(await readFile(path.join(root,"main.tex"),"utf8"),source);
-  assert.equal(await readFile(path.join(root,"sections/proof.tex"),"utf8"),child.replace(text,"requires $x=1$"));
+  assert.equal(await readFile(path.join(root,"sections/proof.tex"),"utf8"),child.replace(text,"requires $x=2$"));
   await assert.rejects(save);
 });
 

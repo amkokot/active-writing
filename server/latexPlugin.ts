@@ -664,6 +664,7 @@ export function latexMiddleware(workspaceRoot: string) {
   const sourceStatus = createSourceMonitor();
   let exportingSource = false;
   let mutation = Promise.resolve();
+  let builds = Promise.resolve();
   const serialize = <T>(task: () => Promise<T>): Promise<T> => {
     const result = mutation.then(task);
     mutation = result.then(() => undefined, () => undefined);
@@ -1209,7 +1210,15 @@ json(res, 200, { app: "active-writing", workspaceRoot: path.resolve(workspaceRoo
       try {
         const raw = await requestBody(req);
         const request = raw ? (JSON.parse(raw) as CompileRequest) : {};
-        json(res, 200, await serialize(() => compile(workspaceRoot, request)));
+        // Wait for earlier saves, but keep subsequent saves independent of TeX.
+        // Legacy requests carrying edits must still join the mutation queue.
+        const runBuild = () => compile(workspaceRoot, request);
+        const previous = builds;
+        const pending = request.revision && !Object.keys(request.paragraphEdits ?? {}).length
+          ? Promise.all([mutation, previous]).then(runBuild)
+          : serialize(() => previous.then(runBuild));
+        builds = pending.then(() => undefined, () => undefined);
+        json(res, 200, await pending);
       } catch (error) {
         json(res, 400, {
           success: false,

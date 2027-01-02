@@ -487,7 +487,7 @@ Press Esc to switch between the full preview and your last editor or comparison 
 
 | Hold Alt and press | Action |
 | --- | --- |
-| 1 / 2 / 3 | Split or preview only / Plain TeX / Compare |
+| 1 / 3 | Split or preview only / Compare |
 | 4 / 5 / 6 | Comments / Link scrolling / Show in preview |
 | 7 / 8 / 9 / 0 | Contents / Light or dark / Files / More controls |
 | P / S / X | PDF or rendered text / Manuscript scope / Exit focus |

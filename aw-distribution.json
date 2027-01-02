@@ -1,7 +1,7 @@
 {
   "format": "active-writing-distribution",
   "version": 1,
-  "createdAt": "2027-01-01T21:29:20.807Z",
+  "createdAt": "2027-01-02T00:34:54.967Z",
   "appVersion": "0.2.0-preview.5",
   "privateWorkspaceIncluded": false,
   "setup": "scripts/portableSetup.mjs",
@@ -128,8 +128,8 @@
     },
     {
       "path": "distribution/CHANGELOG.md",
-      "size": 9998,
-      "sha256": "2f74291b43fa73e50f40279c41644031e49773451703b58978b3167e65c5aec5"
+      "size": 10478,
+      "sha256": "65da50c198cadb38c32e37e99e025d16ab7ee51b4aad12b347c89d761bf70b42"
     },
     {
       "path": "distribution/check.yml",
@@ -228,8 +228,8 @@
     },
     {
       "path": "docs/AGENT_GUIDE.md",
-      "size": 75097,
-      "sha256": "c9712c03043310a410e02363e129c77d8d405c56a28e8cf02e8e2d114f9b9825"
+      "size": 75081,
+      "sha256": "852110ee24215e2a771b9a30fbe9bd8d17b859c000a84bb62574285ab0fe3239"
     },
     {
       "path": "docs/agent-guidance/DEVELOPMENT.md",
@@ -263,8 +263,8 @@
     },
     {
       "path": "docs/agent-guidance/WRITING.md",
-      "size": 3782,
-      "sha256": "d881d47f64a39256eb0c3ad70cce7f71c5a10714dad8550f1f60879f4e96a77b"
+      "size": 4117,
+      "sha256": "841eda2d70a750c1f814c88a28e090d9064d065cc2a2315a593a6fe8f4eec6f8"
     },
     {
       "path": "docs/ASSISTANT_SETUP.md",
@@ -978,8 +978,8 @@
     },
     {
       "path": "server/commentSharing.ts",
-      "size": 13270,
-      "sha256": "eba71a6c8cd5272b834343d4d1cde4f492c09dcec0f4e740b165c77539bfd2d2"
+      "size": 13340,
+      "sha256": "d83b412ae9f23ccea2baa7cee9ba2ead792de27957c0f3c11cd6ef087dcf0070"
     },
     {
       "path": "server/comparePdf.ts",
@@ -1263,8 +1263,8 @@
     },
     {
       "path": "server/latexPlugin.ts",
-      "size": 106997,
-      "sha256": "374d8bd15f9efaeaf70a5ea653540c4a6301f261ed0d0fabea088508af40a200"
+      "size": 107520,
+      "sha256": "e65946dbed244ec9141b8b5db1debe7de676686b38cfc3a79a9f2ce03c2340e9"
     },
     {
       "path": "server/latexTokens.test.ts",
@@ -1393,8 +1393,8 @@
     },
     {
       "path": "server/pdfComment.test.ts",
-      "size": 2227,
-      "sha256": "08c3d862172fc508a8b0b1ba5ececa9446d6f302b2e2e89d7d2092a165e27e3e"
+      "size": 4500,
+      "sha256": "06bc98afe56531dc33d2de8855e43fb7e2a1b40cd7dff7d082491677cb61cbb2"
     },
     {
       "path": "server/pdfOpening.test.ts",
@@ -1648,8 +1648,8 @@
     },
     {
       "path": "server/review.test.ts",
-      "size": 54156,
-      "sha256": "dc764930022306b4b188876c1d517d4a509bb5baa42db60e05e529924fe07497"
+      "size": 54409,
+      "sha256": "1c48ae09b37f3b7ee7d6e0721d14210eafed566ffdf8e22fcad9eb2d49af6e86"
     },
     {
       "path": "server/reviewExport.ts",
@@ -2133,8 +2133,8 @@
     },
     {
       "path": "server/workbenchStore.ts",
-      "size": 17719,
-      "sha256": "6cc21981827d112267dda402ca9a9c559ee842d2aef76b77e991ec59f1e949c8"
+      "size": 18294,
+      "sha256": "544491de7e1deb4ffe03f5f57f54ed807f36e6f2a3666c585be0ef40a064d8f8"
     },
     {
       "path": "server/workspace.test.ts",
@@ -2173,8 +2173,8 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 354165,
-      "sha256": "04ab3087a9bd03e8c03df238f3e8d49cdcbc7cb1dddc3aab81fa6af13418781f"
+      "size": 355549,
+      "sha256": "94403dcef79d9018914530fd230472bcd48339d57f35939377636a87625fb06b"
     },
     {
       "path": "src/attention.ts",
@@ -2213,8 +2213,8 @@
     },
     {
       "path": "src/comparisonComments.ts",
-      "size": 2471,
-      "sha256": "32b4f888661a55cf6812b86b521cad93a1195ae7d832edaac5f2f18722a9ef67"
+      "size": 2451,
+      "sha256": "263bba4ee42b323fd4df1dcee553a486a45c9fd0b5f4bf379c51d1d3802b47e2"
     },
     {
       "path": "src/comparisonJump.ts",
@@ -2287,14 +2287,14 @@
       "sha256": "0b48c1ab45e4cd322658f6078ac8c80a3205018679bc2ad56741b9bbddd85678"
     },
     {
-      "path": "src/components/ComparisonPages.tsx",
-      "size": 6040,
-      "sha256": "9f8f2c1f94e295fbea8bde829cc985079290f82828f5485effe6e75ab3212b8c"
-    },
-    {
       "path": "src/components/ComparisonHighlights.tsx",
       "size": 986,
       "sha256": "a6cec70f9dd88fa1ba8143fa940f72e77c19084b4fd4fe006e0b62d25f1cacf3"
+    },
+    {
+      "path": "src/components/ComparisonPages.tsx",
+      "size": 6040,
+      "sha256": "9f8f2c1f94e295fbea8bde829cc985079290f82828f5485effe6e75ab3212b8c"
     },
     {
       "path": "src/components/ContinuousPdfPages.tsx",
@@ -2498,8 +2498,8 @@
     },
     {
       "path": "src/components/PdfCommentAction.tsx",
-      "size": 2676,
-      "sha256": "73b47cfdb0ae1b1cf516fb6864eae8e3609a100dd66672585c2d1babc8659da4"
+      "size": 3723,
+      "sha256": "92f8520215b3f3c0b09024bf151d73df412810086516d0324193e023464f787f"
     },
     {
       "path": "src/components/PdfDownload.tsx",
@@ -2518,8 +2518,8 @@
     },
     {
       "path": "src/components/PdfViewer.tsx",
-      "size": 32225,
-      "sha256": "dbaef92cd5c2b8380c769ded2fe7380cfe5f4f244e3b9fb5e1643e065b7b8868"
+      "size": 32392,
+      "sha256": "9cb1bc1701a56f0ccfafacadab13552ee641d30ee8adaf16729c5780da6f416e"
     },
     {
       "path": "src/components/PhoneProjects.tsx",
@@ -2528,8 +2528,8 @@
     },
     {
       "path": "src/components/PlainSourceEditor.tsx",
-      "size": 23841,
-      "sha256": "3e206ee1179987eb5d32c5a92d99e848ac8fc2da1712bdcb56020f69ec92730f"
+      "size": 24192,
+      "sha256": "4ddfe5d21424bdd09416170ad571175ae29263127e35fa1baae54d42dfb86e69"
     },
     {
       "path": "src/components/PortableAwDownload.tsx",
@@ -2603,8 +2603,8 @@
     },
     {
       "path": "src/components/ReviewPanel.tsx",
-      "size": 30103,
-      "sha256": "2470cb7a228eda8373d8c10c443eb838e6e9f72f306594ff1c1473dd2e25ad22"
+      "size": 32307,
+      "sha256": "70b8c41eaffdfee3674599656554c8ae74ce56b900096a506a5f25461e082d8d"
     },
     {
       "path": "src/components/RevisionPane.tsx",
@@ -2638,8 +2638,8 @@
     },
     {
       "path": "src/components/SourceCompare.tsx",
-      "size": 28858,
-      "sha256": "464f06c265236f44737857b4df0675310762164286f1bd084ae9086697690e8b"
+      "size": 28982,
+      "sha256": "f0718f2017e6469608028282280bd593d8b9b7e0d245ee4e727e6cc051212e3f"
     },
     {
       "path": "src/components/SourceLineNumbers.tsx",
@@ -3023,8 +3023,8 @@
     },
     {
       "path": "src/pdfComment.ts",
-      "size": 3994,
-      "sha256": "b03254eb16cf7ff79fc28ddab1b94d16e1491fbbcac8c513ddfeeb7e9b705c6a"
+      "size": 8876,
+      "sha256": "e1df1a62ce71604c8418c9282dad150cd29592e8aad83783543dafc3a336312a"
     },
     {
       "path": "src/pdfDifferences.ts",
@@ -3093,8 +3093,8 @@
     },
     {
       "path": "src/previewComments.ts",
-      "size": 13887,
-      "sha256": "fa44052ab70371b13a59f33d5b74c1fd3ba690ebe0c0aa54a88bed12908fd354"
+      "size": 14760,
+      "sha256": "4b534b89db9ff4f0e08057086542be38cc390e53a7acd5f6926f1120b5d90661"
     },
     {
       "path": "src/previewMacros.ts",
@@ -3208,8 +3208,8 @@
     },
     {
       "path": "src/review.ts",
-      "size": 33955,
-      "sha256": "794a02deccc1a4e4dd8efc5dbab8b933b90b8cc8c8b9b255ec6bec26c39d11c1"
+      "size": 34863,
+      "sha256": "4d767af964eeec09eb3938e22dbe81b367f5e9c17f26c61419d53f2e1dec99ca"
     },
     {
       "path": "src/revisionChoice.ts",
@@ -3298,8 +3298,8 @@
     },
     {
       "path": "src/styles.css",
-      "size": 245663,
-      "sha256": "a33277ee3f1f2c7b0e48d0fe1f59b32602c6d14b1b5b98379190332f82024dea"
+      "size": 245947,
+      "sha256": "2d41eedc6ab71c7a4842701ac42621b6cc165b305c3711932383410e01189057"
     },
     {
       "path": "src/syncAttention.ts",
@@ -3323,8 +3323,8 @@
     },
     {
       "path": "src/types.ts",
-      "size": 21611,
-      "sha256": "8bcde3cd667183524ba24516da1c95e089b60f9b5fb8eb0c6f0a3b0a31d8a0df"
+      "size": 21689,
+      "sha256": "71064acf467ccdd25ec2529d545228ea01ea67b798a06206630231b264d37542"
     },
     {
       "path": "src/useBlockReel.ts",
@@ -3538,8 +3538,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 9998,
-      "sha256": "2f74291b43fa73e50f40279c41644031e49773451703b58978b3167e65c5aec5"
+      "size": 10478,
+      "sha256": "65da50c198cadb38c32e37e99e025d16ab7ee51b4aad12b347c89d761bf70b42"
     },
     {
       "path": ".gitattributes",

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Accepting a suggested revision resolves its thread and advances to the next
+  comment after saving. Compilation runs in the background while review continues.
+- Keep one comment thread for selections across LaTeX paragraphs. Preserve the
+  selected passages in comment storage, synchronization and collaborator exports.
+- Capture PDF selections across page breaks in either direction. Highlight both
+  fragments and match generated references without painting running headers.
+
 - Keep the exact PDF selection for a comment when the page is unchanged.
   After reflow, use the surrounding words, punctuation and math symbols to
   distinguish similar passages. Select a reply to highlight its original thread.

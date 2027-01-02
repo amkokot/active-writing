@@ -60,3 +60,8 @@ Include all punctuation and macros that belong inside the quote. In imported
 review JSON put the whole message in `comment`, escaping newlines and backslashes.
 Leave discussion, uncertain matches and multi-passage changes as ordinary prose.
 Only the reader accepts a revision. Leave the thread open for their decision.
+
+The reader can edit suggested wording before accepting it. Successful acceptance
+resolves the entire thread and starts compilation in the background. Multi-paragraph
+comments retain each selected passage under one thread. Use ordinary comments for
+changes spanning paragraphs, as automatic replacement remains limited to one passage.

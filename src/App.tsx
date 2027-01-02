@@ -26,6 +26,7 @@ import {RevisionPane} from "./components/RevisionPane";
 import {ComparisonHighlights} from "./components/ComparisonHighlights";
 import {PdfCommentAction,pickPdfSelection} from "./components/PdfCommentAction";
 import {pdfComment,type PdfQuote,type PdfHint} from "./pdfComment";
+import {passageComment} from "./review";
 import {mathParts} from "./mathText";
 import {useComparisonScroll} from "./components/ComparisonPages";
 import {capture as capturePane,usePanePosition} from "./panePosition";
@@ -503,6 +504,7 @@ export default function App() {
   const [scopeCompileRequest, setScopeCompileRequest] = useState<string>();
   const renderedCompileScope = useRef<string>("");
   const compileInFlight = useRef(false);
+  const [revisionCompile,setRevisionCompile]=useState<string>();
   const [lastFullCompile, setLastFullCompile] = useState<CompileResult>();
   const [compileStale, setCompileStale] = useState(false);
   const [mobileOutlineOpen, setMobileOutlineOpen] = useState(false);
@@ -1000,6 +1002,8 @@ export default function App() {
   const activeCommentHighlight = useMemo(() => {
     if (!reviewOpen || !document || state.destination !== "manuscript") return undefined;
     const task = unsavedComments.find(task => task.id === reviewTaskId) ?? state.attentionTasks.find(task => task.id === reviewTaskId);
+    const spans=task?.sourceSnapshot?.commentSpans;
+    if(spans?.length)return {...spans[0],text:spans[0].quote,spans};
     return task ? reviewCommentTarget(task, document, state.paragraphEdits) : undefined;
   }, [reviewOpen, reviewTaskId, document, state.destination, state.attentionTasks, state.paragraphEdits, unsavedComments]);
   // The saved PDF needs only the captured quotes. In particular, do not pass
@@ -2611,7 +2615,7 @@ export default function App() {
         const {start,end,quote:fragment}=task.review;
         const raw=task.sourceSnapshot?.paragraphs.find(p=>p.id===task.paragraphId)?.text;
         const formula=raw&&mathParts(raw).find(p=>p.math&&p.start<=start&&end<=p.end);
-        const latex=raw&&formula?raw.slice(formula.start,formula.end):fragment;
+        const latex=task.sourceSnapshot?.commentSpans?.map(s=>s.quote).join("\n\n")??(raw&&formula?raw.slice(formula.start,formula.end):fragment);
         const approx=task.sourceSnapshot?.pdfSelection?.approximate;
         if(copyOnly==="pin"){
           const useQuote=approx||quote.copy!=="current";
@@ -2638,7 +2642,7 @@ export default function App() {
       if (!chosen.length || chosen.length + latestState.current.attentionTasks.length > 2000) throw new Error("Too many linked passages. Choose a smaller selection or export older work.");
       const edits = { ...latestState.current.paragraphEdits };
       for (const span of chosen) edits[span.paragraphId] = flushParagraph(span.paragraphId);
-      const tasks = chosen.map(span => makeReviewComment(document, edits, span));
+      const tasks = [passageComment(document, edits, chosen)];
       setPendingSelection(undefined); window.getSelection()?.removeAllRanges();
       openReview(tasks[0]);
       setUnsavedComments(tasks);
@@ -2669,7 +2673,7 @@ export default function App() {
     }
     return {selected,toggle:togglePreference};
   },[comparing,advancedCompare,state.attentionTasks,document?.project.mainFile,document?.project.id,togglePreference]);
-  async function acceptRevision(task: AttentionTask) {
+  async function acceptRevision(task: AttentionTask, wording?:string) {
     if(!reviewEditing || manuscriptNavigationBusy.current || environmentBusy || sourceRefreshing) throw Error("Unlock the source and wait for pending changes.");
     manuscriptNavigationBusy.current=true; setManuscriptBusy(true);
     try {
@@ -2677,7 +2681,7 @@ export default function App() {
       const before=await savePaper();
       const current=latestState.current.attentionTasks.find(t=>t.id===task.id);
       if(!current || current.updatedAt!==task.updatedAt || JSON.stringify(current.review)!==JSON.stringify(task.review) || JSON.stringify(current.sourceSnapshot)!==JSON.stringify(task.sourceSnapshot)) throw Error("This suggestion changed. Review it again.");
-      const paragraphEdits=suggestedRevision(current,before);
+      const paragraphEdits=suggestedRevision(current,before,{},wording);
       if(!paragraphEdits) throw Error("The passage changed. Review the current wording first.");
       const response=await fetch("/api/paperfocus/document",{method:"POST",signal:AbortSignal.timeout(60000),headers:{"Content-Type":"application/json"},
         body:JSON.stringify({projectId:before.project.id,mainFile:before.project.mainFile,revision:before.revision,paragraphEdits})});
@@ -2685,7 +2689,8 @@ export default function App() {
       if(!response.ok || !result.document) throw Error(result.error||"Could not verify the saved revision.");
       if(latestDocument.current?.revision!==before.revision)throw Error("Source refreshed during save. Check the current wording.");
       acceptPlainSave(result.document);
-      setToast("Revision saved. Compile to update the PDF.");
+      setRevisionCompile(manuscriptBuildIdentity(result.document));
+      setToast("Revision saved and thread resolved.");
     } finally { manuscriptNavigationBusy.current=false;setManuscriptBusy(false); }
   }
   function resolveComment(id: string, resolved: boolean, panel?: {next?: AttentionTask}) {
@@ -3257,21 +3262,23 @@ export default function App() {
     else setPreviewJumpTarget({ paragraphId, sequence: ++sourceSyncSequence.current });
   }
 
-  async function compileLatex(mode: CompileMode, originalPages = false, automatic = false, draft = false) {
+  async function compileLatex(mode: CompileMode, originalPages = false, automatic = false, draft = false, background = false) {
     const requestedDocument = latestDocument.current;
     if (!requestedDocument || manuscriptNavigationBusy.current || compileInFlight.current) return;
     compileInFlight.current = true;
     void import("./components/PdfViewer").then(module=>module.warmPdfWorker()).catch(()=>undefined);
+    if(!background){
     sourceSyncSequence.current++; setPreviewJumpTarget(undefined);
     // Rechecking must leave the guide beside the line the writer just fixed.
     if(latexAssistantOpen&&state.destination==="manuscript")flushParagraph();
     else switchDestination("manuscript");
-    setCompiling(true);
     setCompileMenuOpen(false);
     setState((current) => ({
       ...current,
       previewMode: current.previewMode === "hidden" && !current.detachedPreview ? "split" : current.previewMode,
     }));
+    }
+    setCompiling(true);
     let requestedScope = renderedCompileScope.current;
     try {
       const saved = await savePaper();
@@ -3304,13 +3311,13 @@ export default function App() {
       const result = (await response.json()) as CompileResult & { error?: string };
       if (!response.ok) throw new Error(result.error ?? "Compile request failed.");
       const current = latestDocument.current;
-      if (!current || manuscriptBuildIdentity(current) !== manuscriptBuildIdentity(saved)) return;
+      if (!current || manuscriptBuildIdentity(current) !== manuscriptBuildIdentity(saved) || current.revision!==saved.revision) return;
       manuscriptBuildCache.current.remember(saved, result);
       if (mode === "focus" && !originalPages && requestedScope !== renderedCompileScope.current) return;
       setCompileResult(result);
       if(!result.success)setCompileStale(Boolean(Object.keys(latestState.current.paragraphEdits).length));
       if (result.success) {
-        setPreviewFormat("pdf");
+        if(!background)setPreviewFormat("pdf");
         announceSaved(saved.project.id, "compile");
         setCompileStale(Boolean(Object.keys(latestState.current.paragraphEdits).length));
         if (mode === "full") setLastFullCompile(result);
@@ -3347,6 +3354,19 @@ export default function App() {
     const doc = latestDocument.current;
     return compileLatex("full", false, false, doc?.slideFiles?.includes(doc.project.mainFile) ? fastSlideCompile : fastPaperCompile);
   });
+  // Keep the PDF available while reviewing. Multiple saves during one build
+  // need only one follow-up build of the latest document.
+  useEffect(()=>{
+    if(!revisionCompile || !document || compiling || manuscriptBusy || savingPaper || sourceRefreshing)return;
+    if(manuscriptBuildIdentity(document)!==revisionCompile){setRevisionCompile(undefined);return}
+    const timer=window.setTimeout(()=>{
+      const doc=latestDocument.current;
+      if(!doc || manuscriptBuildIdentity(doc)!==revisionCompile || compileInFlight.current || manuscriptNavigationBusy.current)return;
+      setRevisionCompile(undefined);
+      void compileLatex("full",false,true,doc.slideFiles?.includes(doc.project.mainFile)?fastSlideCompile:fastPaperCompile,true);
+    },300);
+    return ()=>window.clearTimeout(timer);
+  },[revisionCompile,document,compiling,manuscriptBusy,savingPaper,sourceRefreshing,fastSlideCompile,fastPaperCompile]);
   const compileShortcut = useStableEvent((event: KeyboardEvent) => {
     const inComments = event.target instanceof Element && Boolean(event.target.closest(".review-panel"));
     if (!isCompileShortcut(event, inComments) || !latestDocument.current) return;

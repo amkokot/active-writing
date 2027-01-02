@@ -209,19 +209,20 @@ export function parseSuggestion(body: string) {
 export function suggestionBody(note:string, replacement:string) {
   return (note.trim() ? note.trim()+"\n\n" : "") + "```suggestion\n"+replacement+"\n```";
 }
-export function suggestedRevision(task: AttentionTask, doc: ProjectDocument, edits: Record<string,string> = {}) {
+export function suggestedRevision(task: AttentionTask, doc: ProjectDocument, edits: Record<string,string> = {}, wording?:string) {
   const review = task.review;
   if (review?.kind !== "comment" || !review.quote.trim() || task.status === "reviewed" ||
-      task.sourceSnapshot?.pdfSelection?.copy === "earlier") return;
+      task.sourceSnapshot?.commentSpans || task.sourceSnapshot?.pdfSelection?.copy === "earlier") return;
   const proposal = parseSuggestion(review.body);
-  if (!proposal || proposal.replacement === review.quote) return;
+  const replacement=wording??proposal?.replacement;
+  if (!proposal || !replacement?.trim() || replacement === review.quote || replacement.length>6000) return;
   const target = reviewCommentTarget(task,doc,edits);
   if (!target || target.command || target.start < 0 || target.end <= target.start) return;
   const p = doc.paragraphs.find(p=>p.id === target.paragraphId);
   if (!p) return;
   const text = edits[p.id] ?? p.text;
   if (target.end > text.length) return;
-  return { [p.id]: text.slice(0,target.start) + proposal.replacement + text.slice(target.end) };
+  return { [p.id]: text.slice(0,target.start) + replacement + text.slice(target.end) };
 }
 export function reviewCommentTitle(body: string, quote: string) {
   const proposal = parseSuggestion(body);
@@ -249,6 +250,18 @@ export function makeCommandReviewComment(document: ProjectDocument, selection: {
   const now = new Date().toISOString();
   return { id: crypto.randomUUID(), title: reviewCommentTitle(body, quote), nodeId: node.id, paragraphId: paragraph.id, route: "local", status: "queued", sourceSnapshot: snapshot,
     review: { kind: "comment", author: "human", body, quote, start: selection.start, end: selection.end }, createdAt: now, updatedAt: now };
+}
+export function passageComment(document:ProjectDocument,edits:Record<string,string>,spans:NonNullable<PendingSelection["spans"]>){
+  const task=makeReviewComment(document,edits,spans[0]);
+  if(spans.length>1){
+    if(spans.length>200||spans.map(s=>s.text).join("\n\n").length>12000)throw Error("Select a shorter passage.");
+    task.sourceSnapshot!.commentSpans=spans.map(({paragraphId,start,end,text})=>{
+      const p=document.paragraphs.find(p=>p.id===paragraphId);
+      if(!p||(edits[p.id]??p.text).slice(start,end)!==text)throw Error("Select the passage again.");
+      return {paragraphId,start,end,quote:text};
+    });
+  }
+  return task;
 }
 export function makeReviewComment(document: ProjectDocument, edits: Record<string, string>, selection: Pick<PendingSelection, "paragraphId" | "nodeId" | "start" | "end" | "text">, body = ""): AttentionTask {
   const paragraph = document.paragraphs.find(p => p.id === selection.paragraphId && p.nodeId === selection.nodeId);
@@ -338,6 +351,7 @@ export function reviewPacket(task: AttentionTask, comments: AttentionTask[]) {
     `Saved paper: ${snapshot.projectId}; main file: ${snapshot.rootFile}; source revision: ${snapshot.revision}.`, "The passages are a captured editor snapshot, which may include unsaved author text. Check differences before relying on project files.", "",
   ];
   const pdfNote=(t:AttentionTask)=>{
+    if(t.sourceSnapshot?.commentSpans)return ["Selected LaTeX passages "+JSON.stringify(t.sourceSnapshot.commentSpans)];
     const pdf=t.sourceSnapshot?.pdfSelection;
     return pdf?[`PDF selection (${pdf.copy}, page ${pdf.page}): ${JSON.stringify(pdf.text)}${pdf.approximate?" · Approximate source match. Verify before editing.":""}`]:[];
   };

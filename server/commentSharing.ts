@@ -72,6 +72,7 @@ export async function exportComments(home:string,id:string,rootFile:string):Prom
           start:r.start,end:r.end,...(r.replyTo?{replyTo:r.replyTo}:{})},
         sourceSnapshot:{version:1,projectId:"shared-comments",rootFile:snap.rootFile,revision:snap.revision,scope:"paragraph",
           ...(snap.pdfSelection?{pdfSelection:snap.pdfSelection}:{}),
+          ...(snap.commentSpans?{commentSpans:snap.commentSpans}:{}),
           nodeId:p.nodeId,nodeTitle:snap.nodeTitle,focusParagraphId:p.id,paragraphs:[{id:p.id,nodeId:p.nodeId,file:p.file,text:p.text,
             ...(p.command?{command:p.command}:{})}]}} as AttentionTask;
     });

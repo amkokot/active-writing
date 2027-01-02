@@ -5010,8 +5010,10 @@ dialog.review-host:modal {
   padding:4px 7px; font:500 12px/1.4 system-ui; pointer-events:none;
 }
 
-.review-panel .aw-thread { max-height:clamp(180px,44dvh,580px); overflow:auto; margin:6px 0; overflow-wrap:anywhere; }
-.review-panel .aw-message { padding:6px 4px; white-space:pre-wrap; font-size:13px; line-height:1.55; }
+.review-host .review-panel { padding-bottom:clamp(48px,12dvh,120px); scroll-padding-block:24px; }
+.review-panel .aw-thread { max-height:clamp(220px,50dvh,650px); overflow:auto; margin:8px 0; padding:4px 5px 16px; scroll-padding-block:18px; overflow-wrap:anywhere; }
+.review-panel .aw-message { padding:10px 4px; white-space:pre-wrap; font-size:13px; line-height:1.55; }
+.review-panel .review-current textarea.revision-wording { width:100%; margin:6px 0; resize:vertical; font:13px/1.55 var(--font-code); }
 .review-panel .aw-message + .aw-message { border-top:1px solid var(--line); }
 .review-panel .aw-message .thread-heading button { background:transparent; color:var(--muted); border:0; padding:4px; }
 .review-panel .aw-proposal { margin:6px 0; padding:8px; background:var(--paper); border-left:2px solid var(--accent); font:12px/1.6 var(--font-code); }

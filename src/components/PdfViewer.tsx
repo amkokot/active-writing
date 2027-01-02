@@ -220,7 +220,7 @@ function PdfViewerView({ sharedPdf, comparisonWarning, comparisonTitle, continuo
     if (continuous) {
       recoveryPosition.current = undefined;
       navigate(jumpTarget.page);
-      continuousNavigator.current?.(jumpTarget.page, Math.max(0, (jumpTarget.y ?? 0) - 60 / scale), jumpTarget.x);
+      continuousNavigator.current?.(jumpTarget.page, Math.max(0, (jumpTarget.y ?? 0) - 60 / scale), jumpTarget.commentId ? undefined : jumpTarget.x);
       return;
     }
     recoveryPosition.current = undefined;
@@ -228,7 +228,8 @@ function PdfViewerView({ sharedPdf, comparisonWarning, comparisonTitle, continuo
     navigate(jumpTarget.page);
     if (jumpTarget.page === pageNumber && scrollRef.current) {
       scrollRef.current.scrollTop = Math.max(0, (jumpTarget.y ?? 0) * scale - 60);
-      scrollRef.current.scrollLeft = Math.max(0, (jumpTarget.x ?? 0) * scale - scrollRef.current.clientWidth / 2);
+      if (!jumpTarget.commentId && jumpTarget.x !== undefined)
+        scrollRef.current.scrollLeft = Math.max(0, jumpTarget.x * scale - scrollRef.current.clientWidth / 2);
       pageJump.current = undefined;
     }
   }, [jumpTarget?.sequence, document]);
@@ -311,7 +312,8 @@ function PdfViewerView({ sharedPdf, comparisonWarning, comparisonTitle, continuo
         const scroll = scrollRef.current;
         if (pageJump.current?.page === pageNumber) {
           scroll.scrollTop = Math.max(0, (pageJump.current.y ?? 0) * scale - 60);
-          scroll.scrollLeft = Math.max(0, (pageJump.current.x ?? 0) * scale - scroll.clientWidth / 2);
+          if (!pageJump.current.commentId && pageJump.current.x !== undefined)
+            scroll.scrollLeft = Math.max(0, pageJump.current.x * scale - scroll.clientWidth / 2);
           pageJump.current = undefined;
         } else if (recoveryPosition.current?.page === pageNumber) {
           const cached = recoveryPosition.current;

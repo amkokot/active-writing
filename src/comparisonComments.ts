@@ -1,4 +1,4 @@
-import {makeCommandReviewComment,makeReviewComment} from "./review.ts";
+import {makeCommandReviewComment,passageComment} from "./review.ts";
 import type {ProjectDocument,SelectedPassage} from "./types.ts";
 
 type SavedFile={file:string;source:string;revision:string;mainFile:string;positions:{paragraphId:string;start:number;end:number}[]};
@@ -6,7 +6,7 @@ type SavedFile={file:string;source:string;revision:string;mainFile:string;positi
 // Textareas use LF offsets even when the file on disk uses CRLF.
 export function comparisonComments(doc:ProjectDocument,saved:SavedFile,value:string,start:number,end:number){
  const result=sourceSelection(doc,saved,value,start,end,doc.project.mainFile);
- return result.command?[result.command]:result.spans.map(span=>makeReviewComment(doc,{},span));
+ return result.command?[result.command]:[passageComment(doc,{},result.spans)];
 }
 export function sourceSelection(doc:ProjectDocument,saved:SavedFile,value:string,start:number,end:number,file:string){
  const normalize=(s:string)=>s.replace(/\r\n?/g,"\n");

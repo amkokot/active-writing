@@ -9,10 +9,24 @@ export function pickPdfSelection(root:HTMLElement):Picked|undefined{
   const selection=window.getSelection();
   if(!selection||selection.isCollapsed||!selection.rangeCount)return;
   const range=selection.getRangeAt(0);
-  const layer=range.startContainer.parentElement?.closest<HTMLElement>(".pdf-text-layer");
-  if(!layer||!root.contains(layer)||!layer.contains(range.endContainer))return;
+  const layerOf=(n:Node)=>(n instanceof Element?n:n.parentElement)?.closest<HTMLElement>(".pdf-text-layer");
+  const layer=layerOf(range.startContainer),last=layerOf(range.endContainer);
+  if(!layer||!last||!root.contains(layer)||!root.contains(last))return;
   const surface=layer.closest<HTMLElement>("[data-pdf-page]");
-  const text=selection.toString().trim();
+  const stack=layer.closest(".pdf-page-stack");
+  if(layer!==last&&(!stack||last.closest(".pdf-page-stack")!==stack))return;
+  const layers=layer===last?[layer]:Array.from(stack!.querySelectorAll<HTMLElement>(".pdf-text-layer")).filter(l=>range.intersectsNode(l));
+  const parts=layers.map((l,i)=>{
+    const piece=document.createRange();
+    piece.selectNodeContents(l);
+    if(l===layer)piece.setStart(range.startContainer,range.startOffset);
+    if(l===last)piece.setEnd(range.endContainer,range.endOffset);
+    const raw=piece.toString();
+    const start=(i===0?(()=>{const r=document.createRange();r.selectNodeContents(l);r.setEnd(range.startContainer,range.startOffset);return r.toString().length})():0)+raw.length-raw.trimStart().length;
+    return {page:Number(l.closest<HTMLElement>("[data-pdf-page]")?.dataset.pdfPage),key:pageKey(l.textContent??""),start,end:start+raw.trim().length,text:raw.trim()};
+  });
+  if(parts.some((p,i)=>!p.text||p.page!==parts[0].page+i))return;
+  const text=layer===last?selection.toString().trim():parts.map(p=>p.text).join(" ");
   if(!surface||!text)return;
   const rects=Array.from(range.getClientRects()).filter(r=>r.width&&r.height);
   if(!rects.length)return;
@@ -21,9 +35,9 @@ export function pickPdfSelection(root:HTMLElement):Picked|undefined{
   const context=document.createRange();
   context.selectNodeContents(layer);context.setEnd(range.startContainer,range.startOffset);
   const prefix=context.toString(),before=prefix.slice(-110);
-  const raw=range.toString(),start=prefix.length+raw.length-raw.trimStart().length;
-  const anchor={key:pageKey(layer.textContent??""),start,end:start+raw.trim().length};
-  context.selectNodeContents(layer);context.setStart(range.endContainer,range.endOffset);
+  const {key,start,end}=parts[0];
+  const anchor={key,start,end,parts:parts.length>1?parts:undefined};
+  context.selectNodeContents(last);context.setStart(range.endContainer,range.endOffset);
   const after=context.toString().slice(0,110);
   return {surface,
     quote:{anchor,text,before,after,page:Number(surface.dataset.pdfPage),
